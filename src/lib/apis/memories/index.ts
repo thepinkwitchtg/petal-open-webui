@@ -34,11 +34,12 @@ export const getMemories = async (token: string, folderId: string | null = null)
 };
 
 export const addNewMemory = async (
-	token: string,
-	content: string,
-	type = 'user',
-	path = '',
-	folderId: string | null = null
+  token: string,
+  content: string,
+  type = 'user',
+  path = '',
+  folderId: string | null = null,
+  meta?: Record<string, any>
 ) => {
 	let error = null;
 
@@ -53,7 +54,8 @@ export const addNewMemory = async (
 			content: content,
 			type,
 			path,
-			folder_id: folderId
+			folder_id: folderId,
+   		...(meta ? { meta } : {})
 		})
 	})
 		.then(async (res) => {
@@ -76,12 +78,18 @@ export const addNewMemory = async (
 export const updateMemoryById = async (
 	token: string,
 	id: string,
-	content: string,
+	content?: string,
 	type?: string,
-	path?: string
+	path?: string,
+	meta?: Record<string, any>
 ) => {
 	let error = null;
-	const body = { content, ...(type ? { type } : {}), ...(path !== undefined ? { path } : {}) };
+	const body = {
+		...(content !== undefined ? { content } : {}),
+		...(type ? { type } : {}),
+		...(path !== undefined ? { path } : {}),
+		...(meta ? { meta } : {})
+	};
 
 	const res = await fetch(`${WEBUI_API_BASE_URL}/memories/${id}/update`, {
 		method: 'POST',
@@ -108,6 +116,10 @@ export const updateMemoryById = async (
 
 	return res;
 };
+
+// ── petal: reorder / enable-disable without rewriting content ──
+export const updateMemoryMeta = (token: string, id: string, meta: Record<string, any>) =>
+	updateMemoryById(token, id, undefined, undefined, undefined, meta);
 
 export const queryMemory = async (token: string, content: string) => {
 	let error = null;

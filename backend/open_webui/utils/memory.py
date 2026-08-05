@@ -338,7 +338,7 @@ async def memory_context_enabled(user, features: dict) -> bool:
     )
 
 
-def _render_memory_parts(parts: list[tuple[str, list[str]]], limit: int) -> str:
+def _render_memory_parts(parts: list[tuple[str, list[str]]], limit: int, sort: bool = True) -> str:
     """Render memory sections within `limit` chars, keeping whole memories in the order given."""
     remaining_chars = limit + 2  # the first section has no leading blank line
     rendered_parts = []
@@ -350,7 +350,8 @@ def _render_memory_parts(parts: list[tuple[str, list[str]]], limit: int) -> str:
                 kept.append(label)
                 remaining_chars -= label_chars
         if kept:
-            ordered = sorted(kept, key=lambda memory: (memory.casefold(), memory))
+            # ── petal: sort=False keeps meta.order as the user set it
+            ordered = sorted(kept, key=lambda memory: (memory.casefold(), memory)) if sort else kept
             rendered_parts.append(f'[{title}]\n' + '\n'.join(f'- {memory}' for memory in ordered))
     return '\n\n'.join(rendered_parts)
 
@@ -400,39 +401,85 @@ async def recall_memories(
 
     sections = {'user': [], 'folder': [], 'neighborhood': [], 'context': []}
     seen_ids = set()
+
+    # ── petal ──────────────────────────────────────────────────
+    # user-memory budget: config override, else 6000 (upstream default 2000).
+    _mem_cfg = await Config.get_many('memories.user_char_limit', 'memories.context_char_limit')
+    try:
+        user_budget = max(250, int(_mem_cfg.get('memories.user_char_limit') or 6000))
+    except Exception:
+        user_budget = 6000
+    try:
+        context_limit = max(250, int(_mem_cfg.get('memories.context_char_limit') or 6000))
+    except Exception:
+        context_limit = 6000
+
+    # honor per-entry `enabled` (meta.enabled is not False) + manual `order`
+    # (meta.order asc), then drop WHOLE overflowing entries at the budget rather
+    # than guillotining one mid-content. stopping at the first overflow keeps the
+    # dropped set a clean suffix, so the Personalization bar can mark exactly which
+    # entries won't inject this turn. cost mirrors Scribe: len(label) + join-\n.
+    # a memory is disabled only when meta.enabled is explicitly False (missing = on).
+    # one set, obeyed by every path below — user, folder, neighborhood, and vector alike.
+    disabled_ids = {
+        m.id
+        for m in (memories or [])
+        if (m.meta or {}).get('enabled', True) is False
+    }
+
+    def _petal_order(m):
+        return (
+            (m.meta or {}).get('order', float('inf')),
+            m.path or '',
+            m.created_at or 0,
+        )
+
+    # user keeps its budget (the Personalization bar mirrors it); folder is uncapped here
+    # and shares context_limit at render time.
+    _budgets = {'user': user_budget, 'folder': None}
+
     for key, rows in (
-        ('user', [memory for memory in memories if memory.type == 'user' and not memory.folder_id]),
-        ('folder', [memory for memory in memories if memory.type == 'user' and memory.folder_id]),
+            (
+            'user', [m for m in (memories or []) if m.type == 'user' and not m.folder_id and m.id not in disabled_ids]),
+            ('folder', [m for m in (memories or []) if m.type == 'user' and m.folder_id and m.id not in disabled_ids]),
     ):
-        for memory in sorted(rows, key=lambda item: (-(item.updated_at or 0), item.id or '')):
+        budget = _budgets[key]
+        used = 0
+        for memory in sorted(rows, key=_petal_order):
+            label = memory_label(memory)
+            cost = len(label) + (1 if sections[key] else 0)
+            if budget is not None and used + cost > budget:
+                break
+            used += cost
             seen_ids.add(memory.id)
-            sections[key].append(memory_label(memory))
+            sections[key].append(label)
+    # ──────────────────────────────────────────────────────────
 
     for hint in memory_path_hints(query, memories):
         for memory in search_memory_rows(
-            memories,
-            path=hint,
-            memory_type='context',
-            limit=4,
+                memories,
+                path=hint,
+                memory_type='context',
+                limit=4,
         ):
-            if memory.id in seen_ids:
+            if memory.id in seen_ids or memory.id in disabled_ids:  # ── petal: honor enabled
                 continue
             seen_ids.add(memory.id)
             sections['neighborhood'].append(memory_label(memory))
 
-    for memory_id in results.ids[0] if results else []:
+    for memory_id in (results.ids[0] if results and results.ids else []):
         memory = memories_by_id.get(memory_id)
-        if not memory or memory_id in seen_ids:
+        if not memory or memory_id in seen_ids or memory_id in disabled_ids:  # ── petal
             continue
         seen_ids.add(memory_id)
         sections['context'].append(memory_label(memory))
 
     parts = []
     for title, key in (
-        ('User Memory', 'user'),
-        ('Folder Memory', 'folder'),
-        ('Memory Neighborhood', 'neighborhood'),
-        ('Relevant Context', 'context'),
+            ('User Memory', 'user'),
+            ('Folder Memory', 'folder'),
+            ('Memory Neighborhood', 'neighborhood'),
+            ('Relevant Context', 'context'),
     ):
         labels = [label for label in sections[key] if f'- {label}\n' not in sent]
         if labels:
@@ -440,21 +487,14 @@ async def recall_memories(
     if not parts:
         return ''
 
-    config = await Config.get_many('memories.user_char_limit', 'memories.context_char_limit')
-    try:
-        user_limit = max(250, int(config.get('memories.user_char_limit') or 2000))
-    except Exception:
-        user_limit = 2000
-    try:
-        context_limit = max(250, int(config.get('memories.context_char_limit') or 2000))
-    except Exception:
-        context_limit = 2000
-
     user_parts = [(title, labels) for title, labels in parts if title == 'User Memory']
     context_parts = [(title, labels) for title, labels in parts if title != 'User Memory']
+    # ── petal: user entries were already cut whole at user_budget above. The renderer
+    # counts "\n- " per entry + the section header, so give it room (each entry is ≥1 char,
+    # so 3× covers the per-entry overhead) and it never cuts again. sort=False keeps meta.order.
     rendered = '\n\n'.join(
         [
-            _render_memory_parts(user_parts, user_limit),
+            _render_memory_parts(user_parts, user_budget * 3 + 64, sort=False),
             _render_memory_parts(context_parts, context_limit),
         ]
     ).strip()
