@@ -487,6 +487,15 @@ async def recall_memories(
     if not parts:
         return ''
 
+    # ── petal: strip stale <memory_context> from the system msg (uses the passed-in list; upstream moved this fn out of middleware)
+    if messages and messages[0].get('role') == 'system':
+        content = messages[0].get('content', '')
+        if isinstance(content, str) and MEMORY_CONTEXT_OPEN in content:
+            start = content.find(MEMORY_CONTEXT_OPEN)
+            end = content.find(MEMORY_CONTEXT_CLOSE, start)
+            if end != -1:
+                messages[0]['content'] = (content[:start] + content[end + len(MEMORY_CONTEXT_CLOSE) :]).strip()
+
     user_parts = [(title, labels) for title, labels in parts if title == 'User Memory']
     context_parts = [(title, labels) for title, labels in parts if title != 'User Memory']
     # ── petal: user entries were already cut whole at user_budget above. The renderer
