@@ -30,7 +30,8 @@
 
 	import { WEBUI_BASE_URL } from '$lib/constants';
 	import { config, skills, machineSkills, user } from '$lib/stores';
-	import { safeLinkUrl, unescapeHtml } from '$lib/utils';
+    import { copyToClipboard, safeLinkUrl, unescapeHtml } from '$lib/utils';
+    import { quoteLines } from '$lib/utils/petal-quote';
 
 	import Image from '$lib/components/common/Image.svelte';
 	import KatexRenderer from './KatexRenderer.svelte';
@@ -45,7 +46,7 @@
 	export let done = true;
 	export let onOpenPath: ((path: string) => void) | null = null;
 	export let tokens: Token[];
-	export let sourceIds = [];
+	export let sourceIds: string[] = [];
 	export let onSourceClick: Function = () => {};
 	$: displayTokens = onOpenPath ? tokens.flatMap(linkMachinePaths) : tokens;
 	$: inlineProps = { sourceIds, onSourceClick, onOpenPath };
@@ -105,21 +106,39 @@
 					markdown.parseInline?.(tokens.filter((token) => token.type !== 'checkbox')) ?? ''
 				)
 			: null;
+
+	// 🌸 petal (A17): in a reply's display quote each line between breaks is its own block, so a line
+	// that wraps on a narrow screen wraps evenly instead of leaving one word alone
+	const inQuote = getContext('petal-quote') === true;
+	$: lines =
+		inQuote && inlineHtml === null && tokens.some((token) => token.type === 'br')
+			? quoteLines(tokens)
+			: null;
 </script>
 
 <!-- Keep paired inline HTML tags together; sanitizing individual tags loses their contents. -->
-{#if inlineHtml !== null}
+{#if lines}
+	{#each lines as line, lineIdx (lineIdx)}{#if line.length}<span class="pq-line"
+				><svelte:self
+					id={`${id}-l${lineIdx}`}
+					tokens={line}
+					{done}
+					{sourceIds}
+					{onSourceClick}
+				/></span
+			>{:else}<br />{/if}{/each}
+{:else if inlineHtml !== null}
 	{@html inlineHtml}
-{/if}{#each inlineHtml === null ? displayTokens : [] as token, tokenIdx (tokenIdx)}
-	{#if token.type === 'machinePath'}
-		<button
-			type="button"
-			class="max-w-full cursor-pointer text-start break-all hover:opacity-75"
-			title={$i18n.t('Open')}
-			on:click={() => onOpenPath?.(token.path)}>{token.path}</button
-		>
-	{:else if token.type === 'escape'}
-		{token.text}
+{/if}{#each inlineHtml === null && !lines ? displayTokens : [] as token, tokenIdx (tokenIdx)}
+    {#if token.type === 'machinePath'}
+       <button
+          type="button"
+          class="max-w-full cursor-pointer text-start break-all hover:opacity-75"
+          title={$i18n.t('Open')}
+          on:click={() => onOpenPath?.(token.path)}>{token.path}</button
+       >
+    {:else if token.type === 'escape'}
+       {token.text}
 	{:else if token.type === 'html'}
 		<HtmlToken {id} {token} {onSourceClick} />
 	{:else if token.type === 'link'}

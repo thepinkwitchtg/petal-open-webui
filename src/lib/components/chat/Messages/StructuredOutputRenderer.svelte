@@ -37,6 +37,8 @@
 	export let commentToolbarId: string | undefined = undefined;
 	export let compactPreview = false;
 	export let renderMarkdown = true;
+	// 🌸 petal (A17): a chat reply's quotes are display quotes (ContentRenderer asks; channels don't)
+	export let displayQuotes = false;
 	export let editCodeBlock = true;
 	export let topPadding = false;
 	export let allowEmbeds = false;
@@ -137,6 +139,7 @@
 					content={formatMessageContent(displayItem.text)}
 					{onOpenPath}
 					{model}
+					{displayQuotes}
 					{save}
 					{preview}
 					{compactPreview}

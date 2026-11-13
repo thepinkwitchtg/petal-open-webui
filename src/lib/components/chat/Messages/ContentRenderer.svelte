@@ -299,6 +299,7 @@
 			{topPadding}
 			{sourceIds}
 			renderMarkdown={$settings?.renderMarkdownInAssistantMessages ?? true}
+			displayQuotes
 			{formatMessageContent}
 			{onSourceClick}
 			{onTaskClick}
@@ -329,6 +330,7 @@
 				content={formatMessageContent(content)}
 				{onOpenPath}
 				{model}
+				displayQuotes
 				{save}
 				{preview}
 				{compactPreview}
