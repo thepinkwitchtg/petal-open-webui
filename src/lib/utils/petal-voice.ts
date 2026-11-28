@@ -29,6 +29,9 @@
 //    there (one renderer per reply, the trail's door takes one consumer), her eyes look only inside screens that are
 //    alive (each in its own chat box), and a screen coming alive or going inert moves the trail to where she can see
 //    it, at the place her voice is now (never from a sentence's start, never back)
+//  · 🛰️ A50 · the trail's flight recorder (petal-trail-log.ts): every move kept in memory with why it moved, odd moves
+//    (a step back, a jump past a sentence) found by themselves; her voice's panel (Ctrl+Alt+V) shows them, copies or
+//    sends them, and every 🚩 carries them. a road laid again under the same sentence keeps the lead where it was
 import { get, writable } from 'svelte/store';
 import { config, settings } from '$lib/stores';
 import { getMessageContentParts } from '$lib/utils';
@@ -56,6 +59,17 @@ import {
 import { fxMode, voiceReveal } from '$lib/utils/petal-quote-fx';
 import { batteryLow } from '$lib/utils/petal-battery';
 import { Trail } from '$lib/utils/petal-trail';
+import {
+	onTrailMove,
+	trailCounts,
+	trailMove,
+	trailMoves,
+	trailOdd,
+	trailSnapshot,
+	type TrailWhat,
+	type TrailWhy
+} from '$lib/utils/petal-trail-log';
+import { autoFlags, flagPetalVoice, type AutoFiled } from '$lib/utils/petalStream';
 
 export { voiceUI };
 export type { VoiceUI, VoiceKind } from '$lib/utils/petalStream';
@@ -666,10 +680,97 @@ function blockOf(range: Range): Element | null {
 
 // ── the trail (petal-trail.ts): a leading sparkle under the words, sparkles and a rare petal behind ─────
 const trail = new Trail({
-	back: () => resync(), // her block came back on screen: meet her again
+	back: () => (pend.add('visibility'), resync()), // her block came back on screen: meet her again
 	lost: () => relocateSoon(), // her block left the page: find her words where they are now
 	simple: () => fxMode() === 'auto' && batteryLow() // auto quotes on a low battery: the lead alone (her setting)
 });
+
+// ── 🛰️ A50 · the trail's flight recorder (petal-trail-log.ts): every move, where her voice was, and why it moved ──
+const pend = new Set<TrailWhy>(); // what happened since the last move (a seek, a heal, a skip, her reply drawn again…)
+const RANK: TrailWhy[] = ['skip', 'seek', 'heal', 'remount', 'visibility'];
+let counted = { seq: -1, seeks: 0, heals: 0 };
+// where the lead was on its road before that road was laid again (a re-lay starts it at 0, hidden until pinned)
+let prior: { seq: number; mid: string | null; row: number; take: number; p: number; t: number } | null = null;
+const clockMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** the thread's counters, read on each sounding: a seek, a heal, a line given up since the last look */
+function heard(s: Sounding) {
+	if (s.seq !== counted.seq) counted = { seq: s.seq, seeks: s.seeks ?? 0, heals: s.heals ?? 0 };
+	if ((s.seeks ?? 0) !== counted.seeks) pend.add('seek');
+	if ((s.heals ?? 0) !== counted.heals) pend.add('heal');
+	if (s.skip) pend.add('skip');
+	counted.seeks = s.seeks ?? 0;
+	counted.heals = s.heals ?? 0;
+}
+/** why this move: what happened since the last one (the most telling), else what moves a trail by itself */
+function whyNow(fallback: TrailWhy): TrailWhy {
+	const w = RANK.find((x) => pend.has(x)) ?? fallback;
+	pend.clear();
+	return w;
+}
+/** before a road is laid again: where the lead was on it (only when it showed) */
+function keepPrior() {
+	const w = trail.where?.();
+	if (shown && w?.on && w.p !== null)
+		prior = { seq: shown.seq, mid: shown.row.mid, row: shown.row.idx, take: shown.take, p: w.p, t: clockMs() };
+}
+/** one move of the trail, for the recorder (numbers and ids only) */
+function rec(s: Sounding | null, what: TrailWhat, why: TrailWhy, from: number | null = null) {
+	try {
+		const a = petalStreamAudio();
+		const row = shown?.row ?? null;
+		const w = trail.where?.() ?? { at: null, p: null, on: false, ms: 0 };
+		const drawn = what === 'place' || what === 'catch' || what === 'slip';
+		const seq = s?.seq ?? shown?.seq ?? 0;
+		const same = !!row && !!prior && prior.seq === seq && prior.mid === row.mid && prior.row === row.idx && prior.take === (row.take ?? 1);
+		trailMove({
+			seq,
+			kind: s?.kind ?? (lineQuote ? 'line' : 'stream'),
+			mid: row?.mid ?? s?.message_id ?? null,
+			cur: a && Number.isFinite(a.currentTime) ? a.currentTime : null,
+			part: get(voiceThread).part ?? null,
+			start: row?.start ?? null,
+			duration: row && Number.isFinite(row.duration) ? row.duration : null,
+			estimated: !!row?.estimated,
+			order: row?.order ?? null,
+			row: what === 'rest' || what === 'clear' || !row ? null : row.idx,
+			lead: drawn ? w.at : null,
+			road: w.ms || null,
+			p: drawn ? w.p : null,
+			from: drawn ? (from ?? (same ? prior!.p : null)) : null,
+			take: row?.take ?? 1,
+			screen: shown?.host ? screenIdOf(shown.host) : null,
+			why,
+			what
+		});
+		if (drawn) {
+			prior = null;
+			if (row && w.p !== null) highWater = { seq, row: row.idx, take: row.take ?? 1, p: w.p }; // our own move: seen from here
+		}
+	} catch {}
+}
+const leadP = () => trail.where?.().p ?? null;
+/** 🛰️ A50 · where the lead was on this very sentence just before its road was laid again (the page moved under it,
+ *  her reply drawn again: within a second) · null: a new road, or the lead left a while ago (her chat out of sight:
+ *  back, it meets her voice where it is, as A49 has it) */
+const keptFor = (seq: number, row: VoiceRow) =>
+	prior && prior.seq === seq && prior.mid === row.mid && prior.row === row.idx && prior.take === (row.take ?? 1) &&
+	clockMs() - prior.t < 1000
+		? prior.p
+		: null;
+// the furthest the lead was seen on its road, at each look: found behind it with no move of ours, it slipped (the
+// page's engine moved it): that's recorded, and the recorder holds it against where it was
+let highWater: { seq: number; row: number; take: number; p: number } | null = null;
+function slipped(s: Sounding) {
+	const sh = shown;
+	const w = trail.where?.();
+	if (!sh?.range || !w?.on || w.p === null) return;
+	const key = { seq: sh.seq, row: sh.row.idx, take: sh.take };
+	if (highWater && highWater.seq === key.seq && highWater.row === key.row && highWater.take === key.take) {
+		const slack = w.ms > 0 ? Math.max(0.004, 15 / w.ms) : 1;
+		if (w.p < highWater.p - slack && !pend.has('seek')) return rec(s, 'slip', whyNow('clock'), highWater.p);
+		if (w.p > highWater.p) highWater.p = w.p;
+	} else highWater = { ...key, p: w.p };
+}
 
 function unobserveHost() {
 	hostRO?.disconnect();
@@ -678,6 +779,8 @@ function unobserveHost() {
 }
 
 function clearFollower() {
+	if (shown) rec(null, 'clear', whyNow('sounding')); // 🛰️ A50
+	prior = null;
 	if (relocating && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(relocating);
 	relocating = 0;
 	trail.clear();
@@ -712,6 +815,8 @@ function relocate() {
 		shown = { ...s, range: null, host: null, block: null, running: false, pos: -1 };
 		return;
 	}
+	keepPrior(); // 🛰️ A50 · where the lead was, before it's found again
+	pend.add('remount');
 	shown = null;
 	resync();
 }
@@ -724,7 +829,10 @@ function observeHost(host: HTMLElement) {
 		const s = shown;
 		if (!s?.range || !s.host) return;
 		if (!s.host.isConnected || !alive(s.range)) return relocateSoon();
-		trail.lay(s.range, s.host, s.row.duration * 1000);
+		keepPrior(); // 🛰️ A50 · where the lead was on the road laid again
+		pend.add('remount');
+		trail.lay(s.range, s.host, s.row.duration * 1000, keptFor(s.seq, s.row)); // 🛰️ A50 · it stays where it was
+		rec(null, 'lay', whyNow('remount'));
 		s.running = false;
 		resync();
 	});
@@ -745,7 +853,7 @@ function show(seq: number, row: VoiceRow, rewind = 0) {
 		pos: found?.end ?? -1, ms, take: row.take ?? 1, rewind
 	};
 	if (!found || !host) return trail.rest(); // her cue, or words the page doesn't show: the lead rests
-	trail.lay(found.range, host, ms);
+	trail.lay(found.range, host, ms, keptFor(seq, row)); // 🛰️ A50 · the same sentence found again: where it was
 	trail.watch(shown.block);
 	for (const q of host.querySelectorAll<HTMLElement>('.petal-quote'))
 		if (found.range.intersectsNode(q)) voiceReveal(q); // her voice reached it: the reveal plays again
@@ -767,6 +875,7 @@ export function onTrailClock(s: Sounding): number {
 
 /** 🧵 A46 · the thread looked at her clock: the trail follows what it says is sounding, never a clock of its own */
 function follow(s: Sounding) {
+	heard(s); // 🛰️ A50 · a seek, a heal, a line given up since the last look
 	if (s.seq !== followSeq) {
 		clearFollower();
 		clearSkips();
@@ -774,10 +883,12 @@ function follow(s: Sounding) {
 	}
 	if (s.ended) return clearFollower();
 	if (s.kind === 'line') return lineFollow(s);
+	slipped(s); // 🛰️ A50 · the lead behind where it was last seen on its road, with no move of ours: recorded
 	if (s.skip) markSkip(s.skip);
 	const row = s.row;
 	if (!row) {
 		// between two sentences (or a line the voice gave up): the lead fades, what it left finishes falling
+		if (shown?.range && shown.running) rec(s, 'rest', whyNow('sounding')); // 🛰️ A50
 		if (shown?.range) trail.rest();
 		if (shown) shown.running = false;
 		return;
@@ -785,8 +896,13 @@ function follow(s: Sounding) {
 	if (shown?.host && (!shown.host.isConnected || inertAt(shown.host) || (shown.range && !alive(shown.range))))
 		return relocateSoon(); // A35 · drawn again, or (🪟 A49) its screen went inert: found again where she can see it
 	// 🧵 A47 · a new sentence, a take made again, or the player back at a sentence's start: the road begins (again)
-	if (!shown || shown.row !== row || shown.seq !== s.seq || shown.take !== (row.take ?? 1) || shown.rewind !== (s.rewind ?? 0))
+	if (!shown || shown.row !== row || shown.seq !== s.seq || shown.take !== (row.take ?? 1) || shown.rewind !== (s.rewind ?? 0)) {
+		// 🛰️ A50 · why the road begins: a new sentence, a take made again (heal), the player back at its start (seek)
+		if (shown && shown.row === row && shown.take !== (row.take ?? 1)) pend.add('heal');
+		if (shown && shown.rewind !== (s.rewind ?? 0)) pend.add('seek');
 		show(s.seq, row, s.rewind ?? 0);
+		rec(s, shown?.range ? 'lay' : 'rest', whyNow('sounding'));
+	}
 	if (!shown?.range) return;
 	const ms = (Number.isFinite(row.duration) ? row.duration : 2) * 1000;
 	if (Math.abs(ms - shown.ms) > 20) {
@@ -795,17 +911,31 @@ function follow(s: Sounding) {
 		shown.ms = ms;
 	}
 	if (s.paused || s.waiting) {
+		const b = leadP();
 		trail.pin(s.at, s.rate); // 🧵 A47 · where her voice is, never the sentence's first word while she's elsewhere
 		trail.hold(); // paused, or the stream is waiting for words: the lead holds where she is
+		if (moved(b)) rec(s, 'catch', whyNow('clock'), b); // 🛰️ A50
 		shown.running = false;
 		return;
 	}
 	if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return trail.freeze();
 	const at = onTrailClock(s); // 🪟 A49 · read on the trail's clock (laying the road took time since her clock was read)
 	if (!shown.running) {
+		const b = trail.where?.().on ? leadP() : null;
 		trail.time(at, s.rate, false);
 		shown.running = true;
-	} else trail.pin(at, s.rate); // A33 · on her clock: never ahead of her voice, never stepping back
+		rec(s, 'place', whyNow('clock'), b); // 🛰️ A50 · the lead set on her clock
+	} else {
+		const b = leadP();
+		trail.pin(at, s.rate); // A33 · on her clock: never ahead of her voice, never stepping back
+		if (moved(b)) rec(s, 'catch', whyNow('clock'), b); // 🛰️ A50 · a pin that moved the lead (a catch-up)
+	}
+}
+
+/** 🛰️ A50 · a pin moved the lead more than a smooth run would (40 ms of its road) */
+function moved(b: number | null) {
+	const w = trail.where?.();
+	return !!w && b !== null && w.p !== null && w.ms > 0 && Math.abs(w.p - b) * w.ms > 40;
 }
 
 /** meet her where she is now (her block back on screen, the tab visible again, her reply drawn again) */
@@ -857,10 +987,142 @@ function traceDraw() {
 		})
 	);
 }
+// ── 🛰️ A50 · the trail's flight recorder in the same panel: its odd moves, copied or sent (drawn only while open) ──
+let trailOff: (() => void) | null = null;
+let trailShownOdd = -1;
+function trailSection(): HTMLElement {
+	const sec = document.createElement('section');
+	sec.dataset.pvtTrail = '';
+	const head = document.createElement('header');
+	const title = document.createElement('b');
+	title.textContent = '🛰️ the trail · its flight recorder';
+	const count = document.createElement('span');
+	count.dataset.pvtTrailCount = '';
+	const said = document.createElement('span');
+	said.dataset.pvtTrailSaid = '';
+	const copy = document.createElement('button');
+	copy.type = 'button';
+	copy.textContent = 'copy the trail';
+	copy.onclick = () => {
+		void navigator.clipboard
+			?.writeText(JSON.stringify(trailSnapshot()))
+			.then(() => (said.textContent = 'copied 💗'))
+			.catch(() => (said.textContent = 'copy failed'));
+	};
+	const send = document.createElement('button');
+	send.type = 'button';
+	send.dataset.pvtTrailSend = '';
+	send.textContent = 'send the trail';
+	send.onclick = async () => {
+		send.disabled = true;
+		said.textContent = 'sending…';
+		const c = trailCounts();
+		try {
+			const r = await flagPetalVoice({ via: 'trail', note: `the trail · ${c.odd} odd moves (${c.back} back · ${c.jump} jumps)` });
+			if (!r.ok) said.textContent = r.error ?? 'the rig refused it';
+			else if (!r.playback) said.textContent = 'flagged, but her playback ring is empty: nothing carried the trail (copy it)';
+			else {
+				const sent = await r.playback.sent;
+				said.textContent = sent.ok ? `sent 💗 ${r.incident ?? sent.incident ?? ''}`.trim() : (sent.error ?? 'the trail stayed here');
+			}
+		} catch {
+			said.textContent = 'the rig is out of reach';
+		}
+		send.disabled = false;
+	};
+	head.append(title, count, copy, send, said);
+	// its rows are their own list (never the transitions' li: the panel's last li stays her voice's newest step)
+	const list = document.createElement('div');
+	list.dataset.pvtOdd = '';
+	list.setAttribute('role', 'list');
+	// 🛰️ A50 · part 3 · a broken stop that flagged itself (or couldn't: why)
+	const autos = document.createElement('div');
+	autos.dataset.pvtAuto = '';
+	autos.setAttribute('role', 'list');
+	sec.append(head, list, autos);
+	return sec;
+}
+function autoDraw(rows: AutoFiled[]) {
+	const box = tracePanel?.querySelector('[data-pvt-auto]');
+	if (!box) return;
+	box.replaceChildren(
+		...rows
+			.slice()
+			.reverse()
+			.map((r) => {
+				const li = row();
+				li.dataset.autoFiled = r.filed ? 'yes' : 'no';
+				const cells: [string, string][] = [
+					[clock(r.at), 'pvt-at'],
+					[r.filed ? '🛰️ auto · filed' : '🛰️ auto · not filed', 'pvt-state'],
+					[r.message_id ? `…${r.message_id.slice(-6)}` : '', 'pvt-where'],
+					[r.why, 'pvt-cause'],
+					[r.said + (r.incident ? ` · ${r.incident}` : ''), 'pvt-note']
+				];
+				for (const [text, cls] of cells) {
+					const span = document.createElement('span');
+					span.className = cls;
+					span.textContent = text;
+					li.append(span);
+				}
+				return li;
+			})
+	);
+}
+/** one row of the trail's section (a list item of its own list) */
+function row(): HTMLElement {
+	const el = document.createElement('div');
+	el.className = 'pvt-row';
+	el.setAttribute('role', 'listitem');
+	return el;
+}
+function trailDraw() {
+	const sec = tracePanel?.querySelector('[data-pvt-trail]');
+	if (!sec) return;
+	const c = trailCounts();
+	const count = sec.querySelector('[data-pvt-trail-count]');
+	if (count)
+		count.textContent = `${c.kept} moves kept · ${c.odd ? `${c.odd} odd (${c.back} back · ${c.jump} jumps)` : 'no odd move'}`;
+	if (c.odd === trailShownOdd) return;
+	trailShownOdd = c.odd;
+	const list = sec.querySelector('[data-pvt-odd]');
+	if (!list) return;
+	const base = Date.now() - (typeof performance !== 'undefined' ? performance.now() : 0);
+	const eps = trailOdd().reverse();
+	list.replaceChildren(
+		...(eps.length ? eps : [null]).map((e) => {
+			const li = row();
+			if (!e) {
+				li.textContent = 'no odd move yet: the trail has only gone forward';
+				return li;
+			}
+			const prev = [...e.before].reverse().find((m) => (m.what === 'place' || m.what === 'catch') && m.row !== null);
+			li.dataset.odd = e.move.odd ?? '';
+			const cells: [string, string][] = [
+				[clock(base + e.move.t), 'pvt-at'],
+				[e.move.odd === 'back' ? '↩ back' : '⤳ jump', 'pvt-state'],
+				[`s${prev?.row ?? '?'} → s${e.move.row}`, 'pvt-where'],
+				[e.move.why, 'pvt-cause'],
+				[e.move.cause ?? '', 'pvt-note']
+			];
+			for (const [text, cls] of cells) {
+				const span = document.createElement('span');
+				span.className = cls;
+				span.textContent = text;
+				li.append(span);
+			}
+			return li;
+		})
+	);
+}
+
 function traceToggle() {
 	if (tracePanel) {
 		traceOff?.();
 		traceOff = null;
+		trailOff?.();
+		trailOff = null;
+		trailShownOdd = -1;
 		tracePanel.remove();
 		tracePanel = null;
 		return;
@@ -889,11 +1151,18 @@ function traceToggle() {
 	head.append(title, copy, close);
 	const rows = document.createElement('ol');
 	rows.dataset.pvtRows = '';
-	p.append(head, rows);
+	p.append(head, rows, trailSection());
 	document.body.append(p);
 	tracePanel = p;
 	traceOff = onVoiceStep(traceDraw); // drawn when she moves, never on a timer
+	const offMove = onTrailMove(trailDraw); // 🛰️ A50 · the trail's numbers when it moves, its odd moves when one comes
+	const offAuto = autoFlags.subscribe(autoDraw); // 🛰️ A50 · part 3 · what flagged itself
+	trailOff = () => {
+		offMove();
+		offAuto();
+	};
 	traceDraw();
+	trailDraw();
 }
 function traceKey(e: KeyboardEvent) {
 	if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey || e.repeat || e.code !== 'KeyV') return;
@@ -1057,10 +1326,12 @@ function wire() {
 			if (shown.host && inertAt(shown.host)) {
 				// its screen went inert: nothing of the trail stays there, not even for a frame; found again (next
 				// frame, the page settled) in the copy she can see
+				keepPrior(); // 🛰️ A50 · where the lead was, before it moves to the copy she can see
 				trail.clear();
 				unobserveHost();
 				shown = { ...shown, range: null, host: null, block: null, running: false, pos: -1 };
 			}
+			pend.add('remount');
 			relocateSoon();
 		}
 	});
@@ -1094,6 +1365,7 @@ function wire() {
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState !== 'visible') return trail.freeze();
 		if (pending) look(); // A31 · what changed while the page was hidden, decided once
+		pend.add('visibility'); // 🛰️ A50
 		resync();
 	});
 	pickFocus.subscribe(() => look()); // A31 · her eyes moved inside an open pick
@@ -1111,6 +1383,15 @@ function wire() {
 		get steps() {
 			return voiceSteps();
 		},
+		/** 🛰️ A50 · the trail's flight recorder: its counts and odd moves (numbers and ids only) · moves(): the ring */
+		get trailLog() {
+			return {
+				...trailCounts(),
+				odd: trailOdd().map((e) => ({ n: e.n, odd: e.move.odd, cause: e.move.cause, row: e.move.row, why: e.move.why, what: e.move.what }))
+			};
+		},
+		trailMoves: () => trailMoves(),
+		trailSnapshot: () => trailSnapshot(),
 		/** 🧵 A46 · the one thread, ids and numbers only: what plays, its part, why it last ended, and its rows */
 		get thread() {
 			const t = get(voiceThread);

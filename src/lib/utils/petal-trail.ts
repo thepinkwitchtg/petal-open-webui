@@ -24,6 +24,7 @@ type Spot = { x: number; y: number };
 const CAP = 160; // marks alive at once, at most (about 90 at the fullest flow: past it, the oldest leaves at once)
 const PETAL_SHARE = 0.035; // now and then a petal among the sparkles
 const EASE_MS = 400; // a lead this far ahead of her voice holds still; closer, it slows in proportion
+const STILL = 0.001; // 🛰️ A50 · "holds still": a crawl of 1 ms a second, never a rate of 0 (see Trail.speed)
 
 const T = (x: number, y: number, extra = '') => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${extra}`;
 const either = () => (Math.random() < 0.5 ? -1 : 1);
@@ -183,8 +184,11 @@ export class Trail {
 		return null;
 	}
 
-	/** lay the road under a sentence (or a line) for `ms` of her voice, the leading sparkle on it */
-	lay(range: Range, host: HTMLElement, ms: number) {
+	/** lay the road under a sentence (or a line) for `ms` of her voice, the leading sparkle on it · 🛰️ A50 · `keep`:
+	 *  the same sentence laid again (her reply drawn again, the page moved under it): the lead stays where it was on
+	 *  it (a share of its road), shown at once, never put back to her clock behind it (the next pin meets her from
+	 *  there: it waits, never steps back) */
+	lay(range: Range, host: HTMLElement, ms: number, keep: number | null = null) {
 		style();
 		this.stopDrops();
 		if (this.host && this.host !== host) this.clear(false); // another reply (or her reply drawn again): the old trail leaves there
@@ -222,6 +226,12 @@ export class Trail {
 		}
 		this.leadAnim = this.lead.animate(frames, { duration: this.ms, easing: 'linear', fill: 'forwards' });
 		this.leadAnim.pause();
+		if (keep !== null && Number.isFinite(keep) && keep > 0) {
+			// 🛰️ A50 · laid again under the same sentence: where it was, shown at once
+			this.leadAnim.currentTime = Math.min(1, keep) * this.ms;
+			this.lead.classList.add('pv-on');
+			return;
+		}
 		// 🧵 A47 · it shows once it's pinned to her clock (the next pin): never a frame at the sentence's first word
 		// while her voice is further on (that flash read as the trail going back)
 		this.lead.classList.remove('pv-on');
@@ -237,10 +247,16 @@ export class Trail {
 			return;
 		}
 		const frac = this.ms > 0 ? Math.min(1, Number(anim.currentTime ?? 0) / this.ms) : 0;
+		const going = anim.playState === 'running' || anim.playState === 'finished';
 		this.ms = next;
 		try {
+			// 🛰️ A50 · held while its length changes: a road run to its end (a take longer than its guess), given more
+			// length, ran on from its own start time (the flight recorder saw the lead go back): it takes its place
+			// first, then runs on from there
+			anim.pause();
 			anim.effect?.updateTiming({ duration: next });
 			anim.currentTime = frac * next;
+			if (going) this.run();
 		} catch {}
 	}
 
@@ -322,15 +338,45 @@ export class Trail {
 		const ahead = Number(this.leadAnim.currentTime ?? 0) - want;
 		this.ahead = Math.max(0, ahead);
 		if (ahead > 0) {
-			this.leadAnim.playbackRate = (rate || 1) * Math.max(0, 1 - ahead / EASE_MS);
+			// 🛰️ A50 · far ahead it crawls too slowly to see (never a rate of 0: see speed())
+			this.speed(this.leadAnim, (rate || 1) * Math.max(STILL, 1 - ahead / EASE_MS));
 			return true;
 		}
-		this.leadAnim.playbackRate = rate || 1;
+		this.speed(this.leadAnim, rate || 1);
 		if (ahead < -1) this.leadAnim.currentTime = want;
 		return false;
 	}
 
+	/** 🛰️ A50 · a new speed for the lead, where it is. the flight recorder caught it: a lead held at a rate of 0 (far
+	 *  ahead of her voice, a take longer than its guess) that was given a speed again was put back by the engine to
+	 *  where its start time said (Chromium: most of a sentence back, then a hop forward to her). so the lead never
+	 *  stands at 0 (it crawls, too slowly to see), and its place is held across every change of speed */
+	private speed(a: Animation, r: number) {
+		if (a.playbackRate === r) return;
+		const was = Number(a.currentTime ?? 0);
+		const going = a.playState === 'running' || a.playState === 'finished';
+		try {
+			a.pause(); // held where it is: a rate given to a held lead never moves it
+			a.playbackRate = r;
+			if (Number.isFinite(was)) a.currentTime = was;
+			if (going) this.run(); // and it runs on from there, on the animation clock (its start time set from now)
+		} catch {}
+	}
+
 	ahead = 0; // ms the lead was ahead of her voice at the last pin (for the eyes and the tests)
+
+	/** 🛰️ A50 · where the lead is on its road now (ms into it, and as a share of it) and whether it shows: the flight
+	 *  recorder reads it before and after each move */
+	where(): { at: number | null; p: number | null; on: boolean; ms: number } {
+		const a = this.leadAnim;
+		const at = a ? Number(a.currentTime ?? 0) : null;
+		return {
+			at,
+			p: at !== null && this.ms > 0 ? Math.min(1, at / this.ms) : null,
+			on: !!this.lead?.classList.contains('pv-on'),
+			ms: this.ms
+		};
+	}
 
 	/** keep the lead on her clock: where she is (s), at her speed · paused with her · held off her screen */
 	time(at: number, rate: number, paused: boolean) {

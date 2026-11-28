@@ -327,6 +327,27 @@ html .fade-in-token {
 [data-petal-voice-trace] .pvt-note:empty {
 	display: none;
 }
+/* 🛰️ A50 · the trail's flight recorder, under her voice's transitions (drawn only while the panel is open) */
+[data-petal-voice-trace] [data-pvt-trail] {
+	margin-top: 10px;
+	padding-top: 8px;
+	border-top: 1px solid rgb(244 114 182 / 0.22);
+}
+[data-petal-voice-trace] [data-pvt-trail-count],
+[data-petal-voice-trace] [data-pvt-trail-said] {
+	color: rgb(246 233 241 / 0.68);
+}
+[data-petal-voice-trace] .pvt-row {
+	display: grid;
+	grid-template-columns: 7.6em 2.6em 9.5em 1fr;
+	gap: 2px 10px;
+	padding: 3px 0;
+	border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+[data-petal-voice-trace] .pvt-row[data-odd] .pvt-state,
+[data-petal-voice-trace] .pvt-row[data-auto-filed='yes'] .pvt-state {
+	color: #fda4af;
+}
 
 /* ── battery: what she can't see doesn't move (A48) ─────────
    a reply off her screen while Petal writes (petal-sight marks

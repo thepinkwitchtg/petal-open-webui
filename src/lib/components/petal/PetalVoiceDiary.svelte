@@ -200,6 +200,24 @@
 		history.replaceState(history.state, '', u);
 	}
 
+	// 🛰️ A50 · part 3 · a page her voice filed by itself when it broke ("auto"): she marks it (it opens), or lets it go
+	// (noise: kept and counted, never exported · nothing is ever thrown away)
+	let lettingGo: string | null = null;
+	const isAuto = (r: IncidentRow) => !!r.tags?.includes('auto');
+	async function letGo(r: IncidentRow) {
+		if (lettingGo) return;
+		lettingGo = r.id;
+		try {
+			const out = await putNotes(token(), r.id, { valence: 'noise' }, r.etag ?? null);
+			rows = rows.map((x) => (x.id === r.id ? { ...x, valence: 'noise', valence_set: true, etag: out.etag } : x));
+			toast.success('🛰️ let go: kept as noise (counted, never exported)');
+		} catch (e) {
+			toast.error(`🛰️ ${(e as Error)?.message ?? e}`);
+		} finally {
+			lettingGo = null;
+		}
+	}
+
 	/** her fields → her md on the rig (If-Match: a version written meanwhile is never overwritten) */
 	async function save(fields: { valence?: Valence; tags?: string[]; body?: string; where_heard?: string }, said = '') {
 		if (!open || !writable || saving) return false;
@@ -481,6 +499,7 @@
 								{#if r.has_clip}<span class="pvd-emoji" title="her playback">🎧</span>{/if}
 								{#if r.has_upload}<span class="pvd-emoji" title="an upload">📎</span>{/if}
 								{#if r.floor_open}<span class="pvd-emoji" title="the floor was open">🔓</span>{/if}
+								{#if isAuto(r)}<span class="pvd-auto" data-auto title="her voice broke, and flagged itself">🛰️ auto</span>{/if}
 							</span>
 							{#if r.tags?.length}
 								<span class="pvd-tags">
@@ -489,6 +508,12 @@
 							{/if}
 						</span>
 					</button>
+					{#if isAuto(r) && r.valence === 'unsure' && r.writable}
+						<span class="pvd-auto-ask" data-auto-ask>
+							<button class="pvd-chip" data-auto-mark on:click={() => show(r.id)}>mark</button>
+							<button class="pvd-chip" data-auto-let-go disabled={lettingGo === r.id} on:click={() => letGo(r)}>let go</button>
+						</span>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -925,6 +950,19 @@
 		flex-wrap: wrap;
 		gap: 0.35rem;
 		align-items: center;
+	}
+	.pvd-auto {
+		padding: 0.02rem 0.45rem;
+		border-radius: 999px;
+		border: 1px solid color-mix(in oklab, var(--lilac, #c4b5fd) 55%, transparent);
+		color: var(--lilac, #c4b5fd);
+		font-size: 0.7rem;
+	}
+	.pvd-auto-ask {
+		display: flex;
+		gap: 0.4rem;
+		justify-content: flex-end;
+		padding: 0.1rem 0.6rem 0.45rem;
 	}
 	.pvd-tag {
 		padding: 0.08rem 0.5rem;

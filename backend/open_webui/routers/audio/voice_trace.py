@@ -108,6 +108,7 @@ class Trace:
     ceiling: dict | None = None  # 🛡️ set when the voice ceiling had to turn this reply down
     at_voice: str | None = None  # the incident's name once the voice has planted it
     clip: dict | None = None  # 🎧 A48 · her playback, sent with her 🚩 (memory only until the voice names the incident)
+    auto_tagged: bool = False  # 🛰️ A50 · an incident that flagged itself wears "auto" in her diary (told once)
 
     def rel(self) -> float:
         return round(time.monotonic() - self.t0, 3)
@@ -333,7 +334,73 @@ def to_voice(tr: Trace, f: dict | None = None) -> dict | None:
         tr.at_voice = out["incident"]
         if tr.clip:  # 🎧 A48 · her playback waited for this name
             deliver_clip(tr)
+        if is_auto(tr):  # 🛰️ A50 · it flagged itself: "auto" in her diary
+            auto_tag(tr)
     return out
+
+
+# ── 🛰️ A50 · part 3 · a broken stop flags itself (via auto) ──────────────────────────────────────────────────────
+# the page files it through the 🚩's door when her voice ends broken: at most one per reply, ten a day (her day turns
+# at 05:00; the count lives in her private data, numbers only), and only with audio kept: her playback ring (the page
+# says how many seconds it holds), the voice's own takes (planted as a 🚩 plants them), or the takes this trace holds
+# (planted here when the voice is away). none of them: nothing is filed
+AUTO_PER_DAY = 10
+AUTO_FILE = APP / "petal-open-webui" / "voice-auto.json"
+_auto_lock = threading.Lock()
+
+
+def her_day(now: float | None = None) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime((now if now is not None else time.time()) - 5 * 3600))
+
+
+def _auto_rows() -> dict:
+    try:
+        d = json.loads(AUTO_FILE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def auto_today(user: str) -> int:
+    row = _auto_rows().get(user)
+    return int(row.get("n", 0)) if isinstance(row, dict) and row.get("day") == her_day() else 0
+
+
+def auto_count(user: str) -> int:
+    with _auto_lock:
+        d = _auto_rows()
+        n = auto_today(user) + 1
+        d[user] = {"day": her_day(), "n": n}
+        AUTO_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = AUTO_FILE.with_name(AUTO_FILE.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(d, f)
+        os.replace(tmp, AUTO_FILE)
+        return n
+
+
+def is_auto(tr: Trace) -> bool:
+    return any(isinstance(f, dict) and f.get("via") == "auto" for f in tr.flags)
+
+
+def holds_takes(tr: Trace) -> bool:
+    """this trace holds some of her voice's own audio (what the station received, take by take)"""
+    return any(getattr(t, "pcm", None) for t in tr.takes)
+
+
+def auto_tag(tr: Trace) -> None:
+    """its diary page wears "auto" beside her own tags (valence stays unsure until she marks it or lets it go)"""
+    if tr.auto_tagged or not tr.at_voice:
+        return
+    code, got = _voice("GET", f"/v1/petal/incidents/{tr.at_voice}")
+    tags = [t for t in (got.get("tags") or []) if isinstance(t, str)] if code == 200 and isinstance(got, dict) else []
+    if "auto" in tags:
+        tr.auto_tagged = True
+        return
+    code, _ = _voice("PUT", f"/v1/petal/incidents/{tr.at_voice}/notes",
+                     json.dumps({"tags": [*tags, "auto"]}, ensure_ascii=False).encode("utf-8"))
+    tr.auto_tagged = code == 200
 
 
 def finish(tr: Trace, cut_short: bool) -> None:

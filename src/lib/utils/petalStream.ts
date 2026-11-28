@@ -29,12 +29,15 @@
 //    idx, time, her clock, and the cause), every stop names its cause, a 🚩 carries them, Ctrl+Alt+V shows them
 //  · 🎧 A48 · her playback in every 🚩: the element keeps a ring of the last ~90 s of what it played and a timeline of
 //    how (utils/petal-ring.ts, memory only); a flag hands both to the rig with it (…/petal-stream/flag/clip · timeline)
+//  · 🛰️ A50 · the trail's flight recorder rides in that timeline · a stop that ends broken flags itself (via auto),
+//    only with the audio kept (her playback ring, the gate's takes), once per reply, ten a day
 //  · 🔓 A48 · the floor she's spoken with: each sentence names the gate's floor (open · closed); while a sentence spoken
 //    with the floor open sounds, voiceThread.floor says so and <html data-petal-floor="open"> marks her controls
 
 import { get, writable } from 'svelte/store';
 import { AUDIO_API_BASE_URL } from '$lib/constants';
 import { ringContext, ringNote, ringSnapshot, ringTap } from '$lib/utils/petal-ring'; // 🎧 A48 · her playback
+import { trailSnapshot } from '$lib/utils/petal-trail-log'; // 🛰️ A50 · the trail's flight recorder rides with a 🚩
 import { markFloor } from '$lib/utils/petal-floor-mark'; // 🔓 A48 · A50: one mark, two sources (sounding · the veil)
 
 export type PetalPart = { text: string; para_end: boolean };
@@ -257,6 +260,8 @@ export type Sounding = {
 	ended?: VoiceWhy; // she ended (nothing of the trail stays)
 	rewind?: number; // 🧵 A47 · counts the times the player went back to a sentence's start (the trail goes back with it)
 	now?: number; // 🪟 A49 · when her clock was read (performance.now()): the trail meets her on its own clock from it
+	seeks?: number; // 🛰️ A50 · the player's seeks so far in this ask (the trail's flight recorder names a move "seek")
+	heals?: number; // 🛰️ A50 · the breaks healed so far ("heal")
 };
 type SoundingListener = (s: Sounding) => void;
 // 🪟 A49 · one consumer: the trail. a second one would draw her voice a second time (two chat screens, two followers
@@ -357,6 +362,7 @@ type Ask = VoiceAsk & {
 	herPause: boolean; // 🧵 A47 · the pause about to come is hers (anything else pausing the player is an outside pause)
 	outside: { row: VoiceRow | null; at: number } | null; // 🧵 A47 · where an outside pause (an alarm, a call) caught her
 	rewind: number;
+	seeks: number; // 🛰️ A50 · the player's seeks in this ask (hers, or a rewind to a sentence's start)
 	askedAt: number; // 🧵 A47 · when she was asked (her first sound is told against it)
 	stallAt: number; // 🧵 A47 · since when her player has waited for the stream (0: it isn't)
 };
@@ -468,6 +474,8 @@ function sound(a: Ask, extra: Partial<Sounding> = {}) {
 		waiting: !!el && a.attached && !el.paused && !el.ended && el.readyState < 3,
 		rewind: a.rewind,
 		now: read?.now,
+		seeks: a.seeks,
+		heals: a.resumed,
 		...extra
 	};
 	const fn = soundingConsumer;
@@ -562,6 +570,10 @@ const element = (): HTMLAudioElement => {
 			const a = mine();
 			if (a) look(a);
 		});
+	e.addEventListener('seeking', () => {
+		const a = mine();
+		if (a) a.seeks += 1; // 🛰️ A50 · a seek (hers, or a rewind to a sentence's start): the trail may go back with it
+	});
 	return e;
 };
 
@@ -636,6 +648,89 @@ function end(a: Ask, why: VoiceWhy, cause: string, note: string | null = null) {
 		if (why === 'broken' && !a.started) a.onError?.();
 		else a.onEnded?.();
 	} catch {}
+	if (why === 'broken' && a.began === 'stream') void autoFlag(a, cause, note); // 🛰️ A50 · it flags itself
+}
+
+// ── 🛰️ A50 · part 3 · a broken stop flags itself, with the audio kept ───────────────────────────────────────────
+// her voice ended broken (a break that couldn't heal, a stream that couldn't open again): the thread files an incident
+// through the 🚩's own door, via auto (valence unsure in her diary, "auto" beside her tags), with its why, her last 20
+// transitions and the trail's flight recorder, and only with audio kept: her playback ring (the last ~90 s of exactly
+// what she heard, its timeline) and the gate's own takes for that reply (planted as a 🚩 plants them). neither kept:
+// nothing is filed, and her voice's panel (Ctrl+Alt+V) says why. at most one per reply, ten a day (her day turns at
+// 05:00; the fork counts too)
+export const AUTO_PER_DAY = 10;
+export type AutoFiled = {
+	at: number;
+	message_id: string | null;
+	filed: boolean;
+	incident?: string | null;
+	why: string; // why her voice broke
+	said: string; // what happened to it, in plain words
+	ring_s: number; // seconds of her playback the page held
+};
+const autoTold = writable<AutoFiled[]>([]);
+/** the last few (the panel shows them): filed or not, and why */
+export const autoFlags = { subscribe: autoTold.subscribe };
+const autoReplies = new Set<string>();
+const AUTO_KEY = 'petal-voice-auto';
+const herDay = () => {
+	const d = new Date(Date.now() - 5 * 3600_000);
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+function autoToday(): number {
+	try {
+		const j = JSON.parse(localStorage.getItem(AUTO_KEY) ?? 'null');
+		return j && j.day === herDay() && Number.isFinite(j.n) ? Number(j.n) : 0;
+	} catch {
+		return 0;
+	}
+}
+function autoBump() {
+	try {
+		localStorage.setItem(AUTO_KEY, JSON.stringify({ day: herDay(), n: autoToday() + 1 }));
+	} catch {}
+}
+
+async function autoFlag(a: Ask, cause: string, note: string | null): Promise<AutoFiled | null> {
+	const mid = a.hearing ?? a.message_id ?? null;
+	const tell = (o: Omit<AutoFiled, 'at' | 'message_id' | 'why'>) => {
+		const row: AutoFiled = { at: Date.now(), message_id: mid, why: cause, ...o };
+		autoTold.update((l) => [...l.slice(-9), row]);
+		console.info(`🛰️ her voice broke (${cause}): ${row.said}`);
+		return row;
+	};
+	if (mid && autoReplies.has(mid)) return tell({ filed: false, said: 'nothing more filed: this reply already flagged itself (once per reply)', ring_s: 0 });
+	if (mid) autoReplies.add(mid);
+	if (!a.trace || !mid) return tell({ filed: false, said: 'nothing filed: no stream on the rig to flag', ring_s: 0 });
+	if (autoToday() >= AUTO_PER_DAY)
+		return tell({ filed: false, said: `nothing filed: her voice already flagged itself ${AUTO_PER_DAY} times today`, ring_s: 0 });
+	const snap = await ringSnapshot('her voice broke (it flagged itself)').catch(() => null);
+	const ring_s = snap && snap.seconds > 0 ? snap.seconds : 0;
+	const why = note && note !== cause ? `${cause} · ${note}` : cause;
+	const res = await fetch(`${AUDIO_API_BASE_URL}/petal-stream/flag`, {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' },
+		body: JSON.stringify({
+			trace: a.trace,
+			message_id: mid,
+			at_s: last?.at ?? null,
+			note: `🛰️ it flagged itself · ${why}`.slice(0, 2000),
+			via: 'auto',
+			ring_s,
+			thread: voiceSteps()
+		})
+	}).catch(() => null);
+	if (!res)
+		return tell({ filed: false, said: 'nothing filed: the rig is out of reach (no takes, and her playback had nowhere to go)', ring_s });
+	const j = await res.json().catch(() => ({}));
+	if (!res.ok) return tell({ filed: false, said: j?.detail ?? `nothing filed (${res.status})`, ring_s });
+	autoBump();
+	let said = j?.at === 'voice' ? 'filed by itself, the gate keeping its takes' : 'filed by itself (kept on this side: the gate was away)';
+	if (snap && ring_s) {
+		const sent = await sendPlayback(snap, { trace: a.trace, message_id: mid }, a.token);
+		said += sent.ok ? `, her playback with it (${Math.round(ring_s)} s)` : ` · her playback stayed here (${sent.error ?? 'refused'})`;
+	}
+	return tell({ filed: true, incident: j?.incident ?? null, said, ring_s });
 }
 
 // ── the one door in ─────────────────────────────────────────────────────────────────────────────────────────
@@ -690,6 +785,7 @@ export function speakVoice(o: VoiceAsk): Promise<boolean> {
 		herPause: false,
 		outside: null,
 		rewind: 0,
+		seeks: 0,
 		askedAt: Date.now(),
 		stallAt: 0
 	};
@@ -1503,6 +1599,10 @@ export type FlagResult = {
 };
 export type PlaybackSent = { ok: boolean; held?: boolean; incident?: string | null; name?: string | null; error?: string };
 
+/** 🛰️ A50 · the trail's flight recorder rides in her playback's timeline (its door keeps the json whole, ≤ 256 KB) */
+const withTrail = (timeline: unknown) =>
+	timeline && typeof timeline === 'object' ? { ...(timeline as Record<string, unknown>), trail: trailSnapshot() } : timeline;
+
 /** 🎧 A48 · her playback (the ring, as it is right now) goes with the 🚩 she just made: the clip, then its timeline.
  *  the fork holds them in memory until the rig names the incident, then hands them to its clip door */
 async function sendPlayback(
@@ -1525,7 +1625,7 @@ async function sendPlayback(
 		const t = await fetch(`${base}/timeline?${params}`, {
 			method: 'PUT',
 			headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-			body: JSON.stringify(snap.timeline)
+			body: JSON.stringify(withTrail(snap.timeline))
 		});
 		const tj = await t.json().catch(() => ({}));
 		const out = t.ok ? tj : j;

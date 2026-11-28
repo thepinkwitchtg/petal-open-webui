@@ -914,12 +914,28 @@ if __name__ != "__main__":
         tr = voice_trace.find(user.id, body.get("trace"), body.get("message_id"))
         if not tr:
             raise HTTPException(404, "no recent petal stream to flag (only the last few replies are kept, and only since OWUI started)")
+        # 🛰️ A50 · a broken stop flagging itself: once per reply, ten a day, and only with audio kept (below)
+        auto = body.get("via") == "auto"
+        ring_s = body.get("ring_s")
+        ring_s = float(ring_s) if isinstance(ring_s, (int, float)) and not isinstance(ring_s, bool) and ring_s > 0 else 0.0
+        if auto and voice_trace.is_auto(tr):
+            raise HTTPException(409, "this reply already flagged itself (once per reply)")
+        if auto and voice_trace.auto_today(user.id) >= voice_trace.AUTO_PER_DAY:
+            raise HTTPException(429, f"her voice already flagged itself {voice_trace.AUTO_PER_DAY} times today (it rests until 05:00)")
         f = voice_trace.flag(tr, body.get("at_s"), body.get("note"), body.get("via"), body.get("thread"))
         # 🚩 the voice's black box keeps it (it holds every take); the station hands over what only it knows
         out = await asyncio.to_thread(voice_trace.to_voice, tr, f)
         if out is not None:
+            if auto:
+                voice_trace.auto_count(user.id)
             return {"ok": bool(out.get("ok")), "planted": bool(out.get("planted")), "pending": bool(out.get("pending")),
-                    "incident": out.get("incident"), "at": "voice", "part": f["part"], "flags": len(tr.flags)}
+                    "incident": out.get("incident"), "at": "voice", "part": f["part"], "flags": len(tr.flags),
+                    **({"auto": True, "kept": {"takes": "voice", "ring_s": ring_s}} if auto else {})}
+        if auto and not ring_s and not voice_trace.holds_takes(tr):
+            tr.flags.remove(f)  # nothing to keep: nothing filed (her 🚩 would have been, as before)
+            raise HTTPException(409, "nothing was filed: her playback ring is empty and her voice's takes are out of reach")
+        if auto:
+            voice_trace.auto_count(user.id)
         if tr.done:  # 🌙 no box at the voice (studio wears her): planted here, as before
             folder = await asyncio.to_thread(voice_trace.plant_here, tr)
             return {"ok": bool(folder), "planted": bool(folder), "incident": folder.name if folder else None,
