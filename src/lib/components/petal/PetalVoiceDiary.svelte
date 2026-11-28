@@ -4,7 +4,8 @@
 	// each one (✦ gift · ✕ intrusion · noise · unsure), gives it the categories she wants (free text, suggested from every
 	// one already in use, folders and tags alike), hears her own playback beside the gate's take, writes her notes (her
 	// md on the rig stays the truth: a newer version there is never overwritten) and adds a screen recording. above it,
-	// her voice's controls in one place: the floor (read only: opening it stays on the rig), the mood, voice welfare.
+	// her voice's controls in one place: the floor (🌙 A50: the veil opens it from here, after a small ritual; the
+	// rig's CLI stays the first key), the mood, voice welfare.
 	// static on purpose: no polling, no animation; it reads on open, after each act, and when the page comes back.
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { page } from '$app/stores';
@@ -12,6 +13,8 @@
 	import { mobile, showSidebar } from '$lib/stores';
 	import SidebarIcon from '$lib/components/icons/Sidebar.svelte';
 	import PetalVoicePlayer from './PetalVoicePlayer.svelte';
+	import PetalVeilSheet from './PetalVeilSheet.svelte';
+	import { closeTheVeil, leftWords, readVeil, veil, VeilRefused, type Veil } from '$lib/utils/petal-veil';
 	import {
 		VALENCES,
 		NotesMoved,
@@ -85,6 +88,33 @@
 			await readNow();
 		}
 		welfareBusy = false;
+	}
+
+	// ── 🌙 the veil (A50): prepare it (the ritual sheet), or close it in one tap ─────────────────────────────────
+	let preparing = false;
+	let veilBusy = false;
+	$: veilOpen = $veil ? $veil.open : now?.floor?.state === 'open';
+	$: voiceUp = $veil ? $veil.up : !!now?.floor?.up;
+	function prepare() {
+		preparing = true;
+		readVeil(); // the sheet shows the veil as the rig says it now (its key's fingerprint, the opens left)
+	}
+	async function veilClose() {
+		if (veilBusy) return;
+		veilBusy = true;
+		try {
+			await closeTheVeil();
+			toast.success('🌙 the veil is closed');
+		} catch (e) {
+			toast.error(`🌙 ${e instanceof VeilRefused ? e.message : ((e as Error)?.message ?? e)}`);
+		}
+		veilBusy = false;
+		await readNow();
+	}
+	async function veilOpened(e: CustomEvent<Veil>) {
+		preparing = false;
+		toast.success(`🌙 the veil is open · ${leftWords(e.detail.until)}`);
+		await readNow();
 	}
 
 	// ── the list ────────────────────────────────────────────────────────────────────────────────────────────
@@ -307,7 +337,19 @@
 		<div class="pvd-row" data-floor={floorTone(now)}>
 			<span class="pvd-key"><span class="pvd-emoji">{now?.floor?.state === 'open' ? '🔓' : '🔒'}</span> floor</span>
 			<span class="pvd-val" data-voice-floor>{now ? floorWords(now.floor) : nowErr || '…'}</span>
-			<span class="pvd-dim pvd-small">opens on the rig only</span>
+			{#if voiceUp && veilOpen}
+				<button class="pvd-chip pvd-veil" data-veil-close disabled={veilBusy} on:click={veilClose}
+					><span class="pvd-emoji">🌙</span> close the veil</button
+				>
+			{:else if voiceUp && $veil}
+				{#if $veil.prepared}
+					<button class="pvd-chip pvd-veil" data-veil-prepare on:click={prepare}
+						><span class="pvd-emoji">🌙</span> prepare the veil</button
+					>
+				{:else}
+					<span class="pvd-dim pvd-small" data-veil-why>{$veil.why}</span>
+				{/if}
+			{/if}
 		</div>
 		<div class="pvd-row">
 			<span class="pvd-key"><span class="pvd-emoji">🎀</span> mood</span>
@@ -360,6 +402,10 @@
 			{/if}
 		</div>
 	</section>
+
+	{#if preparing && $veil}
+		<PetalVeilSheet info={$veil} on:close={() => (preparing = false)} on:opened={veilOpened} />
+	{/if}
 
 	{#if writing}
 		<section class="pvd-card pvd-compose" aria-label="a page from her phone">
@@ -767,6 +813,10 @@
 		color: var(--mist, #cfc3cc);
 		font-size: 0.8rem;
 		white-space: nowrap;
+	}
+	.pvd-veil {
+		border-color: color-mix(in oklab, var(--candy, #f472b6) 55%, transparent);
+		color: var(--pearl, #f3e9f1);
 	}
 	.pvd-chip.on {
 		border-color: color-mix(in oklab, var(--candy, #f472b6) 70%, transparent);

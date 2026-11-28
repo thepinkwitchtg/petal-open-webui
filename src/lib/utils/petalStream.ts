@@ -35,6 +35,7 @@
 import { get, writable } from 'svelte/store';
 import { AUDIO_API_BASE_URL } from '$lib/constants';
 import { ringContext, ringNote, ringSnapshot, ringTap } from '$lib/utils/petal-ring'; // 🎧 A48 · her playback
+import { markFloor } from '$lib/utils/petal-floor-mark'; // 🔓 A48 · A50: one mark, two sources (sounding · the veil)
 
 export type PetalPart = { text: string; para_end: boolean };
 // 🧵 A45 · a reply the rig follows for her voice (it reads the reply as it's written, so a sleeping page starves
@@ -384,7 +385,7 @@ function emit(patch: Partial<VoiceThread>, cause?: string) {
 		step(cause ?? 'unnamed', t.part === null && was.part !== null && t.seq === was.seq ? { idx: was.part } : {});
 	const live = t.state === 'loading' || t.state === 'playing' || t.state === 'paused';
 	ringContext({ seq: t.seq, kind: t.kind, message_id: t.message_id, idx: t.part, floor: t.floor ?? null }); // 🎧 A48
-	markFloor(live && t.floor === 'open'); // 🔓 A48 · her controls wear the open floor while it sounds
+	markFloor('sounding', live && t.floor === 'open'); // 🔓 A48 · her controls wear the open floor while it sounds
 	const ui: VoiceUI = live
 		? { state: t.state as VoiceUI['state'], message_id: t.message_id, kind: t.kind }
 		: { state: 'idle', message_id: null, kind: null };
@@ -392,14 +393,8 @@ function emit(patch: Partial<VoiceThread>, cause?: string) {
 	if (u.state !== ui.state || u.message_id !== ui.message_id || u.kind !== ui.kind) voiceUI.set(ui);
 }
 // 🔓 A48 · <html data-petal-floor="open"> while a sentence spoken with the floor open sounds (chat.css marks her
-// controls with it): written only when it changes
-let floorMarked = false;
-function markFloor(open: boolean) {
-	if (open === floorMarked || typeof document === 'undefined') return;
-	floorMarked = open;
-	if (open) document.documentElement.dataset.petalFloor = 'open';
-	else delete document.documentElement.dataset.petalFloor;
-}
+// controls with it): written only when it changes · A50: the veil's open floor wears the same mark
+// (utils/petal-floor-mark.ts keeps both, so neither one takes the other's mark away)
 /** autoplay's view of a stream (written after the store and the controls' mirror) */
 function sayStream(a: Ask, state: VoiceNow['state']) {
 	const v: VoiceNow = {

@@ -53,6 +53,7 @@ export type Incident = IncidentRow & {
 };
 export type Floor = {
 	up: boolean;
+	gate?: boolean; // 🌙 A50 · the gate answered with its floor (even while the voice behind it waits)
 	state?: 'open' | 'closed' | null;
 	version?: string | null;
 	until?: number | null;
@@ -60,6 +61,7 @@ export type Floor = {
 	scope?: string | null;
 	groups?: string[] | null;
 	why?: string | null;
+	via?: 'cli' | 'owui' | null; // 🌙 A50 · who opened it: the rig (cli) · the veil (owui)
 	studio?: boolean;
 };
 export type VoiceNow = {
@@ -188,3 +190,63 @@ export function uploadTo(
 	});
 	return { done, abort: () => xhr.abort() };
 }
+
+// ── 🌙 the veil (A50): her second key to the open floor, through the fork's server (the key never reaches a page) ──
+export type VeilNow = {
+	prepared: boolean;
+	why: string | null;
+	fingerprint: string | null; // 12 hex, as ./petal-voice.sh veil status prints it
+	floor: Floor;
+	durations: number[];
+	note: { min: number; max: number };
+	opens_per_day: number;
+	at: number;
+};
+export type VeilAnswer = {
+	ok: true;
+	floor: Floor;
+	fingerprint: string;
+	renewed?: boolean;
+	opens_today?: number;
+	opens_left?: number;
+	was_open?: boolean;
+};
+/** the veil said no, in plain words (door shut · the day's opens spent · her voice down · …) */
+export class VeilRefused extends Error {
+	code: string;
+	status: number;
+	retryAfter: number | null;
+	constructor(message: string, code: string, status: number, retryAfter: number | null = null) {
+		super(message);
+		this.code = code;
+		this.status = status;
+		this.retryAfter = retryAfter;
+	}
+}
+
+async function veilCall<T>(token: string, url: string, init: RequestInit = {}): Promise<T> {
+	const headers: Record<string, string> = { Accept: 'application/json', ...((init.headers as Record<string, string>) ?? {}) };
+	if (token) headers.authorization = `Bearer ${token}`;
+	let res: Response;
+	try {
+		res = await fetch(url, { ...init, headers });
+	} catch {
+		throw new VeilRefused('the rig is out of reach', 'offline', 0);
+	}
+	const json = await res.json().catch(() => ({}));
+	if (!res.ok || json?.ok === false) {
+		const ra = Number(res.headers.get('Retry-After'));
+		throw new VeilRefused(
+			typeof json?.detail === 'string' ? json.detail : `the veil answered ${res.status}`,
+			typeof json?.code === 'string' ? json.code : res.status === 401 || res.status === 403 ? 'not-hers' : 'unknown',
+			res.status,
+			Number.isFinite(ra) && ra > 0 ? ra : null
+		);
+	}
+	return json as T;
+}
+
+export const getVeil = (token: string) => veilCall<VeilNow>(token, `${BASE}/veil`);
+export const openVeil = (token: string, for_s: number, note: string) =>
+	veilCall<VeilAnswer>(token, `${BASE}/veil/open`, jsonInit('POST', { for_s, note }));
+export const closeVeil = (token: string) => veilCall<VeilAnswer>(token, `${BASE}/veil/close`, jsonInit('POST', {}));

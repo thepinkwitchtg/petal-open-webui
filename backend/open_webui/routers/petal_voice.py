@@ -6,8 +6,13 @@ what was spoken, a notes.md that stays the truth for her words, her playback cli
 uploads (a screen recording). this door lets the page read and annotate it from her phone, and gathers the voice's
 controls beside it:
 
-    GET  /api/v1/petal/voice/now                        the floor (read-only: opening it stays on the rig), the
-                                                        mood, voice welfare, and whether the diary's doors are up
+    GET  /api/v1/petal/voice/now                        the floor, the mood, voice welfare, and whether the diary's
+                                                        doors are up
+    GET  /api/v1/petal/voice/veil                       🌙 the veil (A50): whether it's prepared here (the key's
+                                                        fingerprint only), the floor, the durations, the note's length
+    POST /api/v1/petal/voice/veil/open  {for_s, note}   opens the floor through V-VEIL's door (15 min · 1 h · 2 h,
+                                                        her intent required): the page asks only after her ritual
+    POST /api/v1/petal/voice/veil/close {}              closes it (one tap: closing is the safe side)
     PUT  /api/v1/petal/voice/mood       {mood}          the mood her voice speaks with (the Petal Sieve's valve and
                                                         tts-sieve.json move together, so neither undoes the other)
     PUT  /api/v1/petal/voice/welfare    {on}            the loop guard's switch (its first waking stays on the rig)
@@ -25,11 +30,17 @@ the voice's doors are loopback only, so this door calls them from the server, an
 (the voice's own env URL: $PETAL_VOICE_BOX_URL, else $PETAL_STREAM_TTS_URL without /v1). while studio wears the voice
 there is no gate in front of her, and the diary says so instead of failing. admin only: her diary is hers. nothing
 is kept here; uploads stream straight through.
+
+🌙 the veil (A50) is the open floor's second key (the rig's CLI stays the first). its key lives on the rig, in the file
+$PETAL_VEIL_KEY_FILE names (else $PETAL_APP_DATA/_secrets/petal-veil.key): read here at each ask, only while it is hers
+alone (600 or 400), sent to the voice in X-Petal-Veil-Key, and never in an answer, a log or a page (its 12-hex
+fingerprint is the most a page sees). her note of intent goes to the voice and nowhere else.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -137,7 +148,7 @@ def _iid(iid: str) -> str:
 async def _floor() -> dict:
     got = await _call('GET', '/health', timeout=3)
     if got is None:
-        return {'up': False, 'why': _gone_why(voice_url()), 'studio': _studio()}
+        return {'up': False, 'gate': False, 'why': _gone_why(voice_url()), 'studio': _studio()}
     code, body, headers = got
     out = _json(body)
     floor = out.get('floor') if isinstance(out.get('floor'), dict) else None
@@ -145,6 +156,9 @@ async def _floor() -> dict:
     state = (floor or {}).get('state') or header
     return {
         'up': 200 <= code < 300,
+        # 🌙 A50 · the gate answered with its floor (a gate whose voice behind is waiting still knows its floor: the
+        # veil's door is the gate's own, it opens and closes without her voice)
+        'gate': floor is not None or header in ('open', 'closed'),
         'state': state if state in ('open', 'closed') else None,
         'version': headers.get('X-Petal-Floor-Version'),
         'until': (floor or {}).get('until') or _num(headers.get('X-Petal-Floor-Until')),
@@ -152,6 +166,7 @@ async def _floor() -> dict:
         'scope': (floor or {}).get('scope'),
         'groups': (floor or {}).get('groups') if isinstance((floor or {}).get('groups'), list) else None,
         'why': (floor or {}).get('why'),
+        'via': (floor or {}).get('via'),  # 🌙 A50 · who opened it: cli (the rig) · owui (the veil)
         'studio': _studio(),
     }
 
@@ -354,6 +369,160 @@ async def _body_json(request: Request, cap: int = JSON_MAX) -> dict:
     if not isinstance(out, dict):
         raise HTTPException(400, 'a json object, please')
     return out
+
+
+# ── 🌙 the veil (A50): her second key to the open floor, through V-VEIL's door ──────────────────────────────────
+VEIL_DURATIONS = (900, 3600, 7200)  # 15 min · 1 h · 2 h, nothing else (the door refuses any other)
+VEIL_NOTE = (8, 2000)
+VEIL_OPENS_PER_DAY = 4  # the door counts them (her day turns at 05:00); here only to say so
+VEIL_WORDS = {
+    'door-shut': "the veil's door is shut on the rig: no key there yet (./petal-voice.sh veil key)",
+    'day-spent': 'the veil has opened 4 times today from here: it rests until 05:00 (the rig can still open the floor)',
+    'already-longer': 'the floor is already open for longer: the veil never shortens it',
+    'bad-key': "the veil's key here and the one her voice holds don't match (made again on the rig?)",
+    'bad-duration': 'the veil opens for 15 min, 1 h or 2 h, nothing else',
+    'no-note': 'the veil needs your intent (at least 8 characters)',
+    'long-note': 'your intent is at most 2000 characters',
+    'bad-body': "her voice didn't understand the ask",
+    'bad-group': "her voice didn't understand the ask",
+    'refused': 'her voice refused the door (is it on this machine?)',
+    'no-door': 'her voice has no veil yet (petal-voice older than V-VEIL)',
+    'voice-down': 'her voice is not answering (petal-voice asleep?)',
+    'studio': 'studio wears her voice: no gate, so no veil until chat ✿ is back',
+    'unknown': 'her voice answered in a way the veil doesn\'t know',
+}
+_C0 = re.compile(r'[\x00-\x08\x0b-\x1f\x7f]')
+
+
+def veil_key_file() -> Path:
+    data = Path(os.environ.get('PETAL_APP_DATA') or '~/Gardens/Documents/Petal-App-Data').expanduser()
+    return Path(os.environ.get('PETAL_VEIL_KEY_FILE') or (data / '_secrets' / 'petal-veil.key')).expanduser()
+
+
+def _veil_key() -> tuple[str | None, str]:
+    """→ (key, why not): the key only while its file is hers alone (600 or 400, this server's own user) and holds
+    one line, exactly as her voice reads it. never logged, never answered"""
+    path = veil_key_file()
+    try:
+        st = path.stat()
+    except OSError:
+        return None, VEIL_WORDS['door-shut']
+    if st.st_uid != os.getuid() or st.st_mode & 0o077:
+        return None, "the veil's key file isn't hers alone on the rig (chmod 600)"
+    try:
+        key = path.read_text(encoding='utf-8').strip()
+    except OSError:
+        return None, "the veil's key file can't be read here"
+    if len(key) < 16 or '\n' in key:
+        return None, "the veil's key file doesn't hold a key (./petal-voice.sh veil key --replace)"
+    return key, ''
+
+
+def veil_fingerprint(key: str) -> str:
+    """the 12 hex her voice prints for the same key (./petal-voice.sh veil status), never the key"""
+    return hashlib.sha256(key.strip().encode()).hexdigest()[:12]
+
+
+def _floor_of(f) -> dict:
+    """the door's own floor (V-VEIL's public shape) in the shape /voice/now speaks"""
+    f = f if isinstance(f, dict) else {}
+    return {
+        'up': True,
+        'gate': True,
+        'state': f.get('state') if f.get('state') in ('open', 'closed') else None,
+        'until': f.get('until'),
+        'left_s': f.get('left_s'),
+        'scope': f.get('scope'),
+        'groups': f.get('groups') if isinstance(f.get('groups'), list) else None,
+        'why': f.get('why'),
+        'via': f.get('via'),
+        'studio': False,
+    }
+
+
+def _veil_no(code: str, status: int, why: str | None = None, retry_after: str | None = None) -> JSONResponse:
+    """a refusal in plain words: {detail, code, veil: true} (the page shows detail as it is)"""
+    return JSONResponse(
+        status_code=status,
+        content={'detail': why or VEIL_WORDS.get(code, VEIL_WORDS['unknown']), 'code': code, 'veil': True},
+        headers={'Retry-After': retry_after} if retry_after else None,
+    )
+
+
+async def _veil_door(which: str, body: dict) -> JSONResponse:
+    key, why = _veil_key()
+    if key is None:
+        return _veil_no('door-shut', 503, why)
+    got = await _call(
+        'POST',
+        f'/v1/petal/floor/{which}',
+        data=json.dumps(body, ensure_ascii=False).encode('utf-8'),
+        headers={'Content-Type': 'application/json', 'X-Petal-Veil-Key': key},
+        timeout=10,
+    )
+    if got is None:
+        if voice_url() is None:
+            return _veil_no('voice-down', 503, 'her voice is not on this machine: the veil opens only on her rig')
+        return _veil_no('studio' if _studio() else 'voice-down', 503)
+    status, raw, headers = got
+    out = _json(raw)
+    if status == 200 and out.get('ok'):
+        log.info('🌙 veil · %s via owui (%s)', 'opened' if which == 'open' else 'closed',
+                 f"{body.get('for_s')} s" if which == 'open' else f"was open: {bool(out.get('was_open'))}")
+        res = {'ok': True, 'floor': _floor_of(out.get('floor')), 'fingerprint': veil_fingerprint(key)}
+        for k in ('renewed', 'opens_today', 'opens_left', 'was_open'):
+            if k in out:
+                res[k] = out[k]
+        return JSONResponse(res)
+    code = out.get('code') if isinstance(out.get('code'), str) else None
+    if status == 404 and not code:
+        return _veil_no('no-door', 501)
+    if status == 403:
+        return _veil_no('refused', 403)
+    if status == 413:
+        return _veil_no('bad-body', 413)
+    if code in VEIL_WORDS:
+        return _veil_no(code, status if 400 <= status < 600 else 502, retry_after=headers.get('Retry-After'))
+    return _veil_no('unknown', status if 400 <= status < 600 else 502)
+
+
+@router.get('/voice/veil')
+async def veil_now(request: Request, user=Depends(get_admin_user)):
+    key, why = _veil_key()
+    floor = await _floor()
+    return {
+        'prepared': key is not None,
+        'why': None if key is not None else why,
+        'fingerprint': veil_fingerprint(key) if key else None,
+        'floor': floor,
+        'durations': list(VEIL_DURATIONS),
+        'note': {'min': VEIL_NOTE[0], 'max': VEIL_NOTE[1]},
+        'opens_per_day': VEIL_OPENS_PER_DAY,
+        'at': time.time(),
+    }
+
+
+@router.post('/voice/veil/open')
+async def veil_open(request: Request, user=Depends(get_admin_user)):
+    body = await _body_json(request, cap=32 * 1024)  # 2000 characters, even escaped (sent on as UTF-8: < 8 KB)
+    if set(body) - {'for_s', 'note'}:
+        return _veil_no('bad-body', 400, 'the veil takes a duration and your intent, nothing else')
+    fs = body.get('for_s')
+    if isinstance(fs, bool) or not isinstance(fs, int) or fs not in VEIL_DURATIONS:
+        return _veil_no('bad-duration', 400)
+    note = body.get('note')
+    note = _C0.sub(' ', note).strip() if isinstance(note, str) else ''
+    if len(note) < VEIL_NOTE[0]:
+        return _veil_no('no-note', 400)
+    if len(note) > VEIL_NOTE[1]:
+        return _veil_no('long-note', 400)
+    return await _veil_door('open', {'for_s': fs, 'note': note})
+
+
+@router.post('/voice/veil/close')
+async def veil_close(request: Request, user=Depends(get_admin_user)):
+    await _body_json(request, cap=1024)
+    return await _veil_door('close', {})
 
 
 # ── the diary ────────────────────────────────────────────────────────────────
