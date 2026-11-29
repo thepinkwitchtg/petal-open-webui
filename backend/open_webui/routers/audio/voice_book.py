@@ -144,8 +144,9 @@ def choose(book: Book, tag: str | None, home: str, current: str, floor_open, ref
     e = book.find(tag)
     if e is None and book.known:
         return current, "unknown"
-    if e is not None and (not e["hers"] or e["archetype"]):
-        return current, "not-hers"  # audience: me only ever reaches her voices and her channels
+    if e is not None and not e["hers"] and not e["archetype"]:
+        return current, "not-hers"  # an unmeasured rack bake: never voiced until it's measured (hers or an archetype)
+    # A51 review (lily, nov 29): archetypes are voices she listens to herself (audience: me): a tag may reach them
     if book.is_shadow(tag) and not (floor_open() if callable(floor_open) else floor_open):
         return home, "held"  # behind the veil: her own voice reads it while the floor is closed
     vid = e["id"] if e is not None else tag.strip()[:128]  # the list out of reach: asked by name, strict
