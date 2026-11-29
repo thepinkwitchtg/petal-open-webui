@@ -7,7 +7,7 @@ resolved here:
 
   names         · the gate's GET /v1/audio/voices (id, name, aliases), matched in one form: case, spaces, dashes and
                   underscores fall away ("Rose Quartz" = "rose-quartz" = "RoseQuartz") · plus her own aliases, from
-                  the Petal Voices filter's `voices` valve: a line "siren = petal" joins both names (either side may be
+                  the Petal Voices filter's `voices` valve: a line "rose = petal" joins both names (either side may be
                   the one the gate knows)
   home          · outside any tag she speaks the reply's home voice (the model card's voice, else her own): a tag that
                   names it changes nothing (a no-op, counted)
