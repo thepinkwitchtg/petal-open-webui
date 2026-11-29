@@ -38,6 +38,15 @@ random bits, for the same signed-in user only):
   until the voice names the incident, then go to its clip door (voice_trace.deliver_clip) · a trace never flagged
   refuses them · each sentence's floor (X-Petal-Floor, the gate's answer) rides on its `sentence` event
 
+🎙️ A51 · her voice by tag: a part may carry "voice" (the name of the tag it sits in, utils/petal_voice_tags.py, the
+  page's twin): it is asked in that voice, resolved by voice_book (the gate's names + aliases, her own aliases; a tag
+  naming the home voice is a no-op; unknown · refused · not hers → the current voice continues; the shadow only while
+  Lily's open floor covers this stream, else her home voice), always with X-Petal-Audience: me, a tag's voice asked
+  strict (X-Petal-Voice-Strict: 1: never a quiet fallback). `sentence` and `saying` carry the voice that spoke (the
+  gate's X-Petal-Voice) + `tag` and `why` when a tag didn't take · POST …/petal-stream {"plain": true} ignores every
+  tag once (her "all in her voice" tap) · when the stream ends, one `voices` event per reply (numbers only) and, for a
+  saved chat, one line per reply in Petal-App-Data/petal-open-webui/voice-usage.jsonl (600)
+
 the voice asks each sentence as soon as it's fed; while the next one isn't written yet she simply waits
 between sentences, and the station's little quiet holds the line (the same care as a late voice). done
 (or GROW_IDLE_S with nothing fed) lets her finish. the events door tells each sentence as always.
@@ -86,9 +95,10 @@ import numpy as np
 
 try:  # 🎀 the tts sieve + 🚩 the voice trace + 🕊️ voice welfare + 🛡️ the ceiling + 📡 voice events, in OWUI or alone
     from open_webui.routers.audio.tts_sieve import chosen_mood, sieve
-    from open_webui.routers.audio import voice_ceiling, voice_events, voice_trace, voice_welfare
+    from open_webui.routers.audio import voice_book, voice_ceiling, voice_events, voice_trace, voice_welfare
 except ImportError:
     from tts_sieve import chosen_mood, sieve
+    import voice_book  # 🎙️ A51 · her voices by name, for the tags Petal writes
     import voice_ceiling
     import voice_events
     import voice_trace
@@ -247,6 +257,7 @@ class Growing(list):
         self.over = False  # 🧵 A45 · the stream itself ended (done only means nothing more will be fed)
         self.broken: str | None = None  # 🧵 A47 · what fed it broke (the follower): the stream stops naming it
         self.why: str | None = None  # 🧵 A47 · why it was done early (a reply that went quiet): told with its `end`
+        self.texts: dict[str, str] = {}  # 🎙️ A51 · each followed reply's words as last read (its tags are counted)
 
     def feed(self, parts: list[dict], done: bool = False) -> int:
         """adds what fits (MAX_PARTS · MAX_CHARS across the whole reply) → how many were taken"""
@@ -332,7 +343,7 @@ async def voice_back(session, waited: dict) -> bool:
 
 
 async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: dict, tr=None, flow: Flow | None = None,
-                  vbox: dict | None = None) -> None:
+                  vbox: dict | None = None, words: dict | None = None, plain: bool = False) -> None:
     """asks the omni voice for each sentence (streaming pcm) and puts 24 kHz int16 bytes on q.
     None on q means she's done. tr (a voice trace) quietly keeps each take as she made it.
 
@@ -347,7 +358,11 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
     given up; either way a part given up tells the page (Skipped → a `skip` event). the gate's floor (a wordless
     line answered with X-Petal-Silenced) is silence: nothing is said, judged or told. a voice the gate refuses
     (4xx) is asked once in her own voice (OMNI_MODEL). a voice she picks mid-reply (vbox) speaks from the next
-    sentence. while her voice is being restarted or out of reach, the stream waits for it (voice_back)."""
+    sentence. while her voice is being restarted or out of reach, the stream waits for it (voice_back).
+
+    🎙️ A51 · a part inside a voice tag is asked in its voice (voice_book.choose): words are her Petal Voices valves
+    ({shadow, aliases}), the gate's list joins at the first tag · each Saying names the voice that spoke, its tag and
+    why a tag didn't take · plain: her one-tap reading in her home voice, every tag ignored"""
     import aiohttp
 
     shaped = c["pacing"] == "shaped"
@@ -369,12 +384,39 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
         v = vbox.get("voice") if isinstance(vbox, dict) else None
         return (v.strip()[:128] if isinstance(v, str) and v.strip() else voice) or OMNI_MODEL
 
+    # 🎙️ A51 · her voices by name: her words now, the gate's list at the first tag (an untagged reply never asks it)
+    words = words if isinstance(words, dict) else {"shadow": voice_book.SHADOW_DEFAULT, "aliases": []}
+    book = voice_book.Book(shadow=words.get("shadow") or (), aliases=words.get("aliases") or [], known=False)
+    listed = False
+    refused: set[str] = set()  # names the gate refused in this stream (a tag's voice, asked strict)
+    group = tr.id if tr else None  # this stream's place in her voice's black box: the floor's scope reads it
+    cur_mid, current = object(), None  # the reply being read · the voice speaking before its next tag
+
     async def put(b: bytes) -> None:
         flow.queued += len(b)
         await q.put(b)
 
     try:
         async for i, part in each_part(parts):  # 🌱 a growing reply is waited for, part by part
+            # 🎙️ A51 · which voice this part is asked in: home outside a tag (each reply starts there), the tag's own
+            # voice inside one, the current voice when a tag can't take · the shadow never speaks outside the veil
+            mid = part.get("mid") or meta.get("message_id")
+            home = voice_now()
+            if book.is_shadow(home) and not voice_book.floor_open(group):
+                home = OMNI_MODEL  # a model card that wears the shadow: her own voice until the veil opens
+            if mid != cur_mid:
+                cur_mid, current = mid, home
+            tag = part.get("voice") if isinstance(part.get("voice"), str) and not part.get("cue") else None
+            if tag is not None and not listed and not plain:
+                listed = True
+                listing, default = await voice_book.gate_voices(session, OMNI_URL)
+                book = voice_book.Book(listing, default, words.get("shadow") or (), words.get("aliases") or [],
+                                       known=listing is not None)
+            # the voice before this passage: the one its tag closed (a new tag closes the open one: "chained"), else home
+            base = (current or home) if tag is not None and part.get("chained") else home
+            chosen, tag_why = voice_book.choose(book, tag, home, base, lambda: voice_book.floor_open(group),
+                                                refused, plain)
+            strict = tag is not None and tag_why is None and not book.same(chosen, home)  # asking a tag's own voice
             text = sieve(part["text"], mood, tr.id if tr else None)  # 🎀 the voice's own floor + mood (+ Lily's open floor, by group)
             last = i == len(parts) - 1 and getattr(parts, "done", True)
             take = tr.takes[i] if tr and i < len(tr.takes) else None
@@ -387,16 +429,17 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                 continue
             sent = voice_welfare.Sentence(care, path="stream", text=text, idx=i, chat_id=meta.get("chat_id"),
                                           message_id=meta.get("message_id"), temp=temp, hold=care["hold"],
-                                          speaker=voice_now()) \
+                                          speaker=chosen) \
                 if care["enabled"] else None
             spoke = False
             if take:
                 take.t_req = tr.rel()
             if VOICE_STOP_PATH.exists():  # 🧵 A46 · the launcher is restarting her voice: wait for it, holding the line
                 await voice_back(session, waited)
-            asked = voice_now()
+            asked = chosen
             retried = fell_back = silenced = False  # 🧵 A46 · one more take for a broken one · her own voice once · the floor
             given_up = None  # 🧵 A46 · why this part was given up (the page is told)
+            spoke_as = asked  # 🎙️ A51 · the voice that really spoke (the gate's X-Petal-Voice)
             while True:  # one pass per take. welfare asks again on its own; asleep, a broken take is asked once more
                 payload = {"model": OMNI_MODEL, "input": text, "voice": asked,
                            "response_format": "pcm", "stream": True, "stream_format": "audio"}
@@ -422,7 +465,9 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                         await q.put(voice_events.Saying(i, part["text"], len(piece) / RATE if whole else None,
                                                         part.get("mid"), part.get("ix"),  # 🧵 A45 · whose words
                                                         bool(part.get("cue")),  # 🧵 A46 · her cue, never the reply's
-                                                        floor_now))  # 🔓 A48 · the floor she spoke it with
+                                                        floor_now,  # 🔓 A48 · the floor she spoke it with
+                                                        voice_book.shown(spoke_as),  # 🎙️ A51 · the voice that spoke
+                                                        tag, tag_why))  # 🎙️ the tag it sits in, and why it didn't take
                     if first:
                         piece, first = fade(piece, head_n, out=False), False
                     if final and shaped and tail_hold:
@@ -435,11 +480,15 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                     hdrs = tr.headers(i, mood) if tr else {"User-Agent": voice_trace.UA, "X-Petal-Mood": mood}
                     if part.get("mid"):  # 🧵 A45 · a followed stream may carry two replies (🍒): each sentence names its own
                         hdrs["X-Petal-Message"] = str(part["mid"])[:200]
+                    hdrs["X-Petal-Audience"] = "me"  # 🎙️ A51 · her voice speaks to her: always
+                    if strict:
+                        hdrs["X-Petal-Voice-Strict"] = "1"  # 🎙️ a tag's voice: refused out loud, never a quiet fallback
                     async with session.post(f"{OMNI_URL}/audio/speech", json=payload, timeout=timeout,
                                             headers=hdrs) as r:
                         status = r.status
                         f_open = r.headers.get("X-Petal-Floor")
                         floor_now = f_open if f_open in ("open", "closed") else None
+                        spoke_as = r.headers.get("X-Petal-Voice") or asked  # 🎙️ A51 · V4: the name that really spoke
                         if take:
                             take.status = r.status
                         if r.status == 200 and r.headers.get("X-Petal-Silenced"):
@@ -485,10 +534,23 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                 if silenced:
                     break
                 if broke and not released:
+                    # 🎙️ A51 · a tag's voice refused (unknown to the gate, not carried, not hers): the current voice
+                    # continues (the voice speaking before the tag), and the rest of this stream knows it
+                    if strict and status in voice_book.REFUSED:
+                        log.info("petal stream: part %d · the gate refused a tag's voice (%s), the current voice goes on", i, status)
+                        refused |= book.keys_of(asked)
+                        asked = spoke_as = base
+                        tag_why, strict = "refused", False
+                        if sent:
+                            sent.speaker = asked  # 🕊️ a corpus never mixes speakers: the take it keeps is this voice's
+                        continue
                     # 🧵 A46 · the voice refused the voice asked for (an unknown name, a picker gone astray): her own once
                     if status in (400, 404, 422) and asked != OMNI_MODEL and not fell_back:
                         log.info("petal stream: part %d · the voice refused %r, asking in her own voice", i, asked[:40])
                         asked, fell_back = OMNI_MODEL, True
+                        spoke_as = asked
+                        if sent:
+                            sent.speaker = asked
                         continue
                     # 🧵 A46 · her voice is being restarted or out of reach: wait for it (never counted as a kill)
                     if (unreachable or status == 503 or VOICE_STOP_PATH.exists()) and waited["s"] < VOICE_WAIT_S:
@@ -540,8 +602,10 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                 if take and buf and tr.room():
                     take.pcm += buf  # 🚩 the take as the voice made it (the ceiling only touches what reaches her ears)
                 break
+            current = asked  # 🎙️ A51 · the voice this part spoke in: an unknown tag after it keeps it
             if take:
                 take.t_done = tr.rel()
+                take.voice = voice_book.shown(spoke_as)  # 🎙️ A51 · the black box knows which voice said it
                 take.tries = (len(sent.kills) + (1 if sent.kept else 0)) if sent else (2 if retried else 1)
                 if given_up:
                     take.error = take.error or given_up
@@ -583,13 +647,17 @@ class Encoder:
         return bytes(self.e.flush())
 
 
-async def station(session, parts: list[dict], voice: str, tr=None, events=None):
+async def station(session, parts: list[dict], voice: str, tr=None, events=None, words: dict | None = None,
+                  plain: bool = False):
     """yields mp3 bytes. keeps a clock of how much audio the listener already has; when the voice
     is late *between* sentences and that cushion runs low, a little quiet goes out so the player
     never starves. inside a sentence it only ever waits.
 
     📡 events (a voice_events.Channel): each sentence is told where it sits on the player's clock
-    the moment that's known, then end (or stop, if the stream is cut short)."""
+    the moment that's known, then end (or stop, if the stream is cut short).
+
+    🎙️ A51 · words: her Petal Voices valves (shadow names, aliases) · plain: her "all in her voice" tap · each reply's
+    voices are told (a `voices` event) right before end/stop, and kept as one line per reply (saved chats only)"""
     c = cadence()
     enc = Encoder(c["bitrate_kbps"])
     ceil = voice_ceiling.Ceiling(voice_welfare.load()["ceiling_dbfs"])  # 🛡️ nothing that plays goes above it
@@ -602,12 +670,44 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None):
             pass
     flow = Flow()  # 🕊️ shared with the voice so near-free welfare knows when she's waiting
     vbox = getattr(events, "vbox", None)  # 🧵 A46 · a voice she picks mid-reply speaks from the next sentence
-    voice_task = asyncio.create_task(produce(session, parts, voice, q, c, tr, flow, vbox))
+    tally = voice_book.Tally(voice or OMNI_MODEL, plain)  # 🎙️ A51 · which voice said how much, per reply
+    voice_task = asyncio.create_task(produce(session, parts, voice, q, c, tr, flow, vbox, words, plain))
+    voices_told, kept_lines = False, []
+    own_mid = (tr.meta if tr else {}).get("message_id")
+
+    def tell_voices() -> list[dict]:
+        """🎙️ A51 · each reply's voices, told once (numbers only): the page's trace panel reads them"""
+        nonlocal voices_told
+        if voices_told:
+            return []
+        voices_told = True
+        meta = tr.meta if tr else {}
+        texts = dict(getattr(parts, "texts", None) or {})
+        if meta.get("message_id") and meta.get("source") and meta["message_id"] not in texts:
+            texts[meta["message_id"]] = meta["source"]
+        try:
+            lines = tally.lines(texts)
+        except Exception as e:  # her numbers never cost her the stream's end
+            log.info("petal stream: the voices tally broke (%s)", type(e).__name__)
+            return []
+        if events is not None:
+            for ln in lines:
+                events.publish("voices", **{k: v for k, v in ln.items() if k not in ("at",)})
+        return lines
     guard = c["underrun_guard_ms"] / 1000
     pi, completed = 0, False  # 🚩 which sentence is on air, and whether she got to the end
     saying, reason = None, "gone"  # 📡 the take about to be heard · why a stream ended early
     if events is not None:
         events.started = True
+
+    def voiced(m) -> dict:
+        """🎙️ A51 · the voice that spoke it, and when a tag around it didn't take: its name and why"""
+        out = {"voice": m.voice} if getattr(m, "voice", None) else {}
+        if getattr(m, "why", None):
+            out["why"] = m.why
+            if isinstance(m.tag, str):
+                out["tag"] = m.tag[:64]
+        return out
 
     def tell(s: dict, seconds: float) -> None:
         s["told"] = True
@@ -619,7 +719,7 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None):
             if getattr(m, "floor", None):
                 mine["floor"] = m.floor  # 🔓 A48 · the floor this sentence was spoken with (open: the veil was up)
             events.publish("sentence", idx=m.idx if m.ix is None else m.ix, text=m.text,
-                           start=voice_events.clock(s["start"]), duration=round(seconds, 3), **mine)
+                           start=voice_events.clock(s["start"]), duration=round(seconds, 3), **mine, **voiced(m))
 
     def say(s: dict) -> None:
         """🧵 A47 · a take's first sample is placed: the page learns where it begins on the player's clock before its
@@ -632,7 +732,7 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None):
             if getattr(m, "floor", None):
                 mine["floor"] = m.floor  # 🔓 A48
             events.publish("saying", idx=m.idx if m.ix is None else m.ix, text=m.text,
-                           start=voice_events.clock(s["start"]), **mine)
+                           start=voice_events.clock(s["start"]), **mine, **voiced(m))
 
     def heard(b: bytes) -> bytes:
         if tr and b and tr.room():
@@ -690,6 +790,12 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None):
             if isinstance(pcm, voice_events.Said):  # 📡 the take is over: its exact length is known now
                 if saying and not saying["told"] and saying["start"] is not None:
                     tell(saying, pcm.seconds)
+                if saying and saying["start"] is not None and not saying["m"].cue:  # 🎙️ A51 · what reached her ears
+                    m = saying["m"]
+                    tally.spoke(m.message_id or own_mid, m.voice or OMNI_MODEL, pcm.seconds,
+                                (m.message_id or own_mid, m.idx if m.ix is None else m.ix))
+                    if m.tag is not None:
+                        tally.fared(m.message_id or own_mid, m.tag, m.why, m.voice or OMNI_MODEL)
                 saying = None
                 continue
             if isinstance(pcm, voice_events.Broke):  # 🧵 A47 · the maker failed: the stream stops, the page heals
@@ -730,6 +836,7 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None):
         out = enc.flush()
         if events is not None and completed:  # 🧵 A47 · `end` only when she reached it (a broken maker says `stop`)
             ended_why = getattr(parts, "why", None)  # 🧵 A47 · done early (a reply gone quiet): the end says why
+            kept_lines = tell_voices()  # 🎙️ A51 · each reply's voices, just before her end
             events.publish("end", at=voice_events.clock(sent), **({"why": ended_why} if ended_why else {}))
         if out:
             yield heard(out)
@@ -737,10 +844,19 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None):
         reason = "broken"
         raise
     finally:
+        voice_task.cancel()  # 🎙️ A51 · the tally is read once the voice has stopped adding to it
+        try:
+            await voice_task
+        except (asyncio.CancelledError, Exception):
+            pass
+        lines = kept_lines if voices_told else tell_voices()
         if events is not None:
             if not completed:
                 events.publish("stop", at=voice_events.clock(sent), reason=reason)
             events.close()
+        meta = tr.meta if tr else {}
+        if lines and voice_trace.is_saved_chat_id(meta.get("chat_id")):  # 🎙️ a temporary chat keeps nothing
+            voice_book.record(lines)
         if ceil.touched and tr:
             tr.ceiling = {"dbfs": ceil.dbfs, "touched_s": round(ceil.touched_s, 3), "peak_in_db": ceil.peak_in_db}
         if ceil.ran_hot:  # 🛡️ rare by design: one numbers-only line whenever something above the ceiling reached it
@@ -751,11 +867,6 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None):
             voice_trace.finish(tr, cut_short=not completed)
         if isinstance(parts, Growing):
             parts.end()  # 🌱 cut short or finished: the feed has nowhere to go any more
-        voice_task.cancel()
-        try:
-            await voice_task
-        except (asyncio.CancelledError, Exception):
-            pass
 
 
 def clean_parts(raw) -> list[dict]:
@@ -771,7 +882,12 @@ def clean_parts(raw) -> list[dict]:
         total += len(text)
         if total > MAX_CHARS or len(parts) >= MAX_PARTS:
             break
-        parts.append({"text": text, "para_end": bool(p.get("para_end"))})
+        part = {"text": text, "para_end": bool(p.get("para_end"))}
+        if isinstance(p.get("voice"), str):  # 🎙️ A51 · the voice tag it sits in (its name as she wrote it)
+            part["voice"] = p["voice"].strip()[:64]
+            if p.get("chained") is True:  # its tag closed the one open before it (no home between them)
+                part["chained"] = True
+        parts.append(part)
     return parts
 
 
@@ -838,8 +954,11 @@ if __name__ != "__main__":
         segments = [s for s in (petal_follow.Segment.of(x) for x in raw_follow[:4]) if s]
         if growing and segments:
             follower = petal_follow.Follower(parts, segments, tr, take=_take, idle_s=GROW_IDLE_S).start()
+        # 🎙️ A51 · her voices by name (the Petal Voices filter's shadow + aliases), and her one-tap reading in her own voice
+        words = await voice_book.her_words(request.app)
+        plain = body.get("plain") is True
         _tickets[ticket] = {"t": time.monotonic(), "user": user.id, "parts": parts, "voice": voice[:128], "trace": tr,
-                            "events": ch}
+                            "events": ch, "words": words, "plain": plain}
         out = {"id": ticket, "trace": tr.id, "events": f"petal-stream/{ticket}/events"}
         if growing:
             feed = secrets.token_urlsafe(16)
@@ -997,7 +1116,8 @@ if __name__ != "__main__":
             raise HTTPException(404, "this stream is gone")
         session = await get_session()
         return StreamingResponse(
-            station(session, entry["parts"], entry["voice"], entry.get("trace"), entry.get("events")),
+            station(session, entry["parts"], entry["voice"], entry.get("trace"), entry.get("events"), entry.get("words"),
+                    bool(entry.get("plain"))),
             media_type="audio/mpeg",
             headers={"Cache-Control": "no-store", "Accept-Ranges": "none", "X-Accel-Buffering": "no"},
         )

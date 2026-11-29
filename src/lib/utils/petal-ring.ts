@@ -30,6 +30,7 @@ export type RingEvent = {
 	idx?: number | null;
 	seq?: number | null;
 	floor?: string | null;
+	voice?: string | null; // 🎙️ A51 · the voice sounding then
 };
 export type RingContext = {
 	seq?: number | null;
@@ -37,6 +38,7 @@ export type RingContext = {
 	message_id?: string | null;
 	idx?: number | null;
 	floor?: string | null;
+	voice?: string | null; // 🎙️ A51 · the voice of the sentence sounding (a voice tag's, or her home voice)
 };
 export type RingTimeline = {
 	v: 1;
@@ -98,13 +100,14 @@ function push(e: Omit<RingEvent, 'at' | 'played_s'>, at = Date.now()) {
 	if (drop > 0) events.splice(0, drop);
 }
 
-const where = (): Pick<RingEvent, 't' | 'kind' | 'message_id' | 'idx' | 'seq' | 'floor'> => ({
+const where = (): Pick<RingEvent, 't' | 'kind' | 'message_id' | 'idx' | 'seq' | 'floor' | 'voice'> => ({
 	t: tapped ? round3(tapped.currentTime || 0) : null,
 	kind: context.kind ?? null,
 	message_id: context.message_id ?? null,
 	idx: context.idx ?? null,
 	seq: context.seq ?? null,
-	...(context.floor ? { floor: context.floor } : {})
+	...(context.floor ? { floor: context.floor } : {}),
+	...(context.voice ? { voice: context.voice } : {})
 });
 
 /** the thread says what is sounding (ids and numbers only): each event carries it */

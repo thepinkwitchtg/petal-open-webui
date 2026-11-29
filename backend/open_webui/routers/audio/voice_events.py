@@ -34,6 +34,12 @@ the stream:  GET /api/v1/audio/petal-stream/{id}/events      text/event-stream
   🔓 A48 · sentence and saying carry "floor": "open" | "closed" when the gate named it (X-Petal-Floor on that
   take's own answer, V2): open means the veil was up for that sentence, and the page marks it.
 
+  🎙️ A51 · sentence and saying carry "voice": the voice that spoke it (the gate's X-Petal-Voice), and "tag" + "why"
+  when a voice tag around it didn't take (why: noop · unknown · not-hers · held · refused · plain) ·
+  voices    {type, seq, message_id, home, voices: {name: {sentences, seconds, tags}}, tags, unclosed, stray, unknown,
+             noop, not_hers, held, refused, plain?}                    one per reply the stream spoke, right before
+                                                                       its `end` or `stop` (numbers only)
+
   start · duration · at are seconds on the player's own clock (audio.currentTime, the mp3's 46 ms
   delay included), so the page lights a sentence while start ≤ currentTime < start + duration: right
   through pauses, buffering and any playback rate. idx is the part's place in its own reply: in the
@@ -91,6 +97,9 @@ class Saying:
     ix: int | None = None  # 🧵 A45 · its place in that reply (🧵 A46: her cue is -1), the follower's idx
     cue: bool = False  # 🧵 A46 · her cue before a reply (🍒): said, never part of the reply's words
     floor: str | None = None  # 🔓 A48 · the gate's X-Petal-Floor for this take: open | closed (V2's mark)
+    voice: str | None = None  # 🎙️ A51 · the voice that spoke it (the gate's X-Petal-Voice, else the one asked)
+    tag: str | None = None  # 🎙️ A51 · the tag's name, when the tag didn't take (why says how)
+    why: str | None = None  # 🎙️ A51 · noop · unknown · not-hers · held · refused · plain
 
 
 @dataclass

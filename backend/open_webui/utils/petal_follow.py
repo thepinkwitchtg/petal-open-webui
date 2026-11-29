@@ -147,6 +147,17 @@ class Segment:
 SENTENCE_END = re.compile(r"[.!?…~。！？]['\"”’)\]*_~]*\s*$")  # 🧵 A47 · a whole sentence, said when a reply goes quiet
 
 
+def _fed(p: dict, mid: str, ix: int) -> dict:
+    """a sentence as the stream takes it: its words, its paragraph end, whose reply and where in it (🧵 A46) · 🎙️ A51 ·
+    its voice tag when it sits inside one (each reply's tags are its own: a pick's siblings never share one)"""
+    out = {"text": p["text"], "para_end": p["para_end"], "mid": mid, "ix": ix}
+    if isinstance(p.get("voice"), str):
+        out["voice"] = p["voice"]
+        if p.get("chained"):
+            out["chained"] = True  # its tag closed the one before it: an unknown name keeps that voice
+    return out
+
+
 class Follower:
     """feeds one growing stream from the replies it follows (see the module's note)"""
 
@@ -180,6 +191,9 @@ class Follower:
             self.take(self.trace, first, fresh[:took])
         if self.trace is not None and source is not None:
             self.trace.meta["source"] = source[:40000]
+        texts = getattr(self.parts, "texts", None)
+        if isinstance(texts, dict) and source is not None:
+            texts[seg.message_id] = source[:40000]  # 🎙️ A51 · each reply's own words: its voice tags are counted
         self.fed += took
 
     async def _look(self, seg: Segment, last_db: list[float]) -> tuple[str, bool, int] | None:
@@ -208,8 +222,7 @@ class Follower:
                     log.info("🧵 petal follow: %s went quiet for good, she finishes here", seg.message_id[:8])
                     if snap is not None:  # 🧵 A47 · what it still held back (its last sentence) is said too: all it had
                         rest = words.whole(snap[0], True)
-                        fresh = [{"text": p["text"], "para_end": p["para_end"], "mid": seg.message_id, "ix": given + k}
-                                 for k, p in enumerate(rest[given:])]
+                        fresh = [_fed(p, seg.message_id, given + k) for k, p in enumerate(rest[given:])]
                         while fresh and not SENTENCE_END.search(fresh[-1]["text"]):
                             fresh.pop()  # a sentence cut mid-way stays unsaid (never half a word)
                         if fresh:
@@ -230,8 +243,7 @@ class Follower:
                 continue
             ready = words.whole(text, finished)
             # 🧵 A46 · a sentence's idx is its place in its own reply, the page's index exactly (her cue is -1)
-            fresh = [{"text": p["text"], "para_end": p["para_end"], "mid": seg.message_id, "ix": given + k}
-                     for k, p in enumerate(ready[given:])]
+            fresh = [_fed(p, seg.message_id, given + k) for k, p in enumerate(ready[given:])]
             if seg.lead and not seg.lead_given and (fresh or finished or text.strip()):
                 fresh = [{"text": seg.lead, "para_end": True, "mid": seg.message_id, "ix": -1, "cue": True}] + fresh
                 seg.lead_given = True

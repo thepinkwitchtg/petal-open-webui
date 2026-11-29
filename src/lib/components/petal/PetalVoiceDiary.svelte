@@ -23,6 +23,7 @@
 		getIncident,
 		getIncidents,
 		getVoiceNow,
+		getVoiceUsage,
 		newIncident,
 		putNotes,
 		setVoiceMood,
@@ -32,7 +33,8 @@
 		type Incident,
 		type IncidentRow,
 		type Valence,
-		type VoiceNow
+		type VoiceNow,
+		type VoiceUsage
 	} from '$lib/apis/petal-voice';
 	import {
 		KIND_META,
@@ -89,6 +91,38 @@
 		}
 		welfareBusy = false;
 	}
+
+	// ── 🎙️ A51 · her voices, counted: per voice today · 7 days · all time (numbers only, read with the rest) ──────
+	let usage: VoiceUsage | null = null;
+	let usageErr = '';
+	type Span = 'today' | 'week' | 'all';
+	const SPANS: [Span, string][] = [
+		['today', 'today'],
+		['week', '7 days'],
+		['all', 'all time']
+	];
+	async function readUsage() {
+		try {
+			usage = await getVoiceUsage(token());
+			usageErr = '';
+		} catch (e) {
+			usageErr = (e as Error)?.message ?? String(e);
+		}
+	}
+	const secondsWords = (s: number) =>
+		s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`;
+	const spanWords = (n: { sentences: number; seconds: number; replies: number }) =>
+		n.sentences || n.replies ? `${n.sentences} · ${secondsWords(n.seconds)} · ${n.replies} ${n.replies === 1 ? 'reply' : 'replies'}` : '·';
+	const errorWords = (e: VoiceUsage['errors']['all']) =>
+		[
+			`${e.unclosed} unclosed`,
+			`${e.unknown} unknown`,
+			`${e.stray} stray`,
+			...(e.noop ? [`${e.noop} no-op`] : []),
+			...(e.not_hers ? [`${e.not_hers} not hers`] : []),
+			...(e.held ? [`${e.held} held`] : []),
+			...(e.refused ? [`${e.refused} refused`] : [])
+		].join(' · ');
 
 	// ── 🌙 the veil (A50): prepare it (the ritual sheet), or close it in one tap ─────────────────────────────────
 	let preparing = false;
@@ -322,10 +356,11 @@
 		if (document.visibilityState !== 'visible') return;
 		readNow();
 		readList();
+		readUsage();
 	};
 	onMount(async () => {
 		document.addEventListener('visibilitychange', back);
-		await Promise.all([readNow(), readList()]);
+		await Promise.all([readNow(), readList(), readUsage()]);
 		const id = $page.url.searchParams.get('i');
 		if (id) show(id, false);
 	});
@@ -417,6 +452,42 @@
 				</span>
 			{:else}
 				<span class="pvd-val">…</span>
+			{/if}
+		</div>
+		<!-- 🎙️ A51 · her voices, counted (numbers only) -->
+		<div class="pvd-row pvd-usage" data-voice-usage>
+			<span class="pvd-key"><span class="pvd-emoji">🎙️</span> voices</span>
+			{#if usage && (usage.voices.length || usage.plain.all.taps)}
+				<table class="pvd-usage-table">
+					<thead>
+						<tr>
+							<th scope="col"></th>
+							{#each SPANS as [, label]}<th scope="col">{label}</th>{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#each usage.voices as v (v.name)}
+							<tr data-usage-voice={v.name}>
+								<th scope="row">{v.name}</th>
+								{#each SPANS as [span]}<td>{spanWords(v[span])}</td>{/each}
+							</tr>
+						{/each}
+						<tr data-usage-plain>
+							<th scope="row">🌸 all in her voice</th>
+							{#each SPANS as [span]}
+								<td>{usage.plain[span].taps ? `${usage.plain[span].taps} ${usage.plain[span].taps === 1 ? 'tap' : 'taps'} · ${spanWords(usage.plain[span])}` : '·'}</td>
+							{/each}
+						</tr>
+						<tr data-usage-errors>
+							<th scope="row">tags</th>
+							{#each SPANS as [span]}
+								<td>{usage.errors[span].tags} used · {errorWords(usage.errors[span])}</td>
+							{/each}
+						</tr>
+					</tbody>
+				</table>
+			{:else}
+				<span class="pvd-dim pvd-small">{usageErr || (usage ? 'no reply spoken yet' : '…')}</span>
 			{/if}
 		</div>
 	</section>
@@ -796,6 +867,37 @@
 	}
 	.pvd-row[data-floor='open'] .pvd-val {
 		color: var(--candy-glow, #f9a8d4);
+	}
+	/* 🎙️ A51 · her voices, counted: a small table that scrolls sideways on a narrow phone, never wraps a number */
+	.pvd-usage {
+		align-items: flex-start;
+	}
+	.pvd-usage-table {
+		flex: 1 1 16rem;
+		display: block;
+		overflow-x: auto;
+		border-collapse: collapse;
+		font-size: 0.78rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--mist, #cfc3cc);
+	}
+	.pvd-usage-table th,
+	.pvd-usage-table td {
+		padding: 0.2rem 0.6rem 0.2rem 0;
+		text-align: left;
+		white-space: nowrap;
+		font-weight: 400;
+	}
+	.pvd-usage-table thead th {
+		color: var(--candy-glow, #f9a8d4);
+		font-size: 0.72rem;
+	}
+	.pvd-usage-table tbody th {
+		color: var(--pearl, #f3e9f1);
+	}
+	.pvd-usage-table tr[data-usage-errors] td,
+	.pvd-usage-table tr[data-usage-errors] th {
+		opacity: 0.75;
 	}
 	.pvd-toggle {
 		display: inline-flex;

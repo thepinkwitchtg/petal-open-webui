@@ -38,6 +38,7 @@ export type TrailMove = {
 	// slip: the lead found behind where it was last seen on its road, with no move of ours (the page's engine moved it)
 	odd?: 'back' | 'jump';
 	cause?: string;
+	voice?: string | null; // 🎙️ A51 · the voice its sentence is spoken in (a voice tag's, or her home voice)
 };
 export type TrailOdd = { n: number; move: TrailMove; before: TrailMove[]; after: TrailMove[] };
 export type TrailSnapshot = {
@@ -51,7 +52,7 @@ export type TrailSnapshot = {
 	counts: { moves: number; odd: number; back: number; jump: number; refused: number };
 };
 const KEYS = ['n', 't', 'seq', 'kind', 'mid', 'cur', 'part', 'start', 'duration', 'estimated', 'order', 'row', 'lead',
-	'road', 'p', 'from', 'take', 'screen', 'why', 'what', 'odd', 'cause'] as const;
+	'road', 'p', 'from', 'take', 'screen', 'why', 'what', 'odd', 'cause', 'voice'] as const; // 🎙️ A51 · voice last
 
 export const TRAIL_RING = 300;
 const BEFORE = 40; // moves kept before an odd move

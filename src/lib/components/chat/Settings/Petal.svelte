@@ -215,6 +215,13 @@
 		const voice = (($settings as Record<string, unknown>)?.petalVoice as Record<string, unknown> | undefined) ?? {};
 		saveSettings({ petalVoice: { ...voice, cues } });
 	};
+	// 🎙️ A51 · a soft mark under each passage she wraps in a voice tag, in a hue of its voice (synced; off by default)
+	let voiceMark = !!(($settings as Record<string, unknown>)?.petalVoice as Record<string, unknown> | undefined)?.mark;
+	const saveVoiceMark = (on: boolean) => {
+		voiceMark = on;
+		const voice = (($settings as Record<string, unknown>)?.petalVoice as Record<string, unknown> | undefined) ?? {};
+		saveSettings({ petalVoice: { ...voice, mark: on } });
+	};
 	const cueField =
 		'h-7 w-28 rounded-lg border border-gray-100/50 bg-gray-50/40 px-2 text-xs text-gray-700 outline-hidden transition-colors focus:border-blue-400 dark:border-white/[0.04] dark:bg-white/[0.03] dark:text-gray-300 dark:focus:border-blue-500';
 	const field =
@@ -290,6 +297,20 @@
 					on:change={saveCues}
 				/>
 			</div>
+		</UserSettingRow>
+		<UserSettingRow
+			description={$i18n.t(
+				'When Petal reads a passage in another of her voices, a soft underline in that voice’s colour sits under it. The tags themselves never show.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('🎙️ Her voices · a soft mark')}</span>
+			<Switch
+				ariaLabelledbyId={labelId}
+				ariaLabel={$i18n.t('🎙️ Her voices · a soft mark')}
+				state={voiceMark}
+				on:change={(e) => saveVoiceMark(!!e.detail)}
+			/>
 		</UserSettingRow>
 		{#if phone}
 			<UserSettingRow label={$i18n.t('Earphones in')} let:labelId>

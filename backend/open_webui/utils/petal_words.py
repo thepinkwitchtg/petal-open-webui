@@ -9,7 +9,8 @@ a faithful port of the page's own chain, step for step:
   visible(content, output)   ResponseMessage's visibleResponseContent:
                              getOutputText(output) || removeAllDetails(content)
   parts(text)                petalStream.ts petalStreamParts(text, getMessageContentParts)
-                             (withoutPictures → paragraphs → sentences, each through cleanText)
+                             (🎙️ A51 her voice tags first → per passage: withoutPictures → paragraphs →
+                             sentences, each through cleanText; a tagged passage's parts carry its voice)
   whole(text, finished)      petal-autoplay.ts wholeParts: every sentence once she's done, all but the
                              last while she still writes
 
@@ -18,12 +19,17 @@ code units, an unmatched group replaces with '', `\\p{RGI_Emoji}` matches whole 
 (a bare 👁 without its variation selector isn't one, and stays). the parity test runs the page's real
 source beside this file, on a corpus, and asks for the same parts.
 
-pure: no I/O, no imports from OWUI.
+pure: no I/O, no imports from OWUI (its one neighbour is petal_voice_tags, pure too).
 """
 
 from __future__ import annotations
 
 import regex as re  # OWUI pins it: Unicode properties, as the page's /v regexes use
+
+try:  # 🎙️ A51 · her voice tags, cut the page's way
+    from open_webui.utils import petal_voice_tags as tags
+except ImportError:  # alone, beside petal_voice_tags.py (tests, the parity run)
+    import petal_voice_tags as tags
 
 # ── \p{RGI_Emoji}: whole emoji sequences, longest first ─────────────────────────────────────────────────
 _ELEM = (
@@ -270,7 +276,7 @@ def without_pictures(content: str) -> str:
     return re.sub(r"[ \t]*\u0000[ \t]*", " ", content)
 
 
-def parts(content: str) -> list[dict]:
+def _cut(content: str) -> list[dict]:
     out: list[dict] = []
     content = without_pictures(content)
     paras = message_content_parts(content, "paragraphs")
@@ -279,6 +285,12 @@ def parts(content: str) -> list[dict]:
         for i, text in enumerate(sentences):
             out.append({"text": js_trim(text), "para_end": i == len(sentences) - 1})
     return out
+
+
+def parts(content: str) -> list[dict]:
+    """🎙️ A51 · first her voice tags (petal_voice_tags, the page's twin): each tagged passage is cut on its own and
+    its parts carry its voice (a home passage carries none)"""
+    return tags.voiced_parts(content, _cut)
 
 
 def whole(content: str, finished: bool) -> list[dict]:

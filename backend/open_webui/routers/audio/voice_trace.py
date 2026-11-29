@@ -85,6 +85,7 @@ class Take:
     pcm: bytearray = field(default_factory=bytearray)  # 🌙 only for the studio fallback
     tries: int = 1  # 🕊️ takes asked of the voice for this sentence (welfare resamples a bad one)
     kills: list = field(default_factory=list)  # why each dropped take was dropped ("loop", "stretch"…)
+    voice: str | None = None  # 🎙️ A51 · the voice that spoke it (a voice tag's, or her home voice)
 
 
 @dataclass
@@ -143,7 +144,8 @@ class Trace:
                 "heard_s": max((t.end_s or 0 for t in self.takes), default=0), "source": self.meta.get("source"),
                 "takes": [{"idx": t.idx, "start_s": t.start_s, "end_s": t.end_s, "t_req": t.t_req,
                            "t_first": t.t_first, "t_done": t.t_done, "tries": t.tries, "welfare_kills": t.kills,
-                           "status": t.status, "error": t.error} for t in self.takes]}
+                           "status": t.status, "error": t.error, **({"voice": t.voice} if t.voice else {})}
+                          for t in self.takes]}
 
     def headers(self, idx: int, mood: str) -> dict:
         """what each sentence tells her voice's gate (mood + where it belongs in the black box)"""
@@ -187,7 +189,7 @@ def find(user: str, trace_id: str | None = None, message_id: str | None = None) 
 
 
 STEP_KEYS = {"at": (int, float), "state": str, "why": str, "note": str, "cause": str, "kind": str, "message_id": str,
-             "idx": int, "seq": int, "t": (int, float)}
+             "idx": int, "seq": int, "t": (int, float), "voice": str}  # 🎙️ A51 · voice: the one sounding then
 
 
 def thread_steps(raw) -> list[dict] | None:

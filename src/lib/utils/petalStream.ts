@@ -39,8 +39,10 @@ import { AUDIO_API_BASE_URL } from '$lib/constants';
 import { ringContext, ringNote, ringSnapshot, ringTap } from '$lib/utils/petal-ring'; // 🎧 A48 · her playback
 import { trailSnapshot } from '$lib/utils/petal-trail-log'; // 🛰️ A50 · the trail's flight recorder rides with a 🚩
 import { markFloor } from '$lib/utils/petal-floor-mark'; // 🔓 A48 · A50: one mark, two sources (sounding · the veil)
+import { voicedParts } from '$lib/utils/petal-voice-tags'; // 🎙️ A51 · her voice by tag
 
-export type PetalPart = { text: string; para_end: boolean };
+// 🎙️ A51 · voice: the tag's name (none: home) · chained: its tag closed the one before it (no home between them)
+export type PetalPart = { text: string; para_end: boolean; voice?: string; chained?: boolean };
 // 🧵 A45 · a reply the rig follows for her voice (it reads the reply as it's written, so a sleeping page starves
 // nothing): its id and chat, the cue said before it (🍒 A38), whether it waits to be written whole, the page's copy
 // when it has no other home (a temporary chat's stream message) · 🧵 A46 · given: sentences of it already heard (a
@@ -74,6 +76,7 @@ export type VoiceThread = {
 	skipped: number; // lines given up in this ask (each said in the trail)
 	resumed: number; // breaks healed in this ask (at most one)
 	floor?: 'open' | 'closed' | null; // 🔓 A48 · the floor the sounding sentence was spoken with (the gate said it)
+	voice?: string | null; // 🎙️ A51 · the voice the sounding sentence is spoken in (a voice tag's, or her home voice)
 };
 const IDLE: VoiceThread = {
 	state: 'idle',
@@ -87,7 +90,8 @@ const IDLE: VoiceThread = {
 	note: null,
 	skipped: 0,
 	resumed: 0,
-	floor: null
+	floor: null,
+	voice: null
 };
 export const voiceThread = writable<VoiceThread>({ ...IDLE });
 
@@ -105,6 +109,7 @@ export type VoiceStep = {
 	idx: number | null; // the sentence sounding: its place in its reply
 	seq: number; // which ask
 	t: number | null; // her clock then (the player's seconds), when it had one
+	voice?: string | null; // 🎙️ A51 · the voice sounding then
 };
 const STEPS_KEPT = 20;
 const steps: VoiceStep[] = [];
@@ -122,6 +127,7 @@ const snapshot = (cause: string, over: Partial<VoiceStep> = {}): VoiceStep => {
 		idx: t.part,
 		seq: t.seq,
 		t: el && active?.attached ? Math.round(el.currentTime * 1000) / 1000 : null,
+		...(t.voice ? { voice: t.voice } : {}),
 		...over
 	};
 };
@@ -176,6 +182,9 @@ export type VoiceSentence = {
 	duration: number;
 	cue?: boolean;
 	floor?: 'open' | 'closed'; // 🔓 A48 · the floor the gate spoke it with
+	voice?: string; // 🎙️ A51 · the voice that spoke it
+	tag?: string; // 🎙️ A51 · the voice tag around it, when that tag didn't take
+	why?: string; // 🎙️ A51 · why not: noop · unknown · not-hers · held · refused · plain
 };
 export type VoiceEvent =
 	| ({ type: 'sentence' } & VoiceSentence)
@@ -209,7 +218,8 @@ export function voiceEvent(raw: unknown, type?: string): VoiceEvent | null {
 			text: o.text,
 			start: at,
 			...(o.cue === true ? { cue: true } : {}),
-			...(o.floor === 'open' || o.floor === 'closed' ? { floor: o.floor } : {})
+			...(o.floor === 'open' || o.floor === 'closed' ? { floor: o.floor } : {}),
+			...voicedOf(o)
 		};
 	}
 	if (t !== 'sentence') return null;
@@ -226,8 +236,22 @@ export function voiceEvent(raw: unknown, type?: string): VoiceEvent | null {
 		start,
 		duration: Math.max(0, duration),
 		...(o.cue === true ? { cue: true } : {}),
-		...(o.floor === 'open' || o.floor === 'closed' ? { floor: o.floor } : {})
+		...(o.floor === 'open' || o.floor === 'closed' ? { floor: o.floor } : {}),
+		...voicedOf(o)
 	};
+}
+/** 🎙️ A51 · the voice that spoke it, and the tag around it with why it didn't take (short strings, never her words) */
+function voicedOf(o: Record<string, unknown>): Pick<VoiceSentence, 'voice' | 'tag' | 'why'> {
+	const s = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.slice(0, n) : undefined);
+	const out: Pick<VoiceSentence, 'voice' | 'tag' | 'why'> = {};
+	const voice = s(o.voice, 64);
+	const why = s(o.why, 24);
+	if (voice) out.voice = voice;
+	if (why) {
+		out.why = why;
+		if (typeof o.tag === 'string') out.tag = o.tag.slice(0, 64);
+	}
+	return out;
 }
 
 // ── the sounding sentence, for the trail ────────────────────────────────────────────────────────────────────
@@ -244,6 +268,7 @@ export type VoiceRow = {
 	estimated?: boolean; // 🧵 A47 · its start is known, its length a guess until the take is over (open-ended till then)
 	take?: number; // 🧵 A47 · counts the times its audio begins: a take made again (or a healed stream) says it anew
 	floor?: 'open' | 'closed'; // 🔓 A48 · the floor the gate spoke it with
+	voice?: string; // 🎙️ A51 · the voice that spoke it
 };
 /** a line the voice gave up (said in the trail once the player reaches it) */
 export type VoiceSkip = { mid: string | null; idx: number; text: string; at: number; why: string; told?: boolean };
@@ -311,6 +336,7 @@ export type VoiceAsk = {
 	growing?: boolean;
 	meta?: PetalMeta;
 	fallback?: boolean; // a whole reply falls back to its sentence clips when the stream can't open
+	plain?: boolean; // 🎙️ A51 · her one tap "all in her voice": this reading ignores every voice tag (once)
 	onFeed?: (feed: string) => void;
 	onPlaying?: () => void;
 	onEnded?: () => void; // she finished, or someone stopped her
@@ -346,6 +372,7 @@ type Ask = VoiceAsk & {
 	hearing: string | null; // the reply she hears (🍒 a pick's stream changes it midway)
 	marks: { start: number; message_id: string }[]; // 🧵 A45 · where each followed reply begins on the player's clock
 	keep?: string; // 🧵 A45 · her 💗 on this reply: the player ends where the next one begins
+	voiceSeen?: Map<string, boolean>; // 🎙️ A51 · the sentences already counted for her trace (true: its length too)
 	endSeen: boolean; // the rig said `end`: all of her is in the stream
 	endWhy: string | null; // 🧵 A47 · why the rig ended early (a reply that went quiet for good), when it says
 	stopSeen: string | null; // the rig said `stop` (why)
@@ -390,7 +417,7 @@ function emit(patch: Partial<VoiceThread>, cause?: string) {
 	if (t.state !== was.state || t.kind !== was.kind || t.seq !== was.seq || (t.note && t.note !== was.note))
 		step(cause ?? 'unnamed', t.part === null && was.part !== null && t.seq === was.seq ? { idx: was.part } : {});
 	const live = t.state === 'loading' || t.state === 'playing' || t.state === 'paused';
-	ringContext({ seq: t.seq, kind: t.kind, message_id: t.message_id, idx: t.part, floor: t.floor ?? null }); // 🎧 A48
+	ringContext({ seq: t.seq, kind: t.kind, message_id: t.message_id, idx: t.part, floor: t.floor ?? null, voice: t.voice ?? null }); // 🎧 A48 · 🎙️ A51
 	markFloor('sounding', live && t.floor === 'open'); // 🔓 A48 · her controls wear the open floor while it sounds
 	const ui: VoiceUI = live
 		? { state: t.state as VoiceUI['state'], message_id: t.message_id, kind: t.kind }
@@ -933,7 +960,8 @@ async function openStream(a: Ask): Promise<boolean> {
 		meta: a.meta,
 		...(a.growing || a.follow ? { growing: true } : {}),
 		...(a.follow?.length ? { follow: a.follow } : {}),
-		...(a.first ? { first: a.first } : {})
+		...(a.first ? { first: a.first } : {}),
+		...(a.plain ? { plain: true } : {}) // 🎙️ A51 · all in her voice (a heal keeps it: the same ask)
 	};
 	let res: Response | null = null;
 	try {
@@ -992,6 +1020,9 @@ function toClips(a: Ask, from: number): Promise<boolean> {
 	a.kind = 'clips';
 	a.clips = { count: parts.length, idx: (i) => first + i, text: (i) => parts[i]?.text ?? '' };
 	emit({ kind: 'clips', ticket: null }, 'her stream could not go on before her first sound: her sentence clips instead');
+	// 🎙️ A51 · her clips speak in her home voice: a voice tag is a stream's (the trace says so, once)
+	if (parts.some((p) => typeof p.voice === 'string'))
+		step('her sentence clips read every voice tag in her home voice (voice tags live in her stream)');
 	streamEnded(a, 'broken');
 	return startClips(a, from);
 }
@@ -1175,11 +1206,13 @@ function openDoor(a: Ask, after = 0) {
 		}
 		if (t === 'skip') return addSkip(a, raw);
 		if (t === 'saying') return addSaying(a, raw); // 🧵 A47 · where a take begins, ahead of its length
+		if (t === 'voices') return tookVoices(raw); // 🎙️ A51 · a reply's voices, the rig's own numbers
 		addRow(a, raw, t);
 	};
 	es.addEventListener('saying', (ev) => take(ev, 'saying'));
 	es.addEventListener('sentence', (ev) => take(ev, 'sentence'));
 	es.addEventListener('skip', (ev) => take(ev, 'skip'));
+	es.addEventListener('voices', (ev) => take(ev, 'voices'));
 	es.addEventListener('end', (ev) => take(ev, 'end'));
 	es.addEventListener('stop', (ev) => take(ev, 'stop'));
 	es.onmessage = (ev) => take(ev);
@@ -1222,6 +1255,98 @@ function cutAt(a: Ask): number | null {
 
 const rowKey = (mid: string | null, idx: number) => `${mid ?? ''}\u0000${idx}`;
 
+// ── 🎙️ A51 · her voices, per reply: which voice said how much, and how her tags fared (memory only, numbers and
+// names only: never her words) · live from the sentences as they're told, then the rig's own numbers (its `voices`
+// event, right before her end) · her trace panel draws them (Ctrl+Alt+V)
+export type VoiceTally = { sentences: number; seconds: number; tags: number };
+export type ReplyVoices = {
+	message_id: string;
+	home: string | null;
+	voices: Record<string, VoiceTally>;
+	tags: number;
+	unclosed: number;
+	stray: number;
+	unknown: number;
+	noop: number;
+	not_hers: number;
+	held: number;
+	refused: number;
+	plain: boolean;
+	notes: Record<string, number>; // live: "tag · why" → sentences (a tag that didn't take)
+	final: boolean; // the rig's own numbers arrived
+	at: number;
+};
+const VOICES_KEPT = 12;
+export const replyVoices = writable<ReplyVoices[]>([]);
+export const plainTaps = writable(0); // 🎙️ "all in her voice", tapped on this page (each one-time)
+const blankVoices = (mid: string): ReplyVoices => ({
+	message_id: mid,
+	home: null,
+	voices: {},
+	tags: 0,
+	unclosed: 0,
+	stray: 0,
+	unknown: 0,
+	noop: 0,
+	not_hers: 0,
+	held: 0,
+	refused: 0,
+	plain: false,
+	notes: {},
+	final: false,
+	at: Date.now()
+});
+function touchVoices(mid: string, f: (r: ReplyVoices) => void) {
+	replyVoices.update((list) => {
+		const i = list.findIndex((r) => r.message_id === mid);
+		const r = i >= 0 ? { ...list[i], voices: { ...list[i].voices }, notes: { ...list[i].notes } } : blankVoices(mid);
+		f(r);
+		r.at = Date.now();
+		return [...list.filter((x) => x.message_id !== mid), r].slice(-VOICES_KEPT);
+	});
+}
+const counted = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+/** the rig's own numbers for one reply (its `voices` event) */
+function tookVoices(raw: Record<string, unknown> | null) {
+	const mid = typeof raw?.message_id === 'string' ? raw.message_id : null;
+	if (!raw || !mid || !raw.voices || typeof raw.voices !== 'object') return;
+	touchVoices(mid, (r) => {
+		r.final = true;
+		r.home = typeof raw.home === 'string' ? raw.home.slice(0, 64) : r.home;
+		r.voices = {};
+		for (const [name, n] of Object.entries(raw.voices as Record<string, Record<string, unknown>>).slice(0, 16))
+			if (n && typeof n === 'object')
+				r.voices[name.slice(0, 64)] = { sentences: counted(n.sentences), seconds: counted(n.seconds), tags: counted(n.tags) };
+		for (const k of ['tags', 'unclosed', 'stray', 'unknown', 'noop', 'not_hers', 'held', 'refused'] as const)
+			r[k] = counted(raw[k]);
+		r.plain = raw.plain === true;
+	});
+}
+/** a sentence told (live, until the rig's own numbers come): its voice's count, and the tag around it when that tag
+ *  didn't take */
+function voiceNote(a: Ask, e: VoiceEvent) {
+	if (e.type !== 'sentence' && e.type !== 'saying') return;
+	const mid = e.message_id ?? a.message_id;
+	if (!mid || e.cue) return;
+	const key = rowKey(mid, e.idx);
+	const seen = (a.voiceSeen ??= new Map<string, boolean>());
+	const was = seen.get(key); // undefined: new · false: only begun (saying) · true: its length is in
+	if (was === true || (was === false && e.type === 'saying')) return;
+	seen.set(key, e.type === 'sentence');
+	touchVoices(mid, (r) => {
+		if (r.final) return; // the rig's own numbers win
+		if (a.plain) r.plain = true;
+		const v = e.voice ?? a.voice ?? '';
+		const t = (r.voices[v] ??= { sentences: 0, seconds: 0, tags: 0 });
+		if (was === undefined) t.sentences += 1;
+		if (e.type === 'sentence') t.seconds = Math.round((t.seconds + e.duration) * 1000) / 1000;
+		if (was === undefined && e.why) {
+			const k = `${e.tag ?? ''} · ${e.why}`;
+			r.notes[k] = (r.notes[k] ?? 0) + 1;
+		}
+	});
+}
+
 function addRow(a: Ask, raw: unknown, type: string) {
 	const e = voiceEvent(raw, type);
 	if (!e || e.type !== 'sentence') return;
@@ -1236,6 +1361,7 @@ function addRow(a: Ask, raw: unknown, type: string) {
 		had.text = e.text;
 		had.estimated = false;
 		if (e.floor) had.floor = e.floor;
+		if (e.voice) had.voice = e.voice;
 	} else if (had) {
 		// told again (a take made again, a healed stream telling it on its own clock): the later start wins, its order stays
 		if (!had.stale && e.start <= had.start) return;
@@ -1246,6 +1372,7 @@ function addRow(a: Ask, raw: unknown, type: string) {
 		had.estimated = false;
 		had.take = (had.take ?? 1) + 1; // its audio begins again from its start: the trail begins it again too
 		if (e.floor) had.floor = e.floor;
+		if (e.voice) had.voice = e.voice;
 	} else
 		a.rows.set(k, {
 			mid,
@@ -1256,8 +1383,10 @@ function addRow(a: Ask, raw: unknown, type: string) {
 			cue: !!e.cue,
 			order: ++a.order,
 			take: 1,
-			...(e.floor ? { floor: e.floor } : {})
+			...(e.floor ? { floor: e.floor } : {}),
+			...(e.voice ? { voice: e.voice } : {})
 		});
+	voiceNote(a, e); // 🎙️ A51 · a tag that didn't take, for her trace
 	if (!e.cue && e.duration > 0.3 && e.text) {
 		a.pace.chars += e.text.length; // her voice's own pace, for the next estimate
 		a.pace.secs += e.duration;
@@ -1290,6 +1419,7 @@ function addSaying(a: Ask, raw: unknown) {
 		had.estimated = true;
 		had.take = (had.take ?? 1) + 1;
 		if (e.floor) had.floor = e.floor;
+		if (e.voice) had.voice = e.voice;
 	} else
 		a.rows.set(k, {
 			mid,
@@ -1301,8 +1431,10 @@ function addSaying(a: Ask, raw: unknown) {
 			order: ++a.order,
 			estimated: true,
 			take: 1,
-			...(e.floor ? { floor: e.floor } : {})
+			...(e.floor ? { floor: e.floor } : {}),
+			...(e.voice ? { voice: e.voice } : {})
 		});
+	voiceNote(a, e); // 🎙️ A51
 	look(a);
 }
 
@@ -1353,6 +1485,7 @@ function look(a: Ask) {
 		message_id: a.hearing ?? a.message_id,
 		part: a.sounding ? a.sounding.idx : null,
 		floor: a.sounding?.floor ?? null, // 🔓 A48
+		voice: a.sounding?.voice ?? null, // 🎙️ A51
 		skipped: a.skipped,
 		...(reached
 			? { note: `her voice skipped a line it could not say (${reached.why})` }
@@ -1695,20 +1828,22 @@ export const withoutPictures = (content: string) =>
 	PICTURES.reduce((c, re) => c.replace(re, (m) => (m ? '\u0000' : m)), content).replace(/[ \t]*\u0000[ \t]*/g, ' ');
 
 // paragraphs first (so the stream knows where the longer pauses go), then sentences, both cut
-// by OWUI's own cleaner so markdown, code and details are handled exactly as before
+// by OWUI's own cleaner so markdown, code and details are handled exactly as before · 🎙️ A51 · first her voice tags:
+// each tagged passage is cut on its own (a tag's edge is a hard sentence cut) and its parts carry its voice
 export const petalStreamParts = (
 	content: string,
 	split: (content: string, splitOn: string) => string[]
-): PetalPart[] => {
-	const parts: PetalPart[] = [];
-	content = withoutPictures(content);
-	const paras = split(content, 'paragraphs');
-	for (const para of paras.length ? paras : [content]) {
-		const sentences = split(para, 'punctuation').filter((s) => s.trim());
-		sentences.forEach((text, i) => parts.push({ text: text.trim(), para_end: i === sentences.length - 1 }));
-	}
-	return parts;
-};
+): PetalPart[] =>
+	voicedParts(content, (run) => {
+		const parts: PetalPart[] = [];
+		run = withoutPictures(run);
+		const paras = split(run, 'paragraphs');
+		for (const para of paras.length ? paras : [run]) {
+			const sentences = split(para, 'punctuation').filter((s) => s.trim());
+			sentences.forEach((text, i) => parts.push({ text: text.trim(), para_end: i === sentences.length - 1 }));
+		}
+		return parts;
+	});
 
 type Play = {
 	token: string;

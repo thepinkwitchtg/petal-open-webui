@@ -107,6 +107,20 @@ def sieve(text: str, mood: str | None = None, group: str | None = None) -> str:
         return text
 
 
+def floor_open(group: str | None) -> bool | None:
+    """🎙️ A51 · whether Lily's open floor (V2 · the veil) covers this group, as the voice's own sieve reads her
+    floor.json (by path, never copied) · None when it can't be read here (no sieve beside the fork): unknown"""
+    vs = voice_sieve()
+    keeper = getattr(vs, "FLOOR", None) if vs is not None else None
+    if keeper is None:
+        return None
+    try:
+        st = keeper.state()
+        return bool(st.for_group(group)) if hasattr(st, "for_group") else bool(getattr(st, "open", False))
+    except Exception:
+        return None
+
+
 def clip_group(message_id) -> str | None:
     """the speaker button's group for a message (the same one its X-Petal-Group header names)"""
     if not message_id:

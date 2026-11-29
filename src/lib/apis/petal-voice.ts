@@ -131,6 +131,31 @@ const jsonInit = (method: string, body: unknown, extra: Record<string, string> =
 });
 
 export const getVoiceNow = (token: string) => call<VoiceNow>(token, `${BASE}/now`);
+
+// 🎙️ A51 · her voices, counted (numbers only): per voice today · 7 days · all time, the tag errors beside them, her
+// "all in her voice" taps on their own line
+export type UsageSpan = { sentences: number; seconds: number; replies: number };
+export type UsageVoice = { name: string; today: UsageSpan; week: UsageSpan; all: UsageSpan };
+export type UsageErrors = {
+	tags: number;
+	unclosed: number;
+	unknown: number;
+	stray: number;
+	noop: number;
+	not_hers: number;
+	held: number;
+	refused: number;
+};
+export type VoiceUsage = {
+	v: 1;
+	today: string;
+	voices: UsageVoice[];
+	errors: { today: UsageErrors; week: UsageErrors; all: UsageErrors };
+	plain: { today: UsageSpan & { taps: number }; week: UsageSpan & { taps: number }; all: UsageSpan & { taps: number } };
+	lines: number;
+	unreadable: number;
+};
+export const getVoiceUsage = (token: string) => call<VoiceUsage>(token, `${BASE}/usage`);
 export const setVoiceMood = (token: string, mood: string) => call<VoiceNow>(token, `${BASE}/mood`, jsonInit('PUT', { mood }));
 export const setVoiceWelfare = (token: string, on: boolean) =>
 	call<VoiceNow>(token, `${BASE}/welfare`, jsonInit('PUT', { on }));

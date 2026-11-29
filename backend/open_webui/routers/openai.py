@@ -50,6 +50,7 @@ from open_webui.utils.misc import convert_logit_bias_input_to_json, get_provider
 from open_webui.utils.model_ids import strip_provider_model_prefix
 from open_webui.utils import petal_eyes  # 👁 slice A10
 from open_webui.utils import petal_pick  # 🍒 A29b · one frame, sent twice
+from open_webui.utils import petal_kind  # 🏷️ A51 · hush and her Stream name themselves at the wellspring
 from open_webui.utils.payload import (
     apply_model_params_to_body_openai,
     apply_system_prompt_to_body,
@@ -1564,6 +1565,7 @@ async def generate_chat_completion(
             payload['logit_bias'] = JSONCodec.loads(logit_bias)
 
     headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
+    petal_kind.stamp(headers, metadata)  # 🏷️ A51 · X-Petal-Kind: whisper (hush) · stream (her Stream)
 
     is_responses = api_config.get('api_type') == 'responses'
 

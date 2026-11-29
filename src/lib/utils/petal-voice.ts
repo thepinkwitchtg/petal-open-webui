@@ -32,6 +32,9 @@
 //  · 🛰️ A50 · the trail's flight recorder (petal-trail-log.ts): every move kept in memory with why it moved, odd moves
 //    (a step back, a jump past a sentence) found by themselves; her voice's panel (Ctrl+Alt+V) shows them, copies or
 //    sends them, and every 🚩 carries them. a road laid again under the same sentence keeps the lead where it was
+//  · 🎙️ A51 · her voice by tag (utils/petal-voice-tags.ts): each passage she wraps in <voice name="…"> is read in that
+//    voice; her trace shows, per reply, which voice said how much and how her tags fared; one tap reads a reply all in
+//    her voice (once); an optional soft underline marks each passage in a hue of its voice (Settings → 🌸 Petal → Voice)
 import { get, writable } from 'svelte/store';
 import { config, settings } from '$lib/stores';
 import { getMessageContentParts } from '$lib/utils';
@@ -70,6 +73,8 @@ import {
 	type TrailWhy
 } from '$lib/utils/petal-trail-log';
 import { autoFlags, flagPetalVoice, type AutoFiled } from '$lib/utils/petalStream';
+import { plainTaps, replyVoices, type ReplyVoices } from '$lib/utils/petalStream'; // 🎙️ A51 · her voices, per reply
+import { mayHoldVoiceTags, voiceKey, voiceTagCounts } from '$lib/utils/petal-voice-tags'; // 🎙️ A51 · her voice tags
 
 export { voiceUI };
 export type { VoiceUI, VoiceKind } from '$lib/utils/petalStream';
@@ -307,6 +312,7 @@ function seen(entries: IntersectionObserverEntry[]) {
 				? Math.min(1, part.height / tall) * Math.min(1, part.width / box.width)
 				: 0;
 		shares.set(w.id, share);
+		if (share > 0 && markOn && !markRanges.has(w.id)) voiceMarkSoon(w.id); // 🎙️ A51 · drawn once she can see it
 	}
 	if (speakers) speakersInView.set(speakers);
 	look();
@@ -472,6 +478,7 @@ export type ReplyVoice = {
 	playbackRate?: number;
 	kokoro?: (text: string, voice: string) => Promise<string | null | undefined>; // the in-browser engine (its worker)
 	onNatural?: () => void; // the browser's own voice reached her last word (OWUI's conversation mode listens again)
+	plain?: boolean; // 🎙️ A51 · her one tap: this reading in her home voice, every voice tag ignored (once)
 };
 export function speakReply(r: ReplyVoice): Promise<boolean> {
 	const c = ttsOf(get(config));
@@ -515,12 +522,14 @@ export function speakReply(r: ReplyVoice): Promise<boolean> {
 			}
 		});
 	}
+	if (r.plain) plainTaps.update((n) => n + 1); // 🎙️ A51 · counted in her trace (numbers only)
 	if (petalStreamEnabled())
 		return speakVoice({
 			...base,
 			kind: 'stream',
 			parts,
 			fallback: true,
+			...(r.plain ? { plain: true, origin: 'all in her voice' } : {}),
 			meta: { chat_id: r.chat_id ?? undefined, message_id: r.id, model: r.model, source: r.content }
 		});
 	return speakVoice({ ...base, kind: 'clips', clips: { count: parts.length, text } });
@@ -740,7 +749,8 @@ function rec(s: Sounding | null, what: TrailWhat, why: TrailWhy, from: number | 
 			take: row?.take ?? 1,
 			screen: shown?.host ? screenIdOf(shown.host) : null,
 			why,
-			what
+			what,
+			voice: row?.voice ?? null // 🎙️ A51
 		});
 		if (drawn) {
 			prior = null;
@@ -974,7 +984,7 @@ function traceDraw() {
 				[`#${s.seq}`, 'pvt-seq'],
 				[s.state + (ends && s.why ? ` · ${s.why}` : ''), 'pvt-state'],
 				[s.cause, 'pvt-cause'],
-				[[s.kind, s.message_id ? `…${s.message_id.slice(-6)}` : null, s.idx !== null ? `s${s.idx}` : null, s.t !== null ? `${s.t.toFixed(1)}s` : null].filter(Boolean).join(' · '), 'pvt-where'],
+				[[s.kind, s.message_id ? `…${s.message_id.slice(-6)}` : null, s.idx !== null ? `s${s.idx}` : null, s.t !== null ? `${s.t.toFixed(1)}s` : null, s.voice ? `🎙️ ${s.voice}` : null].filter(Boolean).join(' · '), 'pvt-where'],
 				[s.note ?? '', 'pvt-note']
 			];
 			for (const [text, cls] of cells) {
@@ -1116,12 +1126,82 @@ function trailDraw() {
 	);
 }
 
+// ── 🎙️ A51 · her voices in her trace: per reply, which voice said how much, and how her tags fared (numbers only) ──
+let voicesOff: (() => void) | null = null;
+function voicesSection(): HTMLElement {
+	const sec = document.createElement('section');
+	sec.dataset.pvtVoices = '';
+	const head = document.createElement('header');
+	const title = document.createElement('b');
+	title.textContent = '🎙️ her voices · per reply';
+	const taps = document.createElement('span');
+	taps.dataset.pvtPlain = '';
+	head.append(title, taps);
+	const list = document.createElement('div');
+	list.dataset.pvtVoicesRows = '';
+	list.setAttribute('role', 'list');
+	sec.append(head, list);
+	return sec;
+}
+const secs = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${s.toFixed(1)} s`);
+/** a reply's tag counts: the rig's own once they came, else read from its words here (used · unclosed · stray) */
+function tagCounts(r: ReplyVoices) {
+	if (r.final) return r;
+	const text = replies.get(r.message_id)?.content() ?? '';
+	const c = voiceTagCounts(text, true);
+	const by = (why: string) => Object.entries(r.notes).filter(([k]) => k.endsWith(` · ${why}`)).length;
+	return { ...r, ...c, unknown: by('unknown'), noop: by('noop'), not_hers: by('not-hers'), held: by('held'), refused: by('refused') };
+}
+function voicesDraw() {
+	const sec = tracePanel?.querySelector('[data-pvt-voices]');
+	if (!sec) return;
+	const taps = get(plainTaps);
+	const tapped = sec.querySelector('[data-pvt-plain]');
+	if (tapped) tapped.textContent = `all in her voice · ${taps} ${taps === 1 ? 'tap' : 'taps'}`;
+	const list = sec.querySelector('[data-pvt-voices-rows]');
+	if (!list) return;
+	const rows = get(replyVoices).slice(-6).reverse();
+	list.replaceChildren(
+		...(rows.length ? rows : [null]).map((r) => {
+			const li = row();
+			if (!r) {
+				li.textContent = 'no reply spoken yet on this page';
+				return li;
+			}
+			const c = tagCounts(r);
+			li.dataset.voicesFinal = r.final ? 'yes' : 'live';
+			const said = Object.entries(r.voices)
+				.sort((a, b) => b[1].seconds - a[1].seconds)
+				.map(([v, n]) => `${v || 'her voice'} ${n.sentences} · ${secs(n.seconds)}`)
+				.join(' · ');
+			const more = (['noop', 'not_hers', 'held', 'refused'] as const)
+				.filter((k) => c[k])
+				.map((k) => `${c[k]} ${k.replace('_', '-')}`);
+			const cells: [string, string][] = [
+				[`…${r.message_id.slice(-6)}`, 'pvt-where'],
+				[r.plain ? `🌸 all in her voice · ${said}` : said || 'nothing heard yet', 'pvt-state'],
+				[[`tags ${c.tags} used · ${c.unclosed} unclosed · ${c.unknown} unknown · ${c.stray} stray`, ...more].join(' · '), 'pvt-cause'],
+				[r.final ? '' : 'live', 'pvt-note']
+			];
+			for (const [text, cls] of cells) {
+				const span = document.createElement('span');
+				span.className = cls;
+				span.textContent = text;
+				li.append(span);
+			}
+			return li;
+		})
+	);
+}
+
 function traceToggle() {
 	if (tracePanel) {
 		traceOff?.();
 		traceOff = null;
 		trailOff?.();
 		trailOff = null;
+		voicesOff?.();
+		voicesOff = null;
 		trailShownOdd = -1;
 		tracePanel.remove();
 		tracePanel = null;
@@ -1151,7 +1231,7 @@ function traceToggle() {
 	head.append(title, copy, close);
 	const rows = document.createElement('ol');
 	rows.dataset.pvtRows = '';
-	p.append(head, rows, trailSection());
+	p.append(head, rows, trailSection(), voicesSection());
 	document.body.append(p);
 	tracePanel = p;
 	traceOff = onVoiceStep(traceDraw); // drawn when she moves, never on a timer
@@ -1160,6 +1240,13 @@ function traceToggle() {
 	trailOff = () => {
 		offMove();
 		offAuto();
+	};
+	// 🎙️ A51 · her voices, drawn when a reply's numbers move or she taps "all in her voice" (never on a timer)
+	const offVoices = replyVoices.subscribe(() => voicesDraw());
+	const offTaps = plainTaps.subscribe(() => voicesDraw());
+	voicesOff = () => {
+		offVoices();
+		offTaps();
 	};
 	traceDraw();
 	trailDraw();
@@ -1201,6 +1288,110 @@ function paintSkips() {
 	const live = skipRanges.filter(alive);
 	if (live.length) reg.set('petal-voice-skip', new H(...live));
 	else reg.delete('petal-voice-skip');
+}
+
+// ── 🎙️ A51 · an optional subtle mark on each voice passage (Settings → 🌸 Petal → Voice, off by default): a soft
+// underline in a hue of its voice, painted with the Highlight API over the words as they're drawn (never inside them:
+// the markdown stays the reply's own) · only finished replies that hold a tag, batched on a frame
+const MARK_HUES = ['178 150 255', '110 205 180', '120 180 255', '255 170 120', '255 130 185', '225 195 95'];
+const markRanges = new Map<string, Range[][]>(); // reply id → its passages' ranges, by hue
+const markWanted = new Set<string>();
+let markFrame = 0;
+let markOn: boolean | null = null;
+const markSetting = () => !!((get(settings) as { petalVoice?: { mark?: boolean } } | null)?.petalVoice?.mark);
+/** a voice's hue: the same name always wears the same one (case, spaces and dashes aside) */
+export function voiceHue(name: string): number {
+	let h = 0;
+	for (const ch of voiceKey(name)) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+	return h % MARK_HUES.length;
+}
+/** this reply's passages, found in its words as drawn (the reply's own sentences walked in order) */
+function markReply(id: string) {
+	const r = replies.seen(id);
+	const host = r?.words();
+	const content = r?.content() ?? '';
+	if (!r || !host?.isConnected || !r.done() || !mayHoldVoiceTags(content)) return void markRanges.delete(id);
+	const parts = petalStreamParts(content, getMessageContentParts);
+	if (!parts.some((p) => typeof p.voice === 'string')) return void markRanges.delete(id);
+	const ix = indexWords(host);
+	const slots: Range[][] = MARK_HUES.map(() => []);
+	let from = 0;
+	let found = 0;
+	for (const p of parts) {
+		const f = findIn(ix, letters(p.text), from, true);
+		if (!f) continue;
+		from = f.pos + f.len;
+		if (typeof p.voice === 'string') {
+			slots[voiceHue(p.voice)].push(rangeOf(ix, f.pos, f.len));
+			found += 1;
+		}
+	}
+	if (found) markRanges.set(id, slots);
+	else markRanges.delete(id);
+	// her words not drawn yet (a reply off her screen parses once she reaches it): looked for again, a few times
+	const tries = markTries.get(id) ?? 0;
+	if (!found && tries < 3) {
+		markTries.set(id, tries + 1);
+		setTimeout(() => voiceMarkSoon(id), 300 * (tries + 1));
+	} else markTries.delete(id);
+}
+const markTries = new Map<string, number>();
+function paintMarks() {
+	const H = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+	const reg = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+	if (!H || !reg) return;
+	if (!document.getElementById('petal-voice-mark-style')) {
+		const st = document.createElement('style');
+		st.id = 'petal-voice-mark-style';
+		st.textContent = MARK_HUES.map(
+			(rgb, i) =>
+				`::highlight(petal-voice-mark-${i}){text-decoration:underline solid rgb(${rgb} / 0.55);text-decoration-thickness:1.5px;text-underline-offset:5px}`
+		).join('');
+		document.head.appendChild(st);
+	}
+	MARK_HUES.forEach((_, i) => {
+		const live: Range[] = [];
+		for (const slots of markRanges.values()) for (const rg of slots[i] ?? []) if (alive(rg)) live.push(rg);
+		if (live.length) reg.set(`petal-voice-mark-${i}`, new H(...live));
+		else reg.delete(`petal-voice-mark-${i}`);
+	});
+}
+function markFlush() {
+	markFrame = 0;
+	const on = markSetting();
+	if (!on) {
+		markRanges.clear();
+		markWanted.clear();
+		return paintMarks();
+	}
+	for (const id of markWanted) markReply(id);
+	markWanted.clear();
+	for (const id of [...markRanges.keys()]) if (!regs.has(id)) markRanges.delete(id);
+	paintMarks();
+}
+/** a finished reply was drawn (or drawn again): its marks are found again on the next frame (when she wants them) ·
+ *  content: its words as the reply has them now (the same words, marks still alive: nothing to look for) */
+const markFor = new Map<string, string>();
+export function voiceMarkSoon(id: string, content?: string) {
+	if (typeof document === 'undefined' || !id) return;
+	if (content !== undefined) {
+		const same = markFor.get(id) === content && (markRanges.get(id) ?? []).every((slot) => slot.every(alive));
+		markFor.set(id, content);
+		if (same && markRanges.has(id)) return;
+	}
+	if (markOn === null) {
+		markOn = markSetting();
+		settings.subscribe(() => {
+			const on = markSetting();
+			if (on === markOn) return;
+			markOn = on;
+			for (const rid of regs.keys()) markWanted.add(rid); // her switch moved: every reply on the page, once
+			if (!markFrame) markFrame = requestAnimationFrame(markFlush);
+		});
+	}
+	if (!markOn) return;
+	markWanted.add(id);
+	if (!markFrame) markFrame = requestAnimationFrame(markFlush);
 }
 
 // ── a quote's line: a click has her say just that line ────────────────────────────────────────────────
@@ -1392,6 +1583,14 @@ function wire() {
 		},
 		trailMoves: () => trailMoves(),
 		trailSnapshot: () => trailSnapshot(),
+		/** 🎙️ A51 · her voices per reply (numbers and names), her "all in her voice" taps, the marks painted per reply */
+		get voices() {
+			return {
+				replies: get(replyVoices),
+				taps: get(plainTaps),
+				marks: [...markRanges].map(([id, slots]) => ({ id, ranges: slots.reduce((n, s) => n + s.length, 0) }))
+			};
+		},
 		/** 🧵 A46 · the one thread, ids and numbers only: what plays, its part, why it last ended, and its rows */
 		get thread() {
 			const t = get(voiceThread);
@@ -1402,7 +1601,8 @@ function wire() {
 					: null,
 				rows: voiceRows().map((r) => ({
 					mid: r.mid, idx: r.idx, start: r.start, duration: r.duration, cue: r.cue, order: r.order,
-					estimated: !!r.estimated, take: r.take ?? 1 // 🧵 A47
+					estimated: !!r.estimated, take: r.take ?? 1, // 🧵 A47
+					...(r.voice ? { voice: r.voice } : {}) // 🎙️ A51
 				})),
 				clock: (() => {
 					const a = petalStreamAudio(); // 🧵 A47 · her clock, numbers only

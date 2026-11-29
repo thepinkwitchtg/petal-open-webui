@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · chat  ·  v0.5
+   🌸 petal · chat  ·  v0.6
    pinning the mockup's signature moves onto real elements.
    grows as we look at more of the interface together.
    v0.4 (A47) · her words arrive legible: the per-word fade is a
@@ -7,6 +7,7 @@
    v0.5 (A48) · hush's ink: a live whisper lands dimmer and a light
    follows her words (beside the whisper rule) · a reply off her
    screen fades nothing (end of this file).
+   v0.6 (A51) · her voices in her trace panel (per reply).
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -347,6 +348,25 @@ html .fade-in-token {
 [data-petal-voice-trace] .pvt-row[data-odd] .pvt-state,
 [data-petal-voice-trace] .pvt-row[data-auto-filed='yes'] .pvt-state {
 	color: #fda4af;
+}
+/* 🎙️ A51 · her voices, per reply (which voice said how much, how her tags fared) */
+[data-petal-voice-trace] [data-pvt-voices] {
+	margin-top: 10px;
+	padding-top: 8px;
+	border-top: 1px solid rgb(244 114 182 / 0.22);
+}
+[data-petal-voice-trace] [data-pvt-plain] {
+	color: rgb(246 233 241 / 0.68);
+}
+[data-petal-voice-trace] [data-pvt-voices] .pvt-row {
+	grid-template-columns: 7.6em 1fr;
+}
+[data-petal-voice-trace] [data-pvt-voices] .pvt-state,
+[data-petal-voice-trace] [data-pvt-voices] .pvt-cause {
+	grid-column: 2 / -1;
+}
+[data-petal-voice-trace] [data-pvt-voices] .pvt-row[data-voices-final='live'] .pvt-note {
+	color: #f9a8d4;
 }
 
 /* ── battery: what she can't see doesn't move (A48) ─────────

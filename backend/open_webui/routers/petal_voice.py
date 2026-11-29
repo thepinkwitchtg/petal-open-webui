@@ -16,6 +16,10 @@ controls beside it:
     PUT  /api/v1/petal/voice/mood       {mood}          the mood her voice speaks with (the Petal Sieve's valve and
                                                         tts-sieve.json move together, so neither undoes the other)
     PUT  /api/v1/petal/voice/welfare    {on}            the loop guard's switch (its first waking stays on the rig)
+    GET  /api/v1/petal/voice/usage                      🎙️ A51 · her voices, numbers only: per voice today · 7 days ·
+                                                        all time (sentences, seconds, replies), the tag errors beside
+                                                        them, her "all in her voice" taps on their own line
+                                                        (Petal-App-Data/petal-open-webui/voice-usage.jsonl, 600)
 
     GET  /api/v1/petal/voice/incidents                  the list (no words) + every category already in use
     POST /api/v1/petal/voice/incidents                  a page from her phone (kind diary)
@@ -484,6 +488,14 @@ async def _veil_door(which: str, body: dict) -> JSONResponse:
     if code in VEIL_WORDS:
         return _veil_no(code, status if 400 <= status < 600 else 502, retry_after=headers.get('Retry-After'))
     return _veil_no('unknown', status if 400 <= status < 600 else 502)
+
+
+# ── 🎙️ A51 · her voices, counted (numbers only: voice-usage.jsonl holds no words, ever) ──────────────────────────
+@router.get('/voice/usage')
+async def voice_usage(user=Depends(get_admin_user)):
+    from open_webui.routers.audio import voice_book
+
+    return await asyncio.to_thread(voice_book.summary)
 
 
 @router.get('/voice/veil')
