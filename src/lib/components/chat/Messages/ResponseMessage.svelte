@@ -1320,35 +1320,6 @@
 									</Tooltip>
 								{/if}
 
-								{#if voiceTagged && !readOnly && ($user?.role === 'admin' || ($user?.permissions?.chat?.tts ?? true))}
-									<!-- 🎙️ A51 · one tap: this reply all in her voice, its voice tags ignored (once; her trace counts it) -->
-									<Tooltip content={$i18n.t('All in her voice')} placement="bottom">
-										<button
-											aria-label={$i18n.t('All in her voice')}
-											data-petal-plain-voice
-											class="{isLastMessage || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
-											on:click={() => speak(true)}
-										>
-											<svg
-												class="size-4"
-												aria-hidden="true"
-												viewBox="0 0 24 24"
-												stroke-width="1.5"
-												fill="none"
-												xmlns="http://www.w3.org/2000/svg"
-											>
-												<path
-													d="M1 13.8571V10.1429C1 9.03829 1.89543 8.14286 3 8.14286H5.9C6.09569 8.14286 6.28708 8.08544 6.45046 7.97772L12.4495 4.02228C13.1144 3.5839 14 4.06075 14 4.85714V19.1429C14 19.9392 13.1144 20.4161 12.4495 19.9777L6.45046 16.0223C6.28708 15.9146 6.09569 15.8571 5.9 15.8571H3C1.89543 15.8571 1 14.9617 1 13.8571Z"
-													stroke="currentColor"
-												/>
-												<circle cx="19.5" cy="12" r="2.25" stroke="currentColor" />
-												<path d="M19.5 7.5V9.75M19.5 14.25V16.5" stroke="currentColor" stroke-linecap="round" />
-											</svg>
-										</button>
-									</Tooltip>
-								{/if}
 
 								{#if $spokenMessages.has(message.id)}
 									<Tooltip content={$i18n.t('Flag voice')} placement="bottom">
