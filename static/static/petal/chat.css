@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · chat  ·  v0.6
+   🌸 petal · chat  ·  v0.7
    pinning the mockup's signature moves onto real elements.
    grows as we look at more of the interface together.
    v0.4 (A47) · her words arrive legible: the per-word fade is a
@@ -8,6 +8,8 @@
    follows her words (beside the whisper rule) · a reply off her
    screen fades nothing (end of this file).
    v0.6 (A51) · her voices in her trace panel (per reply).
+   v0.7 (A52) · hush's pink quote (beside the whisper rule) · a pick's
+   side that didn't finish (end of this file).
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -179,6 +181,21 @@ html.petal[data-p-hush-ink] :is(#chat-input, [id^='chat-tab-input-']) p.is-edito
 	html.petal[data-p-hush-ink] :is(#chat-input, [id^='chat-tab-input-']) p.is-editor-empty:first-child:not(.ai-autocompletion)::before {
 		transition: none;
 	}
+}
+
+/* ── her quote (A52 · hush v0.19) ───────────────────────────
+   a whisper she writes as a markdown quote (> "…", a habit from
+   her Honeyfeed lines) arrives as a flag, never a raw >: hush
+   raises html[data-p-hush-quote] and the whisper wears its pink
+   quote, curly marks drawn here around her words (the server lets
+   her own outer marks go). an attribute the whisper's selector
+   reads, never a value the page inherits
+   ──────────────────────────────────────────────────────────── */
+html.petal[data-p-hush-quote] :is(#chat-input, [id^='chat-tab-input-']) p.is-editor-empty:first-child:not(.ai-autocompletion)::before {
+	content: '\201C' var(--p-hush) '\201D';
+	color: var(--candy-light, oklch(0.84 0.11 352));
+	font-style: italic;
+	opacity: 0.95;
 }
 
 /* her thank-you (hush v0.13's reflex, A27) can be longer than one row of a phone's field:

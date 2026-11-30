@@ -708,6 +708,18 @@ async def generate_moa_response(request: Request, form_data: dict, user=Depends(
 # v0.19 · how it streamed (A48): the "done" of a live line carries how {steps, first_ms, span_ms, pieces,
 #         chunks, thinking, whole?} and the log line says the same, numbers only: a line that lands in one step
 #         names why (answered whole · only thinking · one piece), and span_ms shows how fast she wrote it.
+# v0.20 · a calmer hush (A52):
+#         · her words live in the Petal Hush filter's valves (utils/petal_hush_words.py): open · reply · linger ·
+#           open_linger · pin · pulse · facts · avoid · again · length_guard, written from her phone. its seed reads
+#           her petal-lenses/ first, so installing it changes no prompt. an emptied valve stays silent. with no
+#           filter, her lenses speak, then the fork's old words (a bridge until Petal Hush is installed)
+#         · the length guard has her switch (§11.10): measure (default: one ask, a graceful trim at a word boundary,
+#           counted; the field only ever shows whole words that stay) · ask (the old second ask, her `again` words)
+#           · off (no limit)
+#         · a markdown quote (> "…") arrives as a flag ("quote": true) the page draws as a pink quote; other stray
+#           markdown is cleaned the same gentle way (utils/petal_hush_stream.unmark), on the stream and the answer
+#         · facts by slot: {{LISTENING}} (her voice reading a reply) · {{PICK}} (a pick open, her phone's side) ·
+#           [[ … ]] parts that disappear when their slot is empty · {{FACTS}} places her facts lines
 #
 ##################################
 
@@ -734,6 +746,7 @@ from open_webui.utils.task import replace_messages_variable as _petal_replace_me
 from open_webui.utils.task import replace_prompt_variable as _petal_replace_prompt
 from fastapi.responses import StreamingResponse as _PetalStreamingResponse
 from open_webui.utils import petal_hush_stream as _petal_hush_stream  # 🌸 A47 · her line as she writes it
+from open_webui.utils import petal_hush_words as _petal_hush_words  # 🌸 A52 · her words, from her phone
 
 # your lenses — hand-tuned, never generated, never served. git-invisible by your own .gitignore.
 # (this file is grafted into backend/open_webui/routers/tasks.py → parents[3] is the fork root)
@@ -916,6 +929,14 @@ PETAL_HUSH_PULSE_PROMPT = (
     "emptied the field {{EMPTIED}}× · looked away {{AWAY}}\n"
     "</how_she_wrote>"
 )
+# 🌸 A52 · the prompts above (and these two tails) are the fork's old words: a bridge, spoken only while no Petal Hush
+# filter is installed and no lens of hers exists. the filter's seed carries the same words; her valves win
+PETAL_HUSH_AVOID = '(fresh words please — not these: {{AVOID}})'
+PETAL_HUSH_AGAIN = ('(shorter please — at most {{MAX_WORDS}} words and {{MAX_CHARS}} characters, '
+                    'it has to fit a small field on her {{DEVICE}})')
+_PETAL_HUSH_BRIDGE = "the fork's old words (install Petal Hush)"
+# 🌸 A52 · the length guard, counted (numbers only): lines measured, trimmed, asked again, let long
+_PETAL_HUSH_GUARD = {'measure': 0, 'trimmed': 0, 'ask': 0, 'asked': 0, 'off': 0, 'long': 0}
 _PETAL_HUSH_THINK = re.compile(r'<think>.*?</think>', re.S | re.I)
 _PETAL_HUSH_DETAILS = re.compile(r'<details\b[^>]*>.*?</details>', re.S | re.I)
 
@@ -951,22 +972,59 @@ def _petal_hush_open_prompt():
             return text, 'served static (exposed — move it to petal-lenses/)'
     except Exception:
         pass
-    return PETAL_HUSH_PROMPT, 'built-in'
+    return PETAL_HUSH_PROMPT, _PETAL_HUSH_BRIDGE
 
 
 def _petal_hush_reply_prompt():
     text, src = _petal_lens_text('hush-reply.txt')
-    return (text, src) if text else (PETAL_HUSH_REPLY_PROMPT, 'built-in')
+    return (text, src) if text else (PETAL_HUSH_REPLY_PROMPT, _PETAL_HUSH_BRIDGE)
 
 
 def _petal_hush_linger_prompt():
     text, src = _petal_lens_text('hush-linger.txt')
-    return (text, src) if text else (PETAL_HUSH_LINGER_PROMPT, 'built-in')
+    return (text, src) if text else (PETAL_HUSH_LINGER_PROMPT, _PETAL_HUSH_BRIDGE)
 
 
 def _petal_hush_open_linger_prompt():
     text, src = _petal_lens_text('hush-open-linger.txt')
-    return (text, src) if text else (PETAL_HUSH_OPEN_LINGER_PROMPT, 'built-in')
+    return (text, src) if text else (PETAL_HUSH_OPEN_LINGER_PROMPT, _PETAL_HUSH_BRIDGE)
+
+
+async def _petal_hush_words_for(request, name):
+    """🌸 A52 · (words, source) for one moment: the Petal Hush filter's valve (its seed when she left it alone; '' when
+    she emptied it: silent), else her lens, else the fork's old words (the bridge)"""
+    got = await _petal_hush_words.words(request.app)
+    if got['installed']:
+        value = got['values'].get(name)
+        return (value if isinstance(value, str) else ''), got['from'].get(name, 'Petal Hush')
+    lens = {
+        'open': _petal_hush_open_prompt,
+        'reply': _petal_hush_reply_prompt,
+        'linger': _petal_hush_linger_prompt,
+        'open_linger': _petal_hush_open_linger_prompt,
+        'pin': _petal_hush_pin_prompt,
+        'pulse': _petal_hush_pulse_prompt,
+    }.get(name)
+    if lens is not None:
+        return lens()
+    return {'avoid': PETAL_HUSH_AVOID, 'again': PETAL_HUSH_AGAIN}.get(name, ''), _PETAL_HUSH_BRIDGE
+
+
+async def _petal_hush_guard(request):
+    """🌸 A52 · (guard, again words, why): her length guard (the filter's valve, else hush.json's `length_guard`),
+    measure by default · ask with her `again` emptied measures instead (there are no words to ask with)"""
+    got = await _petal_hush_words.words(request.app)
+    cfg, _ = _petal_hush_config()
+    guard = _petal_hush_stream.guard_of(got['length_guard'] if got['installed'] else cfg.get('length_guard'))
+    again, _src = await _petal_hush_words_for(request, 'again')
+    if guard == 'ask' and not (again or '').strip():
+        return 'measure', '', 'her again words are empty: measured instead'
+    return guard, again, None
+
+
+def _petal_hush_silent(mode, name, src):
+    """🌸 A52 · her words for this moment are empty: no line, said plainly (never another source's words)"""
+    return {'whisper': None, 'mode': mode, 'reason': f'her {name} words are empty ({src}): silent, as she chose'}
 
 
 def _petal_hush_linger_values(form_data):
@@ -1083,25 +1141,63 @@ def _petal_hush_limit_values(form_data):
     return {'MAX_CHARS': max_chars, 'MAX_WORDS': max_words}
 
 
-def _petal_hush_clean(text, max_chars=72, max_words=14):
-    """(line, None) when a whisper survives, (None, why) when it doesn't."""
+def _petal_hush_first_line(text):
+    """(line, None, quote) when her words survive the cleaning, before any length check · (None, why, False) when
+    they don't · the same rules as utils/petal_hush_stream.LineCut, kept in step by the tests (A52: stray markdown
+    cleaned gently, a quote becomes a flag)"""
     if not isinstance(text, str) or not text.strip():
-        return None, 'empty answer (no content — out of tokens while thinking?)'
+        return None, 'empty answer (no content — out of tokens while thinking?)', False
     if '<think>' in text and '</think>' not in text:
-        return None, 'still thinking when she stopped (unclosed <think>)'
+        return None, 'still thinking when she stopped (unclosed <think>)', False
     text = _PETAL_HUSH_THINK.sub('', text).split('</think>')[-1]
     lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
     if not lines:
-        return None, 'only thinking, no line after it'
+        return None, 'only thinking, no line after it', False
     line = re.sub(r"^(line|whisper|here'?s?[^:]*):\s*", '', lines[0], flags=re.I)
+    line, quote = _petal_hush_stream.unmark(line, True)
     line = line.strip().strip('"“”\'‘’`*_ ').strip()
     if len(line) < 3:
-        return None, f'too short ({len(line)} chars)'
+        return None, f'too short ({len(line)} chars)', False
+    return line, None, quote
+
+
+def _petal_hush_clean(text, max_chars=72, max_words=14):
+    """(line, None) when a whisper survives, (None, why) when it doesn't."""
+    line, why, _quote = _petal_hush_first_line(text)
+    if line is None:
+        return None, why
     if len(line) > max_chars:
         return None, f'too long ({len(line)} chars, max {max_chars})'
     if len(line.split()) > max_words:
         return None, f'too many words ({len(line.split())}, max {max_words})'
     return line, None
+
+
+def _petal_hush_shape(text, max_chars=72, max_words=14, guard='measure'):
+    """🌸 A52 · (line, why, info) under her length guard · measure: a line past the field is let go gracefully at a
+    word boundary (info.trimmed, numbers) · ask: too big is a reason (the caller asks once more) · off: no limit ·
+    info.quote: her line was a markdown quote (the page draws it pink)"""
+    line, why, quote = _petal_hush_first_line(text)
+    info = {'quote': True} if quote else {}
+    if line is None:
+        return None, why, info
+    _PETAL_HUSH_GUARD[guard] = _PETAL_HUSH_GUARD.get(guard, 0) + 1
+    if guard == 'off':
+        if not _petal_hush_stream.fits(line, max_chars, max_words):
+            _PETAL_HUSH_GUARD['long'] += 1
+            info['long'] = {'chars': len(line), 'words': len(line.split())}
+        return line, None, info
+    if _petal_hush_stream.fits(line, max_chars, max_words):
+        return line, None, info
+    if guard == 'measure':
+        cut = _petal_hush_stream.trim(line, max_chars, max_words)
+        _PETAL_HUSH_GUARD['trimmed'] += 1
+        info['trimmed'] = {'from_chars': len(line), 'to_chars': len(cut), 'from_words': len(line.split()),
+                           'to_words': len(cut.split())}
+        return cut, None, info
+    if len(line) > max_chars:
+        return None, f'too long ({len(line)} chars, max {max_chars})', info
+    return None, f'too many words ({len(line.split())}, max {max_words})', info
 
 
 def _petal_hush_text(message) -> str:
@@ -1199,8 +1295,10 @@ async def _petal_hush_let_go(iterator) -> None:
 
 
 async def _petal_hush_stream_body(request, user, models, form_data, model_id, picked_by, content, mode, stats,
-                                  device, max_chars, max_words):
-    """🌸 A47 · application/x-ndjson: her line as it becomes certain, then the same answer the JSON route gives"""
+                                  device, max_chars, max_words, guard='ask', again=''):
+    """🌸 A47 · application/x-ndjson: her line as it becomes certain, then the same answer the JSON route gives ·
+    A52: under her length guard (measure: whole words only, a graceful trim, never a second ask · ask: as before ·
+    off: no limit) · a quote rides as a flag on each line"""
     t0 = _petal_time.monotonic()
     label = f'{_petal_hush_base(models, model_id)} · picked from {picked_by}'
     first_ms = None
@@ -1208,12 +1306,16 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
     prompt = content
     retried = None
     text = ''
-    whisper, why = None, None
+    whisper, why, info = None, None, {}
     seen = {}  # 🌸 A48 · what her stream carried, numbers only (chunks · pieces · thinking)
     steps, step_first, step_last, answered_whole = 0, None, None, False
-    for attempt in (1, 2):
+
+    def shown(cut):
+        return _petal_hush_stream.event('line', text=cut.visible, **({'quote': True} if cut.quote else {}))
+
+    for attempt in ((1, 2) if guard == 'ask' else (1,)):
         code, body, res = await _petal_hush_ask_stream(request, user, models, model_id, prompt)
-        cut = _petal_hush_stream.LineCut(max_chars, max_words)
+        cut = _petal_hush_stream.LineCut(max_chars, max_words, guard)
         seen = {}
         steps, step_first, step_last, answered_whole = 0, None, None, False
         if res is None:
@@ -1234,21 +1336,21 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
                 answered_whole = True
             except (KeyError, IndexError, TypeError, AttributeError):
                 pass
-            if cut.visible and not cut.over:
+            if cut.visible and (not cut.over or guard == 'measure'):
                 first_ms = first_ms if first_ms is not None else round((_petal_time.monotonic() - t0) * 1000)
                 lines += 1
                 steps, step_first = 1, _petal_time.monotonic()
                 step_last = step_first
-                yield _petal_hush_stream.event('line', text=cut.visible)
+                yield shown(cut)
         else:
             it = res.body_iterator
             try:
                 async for piece in _petal_hush_stream.deltas(it, seen):
-                    before = cut.visible
+                    before = (cut.visible, cut.quote)
                     cut.feed(piece)
-                    if cut.over:
-                        break  # past the field: never shown, the model stops here
-                    if cut.visible != before:
+                    if cut.over and guard != 'measure':
+                        break  # past the field: never shown, the model stops here (ask: she begins again, shorter)
+                    if cut.visible and (cut.visible, cut.quote) != before:
                         now = _petal_time.monotonic()
                         if first_ms is None:
                             first_ms = round((now - t0) * 1000)
@@ -1256,7 +1358,9 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
                         steps += 1
                         step_first = step_first if step_first is not None else now
                         step_last = now
-                        yield _petal_hush_stream.event('line', text=cut.visible)
+                        yield shown(cut)
+                    if cut.over:
+                        break  # 🌸 A52 · measure: past the field, her whole words stay and the model stops here
                     if cut.done:
                         break  # her first line ended: a whisper is one line, the rest is never written
             except Exception as e:  # the stream broke mid-line: what she wrote so far is all there is
@@ -1264,7 +1368,9 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
             finally:
                 await _petal_hush_let_go(it)
         text = cut.text
-        whisper, why = _petal_hush_clean(text, max_chars, max_words)
+        whisper, why, info = _petal_hush_shape(text, max_chars, max_words, guard)
+        if guard != 'ask':
+            break
         too_big = cut.over or (not whisper and bool(why) and why.startswith(('too long', 'too many words')))
         if not too_big:
             break
@@ -1278,10 +1384,11 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
             break
         retried = why
         stats['retried'] = why
+        _PETAL_HUSH_GUARD['asked'] += 1
         log.info('petal hush[%s]: %s — asking once more, shorter', mode, why)
         yield _petal_hush_stream.event('again', why=why)
-        prompt = (content + f'\n\n(shorter please — at most {max_words} words and {max_chars} characters, '
-                  f'it has to fit a small field on her {device})')
+        nudge = _petal_hush_fill(again, {'MAX_WORDS': max_words, 'MAX_CHARS': max_chars, 'DEVICE': device}).strip()
+        prompt = content + (f'\n\n{nudge}' if nudge else '')
     ms = round((_petal_time.monotonic() - t0) * 1000)
     waited = f" waited {stats['waited_ms']}ms," if stats.get('waited_ms') else ''
     span_ms = round((step_last - step_first) * 1000) if step_first is not None and step_last is not None else None
@@ -1289,14 +1396,20 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
     told = (f" · {how['steps']} steps over {how['span_ms']} ms (first at {how['first_ms']} ms, {how['pieces']} pieces"
             f"{', ' + str(how['thinking']) + ' thinking' if how['thinking'] else ''})"
             f"{' · whole: ' + how['whole'] if how.get('whole') else ''}")
+    trimmed = info.get('trimmed')
+    guarded = f" · {guard}" + (f" trimmed {trimmed['from_chars']}→{trimmed['to_chars']} chars" if trimmed else '')
     if whisper:
-        log.info('petal hush[%s]: %s (%s)%s streamed in %dms → %d chars%s', mode, model_id, picked_by, waited, ms,
-                 len(whisper), told)
+        log.info('petal hush[%s]: %s (%s)%s streamed in %dms → %d chars%s%s', mode, model_id, picked_by, waited, ms,
+                 len(whisper), told, guarded)
     else:
         log.info('petal hush[%s]: %s (%s)%s streamed in %dms → trimmed: %s%s', mode, model_id, picked_by, waited, ms,
                  why, told)
     out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'streamed': True,
-           'how': how}  # 🌸 A48 · numbers only: how her line reached the page
+           'how': how, 'guard': guard}  # 🌸 A48 · numbers only: how her line reached the page
+    if info.get('quote') and whisper:
+        out['quote'] = True  # 🌸 A52 · the page draws it as a pink quote
+    if trimmed and whisper:
+        out['trimmed'] = trimmed  # 🌸 A52 · numbers only: how much the measure let go
     if not whisper:
         out['reason'] = why
     if mode == 'reply':
@@ -1304,7 +1417,7 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
     if form_data.get('debug'):  # numbers only — safe to paste anywhere
         out['debug'] = {'mode': mode, 'model': _petal_hush_base(models, model_id), 'picked_by': picked_by,
                         'prompt_chars': len(content), 'raw_chars': len(text), 'ms': ms, 'first_ms': first_ms,
-                        'lines': lines, **stats}
+                        'lines': lines, 'guard_counts': dict(_PETAL_HUSH_GUARD), **stats}
     if form_data.get('peek'):  # the one door to the words — your console, your eyes
         out['peek'] = {'prompt': content, 'raw': text}
     yield _petal_hush_stream.event('done', **out)
@@ -1398,12 +1511,17 @@ async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
         'sources': {
             'pool': cfg_src,
             'grown': len(lines(grown)),
-            'open_lens': _petal_hush_open_prompt()[1],
-            'reply_lens': _petal_hush_reply_prompt()[1],
-            'linger_lens': _petal_hush_linger_prompt()[1],
-            'open_linger_lens': _petal_hush_open_linger_prompt()[1],
-            'pin_lens': _petal_hush_pin_prompt()[1],
-            'pulse_lens': _petal_hush_pulse_prompt()[1],
+            # 🌸 A52 · where each moment's words come from now: Petal Hush (yours · its seed) · a lens · the bridge
+            'open_lens': (await _petal_hush_words_for(request, 'open'))[1],
+            'reply_lens': (await _petal_hush_words_for(request, 'reply'))[1],
+            'linger_lens': (await _petal_hush_words_for(request, 'linger'))[1],
+            'open_linger_lens': (await _petal_hush_words_for(request, 'open_linger'))[1],
+            'pin_lens': (await _petal_hush_words_for(request, 'pin'))[1],
+            'pulse_lens': (await _petal_hush_words_for(request, 'pulse'))[1],
+            'facts': (await _petal_hush_words_for(request, 'facts'))[1],
+            'petal_hush': (await _petal_hush_words.words(request.app))['installed'],
+            'guard': (await _petal_hush_guard(request))[0],
+            'guard_counts': dict(_PETAL_HUSH_GUARD),  # numbers only
             'exposed': _petal_hush_exposed(),
         },
     }
@@ -1504,12 +1622,20 @@ async def _petal_hush_reply_context(request, form_data, user, models, admin_defa
     stats = {'waited_ms': waited_ms, 'last_sent_seconds': last_sent_s}
 
     if mode == 'linger':
-        template, lens = _petal_hush_linger_prompt()
+        template, lens = await _petal_hush_words_for(request, 'linger')  # 🌸 A52 · her words (Petal Hush)
         linger_values, linger_stats = _petal_hush_linger_values(form_data)
         values.update(linger_values)
         stats.update(linger_stats)
     else:
-        template, lens = _petal_hush_reply_prompt()
+        template, lens = await _petal_hush_words_for(request, 'reply')
+    if not (template or '').strip():
+        return _petal_hush_silent(mode, 'linger' if mode == 'linger' else 'reply', lens)
+    # 🌸 A52 · what hush knows right now, by slot only: her voice reading a reply · a pick open (her phone's side)
+    fact_values, fact_stats = _petal_hush_words.facts(form_data, target)
+    values.update(fact_values)
+    facts_words, _facts_src = await _petal_hush_words_for(request, 'facts')
+    template, composed = _petal_hush_words.compose(template, facts_words, values)
+    stats.update(fact_stats, **composed)
 
     template = _petal_hush_fill(template, values)  # ours first — chat text can't be re-filled
     last_user = next((t['content'] for t in reversed(turns) if t['role'] == 'user'), '')
@@ -1566,13 +1692,22 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
         model_id, picked_by = _petal_hush_pick_model(models, form_data.get('model'), user, admin_defaults)
         if not model_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='petal hush: no visible model to ask')
-        template, lens = _petal_hush_open_linger_prompt() if mode == 'open-linger' else _petal_hush_open_prompt()
+        name = 'open_linger' if mode == 'open-linger' else 'open'
+        template, lens = await _petal_hush_words_for(request, name)  # 🌸 A52 · her words (Petal Hush)
+        if not (template or '').strip():
+            return _petal_hush_silent(mode, name.replace('_', ' '), lens)
         stats = {'lens': lens}
-        template = _petal_hush_fill(template, _petal_hush_limit_values(form_data))
+        values = dict(_petal_hush_limit_values(form_data))
         if mode == 'open-linger':
             linger_values, linger_stats = _petal_hush_linger_values(form_data)
-            template = _petal_hush_fill(template, linger_values)
+            values.update(linger_values)
             stats.update(linger_stats)
+        fact_values, fact_stats = _petal_hush_words.facts(form_data, None)  # 🌸 A52 · facts by slot
+        values.update(fact_values)
+        facts_words, _facts_src = await _petal_hush_words_for(request, 'facts')
+        template, composed = _petal_hush_words.compose(template, facts_words, values)
+        stats.update(fact_stats, **composed)
+        template = _petal_hush_fill(template, values)
         if '{{LAST_CHAT}}' in template:  # only look when your lens asks
             try:
                 last_chat_s = await _petal_hush_last_chat_seconds(user.id)
@@ -1584,11 +1719,18 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
         content = await _petal_hush_template(template, user, stats)
 
     avoid = [a for a in (form_data.get('avoid') or []) if isinstance(a, str)][:8]
-    if avoid:
-        content += '\n\n(fresh words please — not these: ' + ' / '.join(avoid) + ')'
+    if avoid:  # 🌸 A52 · her avoid words (Petal Hush); emptied: no tail at all
+        avoid_words, _avoid_src = await _petal_hush_words_for(request, 'avoid')
+        joined = {'AVOID': ' / '.join(avoid)}
+        tail = _petal_hush_fill(_petal_hush_words.optional(avoid_words or '', joined), joined).strip()
+        if tail:
+            content += '\n\n' + tail
 
     device, max_chars, max_words = _petal_hush_limits(form_data)
-    stats.update({'device': device, 'max_chars': max_chars, 'max_words': max_words})
+    guard, again, guard_why = await _petal_hush_guard(request)  # 🌸 A52 · measure | ask | off
+    stats.update({'device': device, 'max_chars': max_chars, 'max_words': max_words, 'guard': guard})
+    if guard_why:
+        stats['guard_why'] = guard_why
     stop = _petal_gentle_stop()  # a reply wait can be long: look again right before asking
     if stop is not None:
         log.info('petal hush[%s]: gentle stop began while reading — nothing asked', mode)
@@ -1596,7 +1738,7 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     if form_data.get('stream') is True:  # 🌸 A47 · her line as she writes it
         return _PetalStreamingResponse(
             _petal_hush_stream_body(request, user, models, form_data, model_id, picked_by, content, mode, stats,
-                                    device, max_chars, max_words),
+                                    device, max_chars, max_words, guard, again),
             media_type='application/x-ndjson',
             headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'},
         )
@@ -1619,23 +1761,25 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     except (KeyError, IndexError, TypeError):
         choice, message = {}, {}
     raw = message.get('content')
-    whisper, why = _petal_hush_clean(raw, max_chars, max_words)
-    if not whisper and why and why.startswith(('too long', 'too many words')):
-        # one gentle second ask — her voice, just smaller (the field on a phone is narrow)
+    whisper, why, info = _petal_hush_shape(raw, max_chars, max_words, guard)  # 🌸 A52 · under her guard
+    if guard == 'ask' and not whisper and why and why.startswith(('too long', 'too many words')):
+        # one gentle second ask — her voice, just smaller (the field on a phone is narrow) · her `again` words
         log.info('petal hush[%s]: %s — asking once more, shorter', mode, why)
-        shorter = (content + f'\n\n(shorter please — at most {max_words} words and {max_chars} characters, '
-                   f'it has to fit a small field on her {device})')
+        _PETAL_HUSH_GUARD['asked'] += 1
+        nudge = _petal_hush_fill(again, {'MAX_WORDS': max_words, 'MAX_CHARS': max_chars, 'DEVICE': device}).strip()
+        shorter = content + (f'\n\n{nudge}' if nudge else '')
         code2, body2 = await _petal_hush_ask(request, user, models, model_id, shorter)
         if code2 < 400:
             try:
                 choice2 = body2['choices'][0]
                 message2 = choice2.get('message') or {}
-                whisper2, why2 = _petal_hush_clean(message2.get('content'), max_chars, max_words)
+                whisper2, why2, info2 = _petal_hush_shape(message2.get('content'), max_chars, max_words, 'ask')
             except (KeyError, IndexError, TypeError):
-                whisper2, why2 = None, why
+                whisper2, why2, info2 = None, why, {}
             stats['retried'] = why
             if whisper2:
-                body, choice, message, raw, whisper, why = body2, choice2, message2, message2.get('content'), whisper2, None
+                body, choice, message, raw, whisper, why, info = (body2, choice2, message2, message2.get('content'),
+                                                                   whisper2, None, info2)
             else:
                 why = f'{why} · still too big after a second ask ({why2})'
                 if form_data.get('peek'):
@@ -1647,7 +1791,11 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     else:
         log.info('petal hush[%s]: %s (%s)%s wrote in %dms → trimmed: %s', mode, model_id, picked_by, waited, ms, why)
 
-    out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by}
+    out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'guard': guard}
+    if info.get('quote') and whisper:
+        out['quote'] = True  # 🌸 A52 · the page draws it as a pink quote
+    if info.get('trimmed') and whisper:
+        out['trimmed'] = info['trimmed']  # 🌸 A52 · numbers only: how much the measure let go
     if not whisper:
         out['reason'] = why
     if mode == 'reply':  # numbers only — the page waits out your reading before she whispers
@@ -1684,7 +1832,7 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
 # the note, so without it a 👍🏻 would teach her answers to whispers that aren't there.
 def _petal_hush_pin_prompt():
     text, src = _petal_lens_text('hush-pin.txt')
-    return (text, src) if text else (PETAL_HUSH_PIN_PROMPT, 'built-in')
+    return (text, src) if text else (PETAL_HUSH_PIN_PROMPT, _PETAL_HUSH_BRIDGE)
 
 
 def _petal_hush_int(value, lo=0, hi=10**7, default=0):
@@ -1743,7 +1891,9 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
         'PRESENCE_SCORE': score,
         'DEVICE': device,
     }
-    template, lens = _petal_hush_pin_prompt()
+    template, lens = await _petal_hush_words_for(request, 'pin')  # 🌸 A52 · her words (Petal Hush)
+    if not (template or '').strip():
+        return {'note': None, 'recorded': False, 'reason': f'her pin words are empty ({lens}): silent, as she chose'}
     note = (await _petal_hush_template(_petal_hush_fill(template, values), user)).strip()
     if not note:
         return {'note': None, 'recorded': False, 'reason': 'the pin lens rendered empty'}
@@ -1800,7 +1950,7 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
 # unlike the pin, it doesn't need a whisper: any message you typed carries one.
 def _petal_hush_pulse_prompt():
     text, src = _petal_lens_text('hush-pulse.txt')
-    return (text, src) if text else (PETAL_HUSH_PULSE_PROMPT, 'built-in')
+    return (text, src) if text else (PETAL_HUSH_PULSE_PROMPT, _PETAL_HUSH_BRIDGE)
 
 
 def _petal_pulse_dur(seconds) -> str:
@@ -1863,7 +2013,9 @@ async def petal_hush_pulse(request: Request, form_data: dict, user=Depends(get_v
         'AWAY_SECONDS': away_s,
         'DEVICE': device,
     }
-    template, lens = _petal_hush_pulse_prompt()
+    template, lens = await _petal_hush_words_for(request, 'pulse')  # 🌸 A52 · her words (Petal Hush)
+    if not (template or '').strip():
+        return {'recorded': False, 'chars': 0, 'reason': f'her pulse words are empty ({lens}): silent, as she chose'}
     note = (await _petal_hush_template(_petal_hush_fill(template, values), user)).strip()
     if not note:
         return {'recorded': False, 'chars': 0, 'reason': 'the pulse lens rendered empty'}

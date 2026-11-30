@@ -77,13 +77,16 @@
 		noteDecision,
 		noteDissolved,
 		offered,
+		againPending,
+		onePickModel,
 		openPick,
 		pairOf,
 		pickAskWhy,
+		pickTasks,
 		rulesOf,
 		takeAsk
-	} from '$lib/utils/petal-pick'; // 🍒 A29 · A29b · A30 · A30b
-	import { getOffer } from '$lib/apis/petal-shelf'; // 🍒 A30b · picks that come to her
+	} from '$lib/utils/petal-pick'; // 🍒 A29 · A29b · A30 · A30b · A52
+	import { endPick, getOffer, stopPickSide } from '$lib/apis/petal-shelf'; // 🍒 A30b · picks that come to her · A52 · why one ended
 	import { askFusion, fusionRules } from '$lib/utils/petal-fusion'; // 🌕 A34 · the fusion check
 	import { refreshChatList, refreshFolderChatLists, setChatTitle } from '$lib/stores/chatList';
 	import { updateFolderById } from '$lib/apis/folders';
@@ -700,7 +703,17 @@
 	$: contextOnly = !!branchPointMessageId && history.currentId === branchPointMessageId;
 	$: inputHistory = contextOnly ? { messages: {}, currentId: null } : history;
 
-	let taskIds = null;
+	let taskIds: string[] | null = null; // 🍒 A52 · typed (an open pick reads it)
+	// 🍒 A52 · the chat's running tasks, shared with an open pick (a side nothing writes any more didn't finish): the
+	// rig's own list when this page last asked it (a load, a reconnect, the chat gone quiet), with the tasks this
+	// page's own sends started since · known once the rig has said, or a send of its own started some. (upstream's
+	// taskIds alone won't do: it lets go of a sibling still writing once the reply she's on is whole)
+	let rigTasks: { chatId: string | null; ids: string[] } = { chatId: null, ids: [] };
+	$: pickTasks.set({
+		chatId: $chatId || null,
+		ids: [...new Set([...(rigTasks.chatId === $chatId ? rigTasks.ids : []), ...(taskIds ?? [])])],
+		known: rigTasks.chatId === $chatId || !!taskIds?.length
+	});
 	let liveStatus = '';
 	export let streaming = false;
 
@@ -2061,6 +2074,7 @@
 				} else if (type === 'chat:active') {
 					if (!data?.active) {
 						taskIds = null;
+						if ($chatId) rigTasks = { chatId: $chatId, ids: [] }; // 🍒 A52 · the rig: nothing runs here now
 						if ($chatId && !$temporaryChat && hasPendingAssistantLeaf(event?.message_id ?? null)) {
 							await loadChat();
 							// The message copy is stale after the reload.
@@ -2399,6 +2413,7 @@
 		const tasks = await getTaskIdsByChatId(localStorage.token, id).catch(() => null);
 		if ($chatId !== id || !tasks) return;
 		taskIds = tasks.task_ids?.length ? tasks.task_ids : null;
+		rigTasks = { chatId: id, ids: tasks.task_ids ?? [] }; // 🍒 A52 · the rig said which run here (none, after a restart)
 		if (!taskIds && hasPendingAssistantLeaf()) {
 			// A server restart can leave unfinished messages without a completion event.
 			const loaded = await loadChat();
@@ -3584,10 +3599,12 @@
 					messageCount: Object.keys(chatContent?.history?.messages ?? {}).length
 				});
 
-				selectedModels =
+				selectedModels = onePickModel(
 					(chatContent?.models ?? undefined) !== undefined
 						? chatContent.models
-						: [chatContent.models ?? ''];
+						: [chatContent.models ?? ''],
+					chatContent?.history
+				); // 🍒 A52 · a chat that opened on a pick holds one model, not that model twice
 				if ($machines === null) {
 					const servers = await getMachines(localStorage.token);
 					if (signal.aborted) return;
@@ -3694,6 +3711,7 @@
 				// If the response is already done, remaining tasks are just background
 				// work (follow-ups, title gen) that shouldn't block the input.
 				const pendingTaskIds = loadedChat.task_ids ?? [];
+				rigTasks = { chatId: chatIdProp, ids: [...pendingTaskIds] }; // 🍒 A52 · what the rig runs here, as it said
 				const currentMessage = history.currentId ? history.messages[history.currentId] : null;
 				noteChatDebug('task reconciliation completed', {
 					pendingTaskCount: pendingTaskIds.length,
@@ -3709,7 +3727,9 @@
 						// No active tasks and message incomplete → generation was interrupted
 						if (pendingTaskIds.length === 0) {
 							for (const message of Object.values(history.messages)) {
-								if (canFinish(message)) {
+								// 🍒 A52 · an open pick's side nothing writes any more stays unfinished: the pick says it
+								// didn't finish (keep the other, or write it again), never offers it as if it were whole
+								if (canFinish(message) && !openPick(history, message.id)) {
 									message.done = true;
 									history = history;
 								}
@@ -4090,6 +4110,83 @@
 		return () => window.removeEventListener('petal:picked', onPicked);
 	});
 
+	// 🍒 A52 · a pick that won't be picked says why once, on both replies (top level, never replayed): here at once,
+	// on the rig through its own door (a reload still says it)
+	const endThisPick = (pickPair: [string, string], how: 'kept' | 'dissolved', why: string, kept?: string, dead: string[] = []) => {
+		const stamp = { how, why: why || null, ...(kept ? { kept } : {}), ...(dead.length ? { dead } : {}), at: Math.floor(Date.now() / 1000) };
+		for (const id of pickPair) {
+			const m = history.messages[id];
+			if (m && !m.petal_pick_end) {
+				m.petal_pick_end = stamp;
+				if (dead.includes(id) && m.done !== true) m.done = true; // nothing writes it any more
+			}
+		}
+		if (kept && history.messages[kept]) history.currentId = kept;
+		history = history;
+		if ($chatId && !$temporaryChat && !isTemporaryChatId($chatId))
+			void endPick(localStorage.token, { chat_id: $chatId, pair: pickPair, how, why, ...(kept ? { kept } : {}), dead }).then(
+				(r) => r || console.warn('🍒 why this pick ended was not kept on the rig yet')
+			);
+	};
+	/** her press on a side that finished when the other didn't: kept, no pair recorded (no rows) */
+	const onPickKeep = async (e: Event) => {
+		const { chatId: id, id: keptId, pair: pickPair, dead = [], why = '' } = (e as CustomEvent).detail ?? {};
+		if (!id || id !== $chatId || !history.messages[keptId] || !Array.isArray(pickPair)) return;
+		// a side still "writing" on the rig (it stalled) is stopped there, by the task it saved with the reply (the
+		// page may not know it), so nothing lands in it later
+		endThisPick(pickPair as [string, string], 'kept', String(why), keptId, dead as string[]);
+		console.log('🍒 kept one side (the other did not finish): no pair recorded');
+		picked(keptId); // 🍒 A38 · her voice reading the pick keeps, stops or switches
+		void afterReply(history.messages[keptId]);
+	};
+	/** the missing side, written again from its own frame (the rig keeps it in reach, or her eyes kept its request) */
+	const onPickAgain = async (e: Event) => {
+		const { chatId: id, id: sideId } = (e as CustomEvent).detail ?? {};
+		let side = history.messages[sideId];
+		if (!id || id !== $chatId || !side?.petal_pick?.pair || !side.parentId) return;
+		const model = getModel(side.model);
+		if (!model) return;
+		// a task still writing it (a stream that stalled) is stopped first, and its stop heard here, so nothing of the
+		// old stream lands in the new one (the pick stays open meanwhile)
+		againPending.add(sideId);
+		const stop = await stopPickSide(localStorage.token, id, sideId);
+		if (stop?.stopped)
+			for (let t = 0; t < 40 && history.messages[sideId]?.done !== true; t++) await new Promise((r) => setTimeout(r, 50));
+		side = history.messages[sideId];
+		if (!side || $chatId !== id) return void againPending.delete(sideId);
+		const was = { content: side.content, output: side.output, timestamp: side.timestamp, petal_pick: side.petal_pick };
+		side.content = '';
+		side.output = side.output ? [] : side.output;
+		side.done = false;
+		side.error = null;
+		side.timestamp = Math.floor(Date.now() / 1000);
+		if (side.petal_pick?.cut) side.petal_pick = { ...side.petal_pick, cut: false }; // its new stream is judged anew
+		againPending.delete(sideId);
+		history = history;
+		const res = await sendMessageSocket(model, createMessagesList(history, side.id), history, side.id, $chatId, {
+			messageIdsList: [{ model_id: side.model, message_id: side.id, modelIdx: side.modelIdx ?? 0 }],
+			again: true
+		});
+		if (!res || res.error) {
+			// refused (its frame is gone, the pick closed): the side goes back to what it wrote, still judged, and the
+			// pick says it can only be kept now
+			const m = history.messages[side.id];
+			const said = m?.error?.content;
+			const why = typeof said === 'string' ? said : (said?.detail ?? said?.message ?? 'it could not be written again');
+			if (m) Object.assign(m, { ...was, done: false, error: null });
+			history = history;
+			window.dispatchEvent(new CustomEvent('petal:pick-again-refused', { detail: { chatId: $chatId, id: side.id, why: String(why) } }));
+		}
+	};
+	onMount(() => {
+		window.addEventListener('petal:pick-keep', onPickKeep);
+		window.addEventListener('petal:pick-again', onPickAgain);
+		return () => {
+			window.removeEventListener('petal:pick-keep', onPickKeep);
+			window.removeEventListener('petal:pick-again', onPickAgain);
+		};
+	});
+
 	// 🍒 A29 · does this send ask her to pick between two replies? (her rhythm in Settings → Petal, or her ask)
 	const pickThisTurn = (userMessage: any) => {
 		const askedWhy = $pickAskWhy; // A30b · Petal's ask, when it was hers
@@ -4131,7 +4228,9 @@
 		if (!openPick(history, pickPair[0])) {
 			// nothing to pick (a reply failed, reached for a tool, didn't finish, or the two frames differ): a
 			// plain turn, the one that came through shown, and her console says why
-			noteDissolved(dissolvedWhy(history, pickPair[0]) ?? 'the pair closed');
+			const why = dissolvedWhy(history, pickPair[0]) ?? 'the pair closed';
+			noteDissolved(why);
+			endThisPick(pickPair, 'dissolved', why); // 🍒 A52 · one quiet line under the pair, kept across a reload
 			const shown = a?.error && b && !b.error ? b : a;
 			if (shown && shown.id !== history.currentId && history.currentId === a?.id) {
 				history.currentId = shown.id;
@@ -5484,13 +5583,15 @@
 			regenerationPrompt,
 			regenerationMessageId,
 			continueResponse = false,
-			pick = false
+			pick = false,
+			again = false
 		}: {
-			messageIdsList?: Array<{ model_id: string; message_id: string }>;
+			messageIdsList?: Array<{ model_id: string; message_id: string; modelIdx?: number }>;
 			regenerationPrompt?: string | null;
 			regenerationMessageId?: string | null;
 			continueResponse?: boolean;
 			pick?: boolean;
+			again?: boolean; // 🍒 A52 · a pick's side that didn't finish, written again from its own frame
 		} = {}
 	) => {
 		const responseMessage = _history.messages[responseMessageId];
@@ -5680,6 +5781,7 @@
 					$selectedFolder?.id ?? ($temporaryChat && draftFolderId ? draftFolderId : undefined),
 				...(petalMode ? { petal_mode: petalMode } : {}),
 				...(pick ? { petal_pick: true } : {}), // 🍒 A29 · two replies, one frame
+				...(again ? { petal_pick_again: responseMessageId } : {}), // 🍒 A52 · that side, written again
 				...(pickArms ? { petal_arms: pickArms } : {}), // 🍒 A30 · her arms: the server draws, the page stays blind
 
 				id: responseMessageId,
@@ -5695,7 +5797,9 @@
 				...(regenerationMessageId ? { regeneration_message_id: regenerationMessageId } : {}),
 				...(continueResponse ? { assistant_message_id: responseMessageId } : {}),
 
-				background_tasks: {
+				background_tasks: again
+					? {} // 🍒 A52 · a side written again: its turn already had its title, tags and follow-ups
+					: {
 					...(!$temporaryChat &&
 					(!_chatId ||
 						((userMessage?.parentId ?? null) === null &&

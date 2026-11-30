@@ -11,6 +11,9 @@
 	// same way. ✍🏻 A47 · the twin gate is the one hold: a step runs in the task her words arrive in, so the cards draw
 	// them on the next frame (never a pace of its own, never a backlog typed out) · A35 · in a hidden tab, or with the
 	// pick off her screen, nothing is drawn; the first look back shows where both are now · nothing runs at rest
+	// 🍒 A52 · a pick never hangs: a side that stopped growing (utils/petal-pick.deadSide) says "didn't finish", the
+	// other is kept in one press (no pair recorded), or the missing side is written again from its own frame (offered
+	// when the rig still holds it); one timer waits for the next judgement while a side still writes, none at rest
 	import { getContext, onDestroy, onMount, tick } from 'svelte';
 	import { get, type Writable } from 'svelte/store';
 
@@ -18,13 +21,19 @@
 	import { mobile, models, settings } from '$lib/stores';
 	import {
 		arrivalFor,
+		deadSide,
+		nextJudgement,
 		notePicked,
 		openPick,
 		pickGlow,
+		pickTasks,
 		pickVerdicts,
 		rulesOf,
+		wordsOf,
+		type Dead,
 		type OpenPick
 	} from '$lib/utils/petal-pick';
+	import { pickFrameHeld } from '$lib/apis/petal-shelf';
 	import { thumbVerdict } from '$lib/utils/petal-thumbs';
 	import { lendPickFocus, pickFocus } from '$lib/utils/petal-voice';
 	import { watchSight } from '$lib/utils/petal-sight';
@@ -97,7 +106,94 @@
 				? Math.min(a.units, b.units)
 				: Math.max(was, Math.min(a.units, b.units));
 
-	$: sides = [sideOf(history.messages[pair.a]), sideOf(history.messages[pair.b])];
+	// 🍒 A52 · a side that didn't finish counts as done for the twin: the other one shows all it has, never held back
+	$: sides = [sideOf(history.messages[pair.a]), sideOf(history.messages[pair.b])].map((side, i) =>
+		dead?.[i] ? { ...side, done: true } : side
+	);
+
+	// ── 🍒 A52 · a side that never finishes ───────────────────────────────────────────────────────────────────
+	let grewAt: Record<string, number> = {}; // when each side's words last grew here
+	let doneAt: Record<string, number | null> = {}; // when each side finished here
+	let lengths: Record<string, number> = {};
+	let now = Date.now();
+	let judge: ReturnType<typeof setTimeout> | null = null;
+	const watchGrowth = (h: typeof history) => {
+		const t = Date.now();
+		for (const id of [pair.a, pair.b]) {
+			const m = h.messages[id];
+			const n = m ? wordsOf(m).length : 0;
+			if (lengths[id] !== n) {
+				lengths[id] = n;
+				grewAt[id] = t;
+			}
+			doneAt[id] = m?.done === true ? (doneAt[id] ?? t) : null;
+		}
+		grewAt = grewAt;
+		doneAt = doneAt;
+		now = t;
+	};
+	$: watchGrowth(history);
+	let dead: (Dead | null)[] = [null, null];
+	$: dead = [
+		deadSide(history.messages[pair.a], history.messages[pair.b], chatId, $pickTasks, grewAt[pair.a] ?? now, doneAt[pair.b] ?? null, now),
+		deadSide(history.messages[pair.b], history.messages[pair.a], chatId, $pickTasks, grewAt[pair.b] ?? now, doneAt[pair.a] ?? null, now)
+	];
+	$: anyDead = !!(dead[0] || dead[1]);
+	$: bothDead = !!(dead[0] && dead[1]);
+	/** one timer for the nearest judgement, only while a side still writes (none once both are done or judged) */
+	const schedule = (..._deps: unknown[]) => {
+		if (judge) clearTimeout(judge);
+		judge = null;
+		const t = Date.now();
+		const [a, b] = [history.messages[pair.a], history.messages[pair.b]];
+		const waits = [
+			dead[0] ? null : nextJudgement(a, b, grewAt[pair.a] ?? t, doneAt[pair.b] ?? null, t),
+			dead[1] ? null : nextJudgement(b, a, grewAt[pair.b] ?? t, doneAt[pair.a] ?? null, t)
+		].filter((w): w is number => w !== null);
+		if (!waits.length) return;
+		judge = setTimeout(() => {
+			judge = null;
+			now = Date.now();
+		}, Math.max(250, Math.min(...waits)));
+	};
+	$: schedule(history, $pickTasks, dead, now);
+	// can the missing side be written again from its own frame? asked once per side, when it's judged
+	let frameHeld: Record<string, boolean | null> = {};
+	$: for (const d of dead)
+		if (d && frameHeld[d.id] === undefined) {
+			frameHeld[d.id] = null;
+			void pickFrameHeld(localStorage.token, chatId, d.id).then((r) => {
+				frameHeld[d.id] = r?.held === true;
+				frameHeld = frameHeld;
+			});
+		}
+	let leaving = false;
+	/** she keeps this side: the other didn't finish, so no pair is recorded (no rows), only the branch moves */
+	const keep = (id: string) => {
+		if (leaving) return;
+		leaving = true;
+		const gone = dead.filter((d): d is Dead => !!d && d.id !== id);
+		const why = gone.length ? `the other one didn't finish (${gone[0].said})` : '';
+		window.dispatchEvent(
+			new CustomEvent('petal:pick-keep', {
+				detail: { chatId, id, pair: [pair.a, pair.b], dead: dead.filter(Boolean).map((d) => d!.id), why }
+			})
+		);
+	};
+	// the rig refused to write it again (its frame is gone, the pick closed): it can only be kept now
+	const onRefused = (e: Event) => {
+		const { chatId: id, id: side } = (e as CustomEvent).detail ?? {};
+		if (id !== chatId || (side !== pair.a && side !== pair.b)) return;
+		frameHeld[side] = false;
+		frameHeld = frameHeld;
+	};
+	/** the missing side, written again from its own frame (the pair stays fair) */
+	const writeAgain = (id: string) => {
+		if (leaving) return;
+		delete frameHeld[id]; // asked again if it's ever judged again
+		frameHeld = frameHeld;
+		window.dispatchEvent(new CustomEvent('petal:pick-again', { detail: { chatId, id } }));
+	};
 	$: target = twinTarget(sides[0], sides[1]);
 	$: if (shown < 0) shown = startAt(sides, reachedOf(pair.a) ?? 0);
 	let chosen = ''; // her arrival when last seen: twin chosen mid-stream begins from where both are
@@ -281,6 +377,7 @@
 		focus(seen);
 		unlend = lendPickFocus(focusNow);
 		document.addEventListener('visibilitychange', onVisibility);
+		window.addEventListener('petal:pick-again-refused', onRefused); // 🍒 A52
 	});
 	onDestroy(() => {
 		unlend?.();
@@ -292,6 +389,9 @@
 		if (raf) cancelAnimationFrame(raf);
 		if (scrolling) cancelAnimationFrame(scrolling);
 		raf = scrolling = 0;
+		if (judge) clearTimeout(judge); // 🍒 A52
+		judge = null;
+		if (typeof window !== 'undefined') window.removeEventListener('petal:pick-again-refused', onRefused);
 	});
 </script>
 
@@ -303,11 +403,17 @@
 	data-petal-pick={pair.a}
 	data-pick-arrive={arrive}
 	data-pick-typing={typing ? '' : undefined}
+	data-pick-dead={anyDead ? '' : undefined}
+	data-pick-seen={$mobile ? seen : undefined}
 >
 	<div class="pp-head">
 		<span aria-hidden="true">🍒</span>
 		<span>
-			{#if typing}
+			{#if bothDead}
+				{$i18n.t("neither reply finished")}
+			{:else if anyDead}
+				{$i18n.t("one reply didn't finish")}
+			{:else if typing}
 				{$i18n.t('two replies, typing together')}
 			{:else if !pair.ready}
 				{held ? $i18n.t('two replies on their way · they show together') : $i18n.t('two replies on their way')}
@@ -344,7 +450,7 @@
 				on:pointerenter={(e) => rest(e, slot)}
 				on:pointerleave={(e) => rest(e, null)}
 			>
-				{#if held}
+				{#if held && !anyDead}
 					<!-- both are still being written: the same still card on both sides, nothing that moves -->
 					<div class="pp-held" data-pick-held={slot} aria-hidden="true">
 						<span class="pp-bar" style="width: 92%"></span>
@@ -384,12 +490,38 @@
 						pickOpen
 					/>
 				{/if}
+				{#if dead[slot]}
+					<!-- 🍒 A52 · this side stopped before its end: said, and what she can do about it -->
+					<div class="pp-dead-note" data-pick-dead-side={id}>
+						{$i18n.t("didn't finish")} · {$i18n.t(dead[slot]?.said ?? '')}
+					</div>
+				{/if}
 				<div class="pp-foot">
-					{#if pair.ready && !typing}
+					{#if pair.ready && !typing && !anyDead}
 						<button type="button" class="pp-this" data-pick-this={id} on:click={() => pick(id)}>
 							<span aria-hidden="true">💗</span>
 							{$i18n.t('this one')}
 						</button>
+					{:else if anyDead && !dead[slot] && history.messages[id]?.done === true}
+						<button type="button" class="pp-this" data-pick-keep={id} on:click={() => keep(id)}>
+							<span aria-hidden="true">💗</span>
+							{$i18n.t('keep this one')}
+						</button>
+					{:else if dead[slot]}
+						{#if bothDead && wordsOf(history.messages[id]).trim()}
+							<button type="button" class="pp-this" data-pick-keep={id} on:click={() => keep(id)}>
+								<span aria-hidden="true">💗</span>
+								{$i18n.t('keep what it wrote')}
+							</button>
+						{/if}
+						{#if frameHeld[id] === true}
+							<button type="button" class="pp-again" data-pick-again={id} on:click={() => writeAgain(id)}>
+								<span aria-hidden="true">↻</span>
+								{$i18n.t('write it again')}
+							</button>
+						{:else if frameHeld[id] === false}
+							<span class="pp-gone" data-pick-frame-gone={id}>{$i18n.t('its frame is gone: it can only be kept')}</span>
+						{/if}
 					{/if}
 					{#if $mobile}
 						<!-- at the end of a long reply the header is far above: where she is, in two -->
@@ -547,6 +679,35 @@
 			linear-gradient(var(--obsidian, #141018), var(--obsidian, #141018)) padding-box,
 			var(--grad-hairline, oklch(0.711 0.214 var(--p-h-accent, 352) / 0.6)) border-box;
 	}
+	/* 🍒 A52 · a side that didn't finish: its words dimmed, one quiet line, the way on (nothing animates) */
+	.petal-pick[data-pick-dead] .pp-col:has(.pp-dead-note) > :global(:first-child) {
+		opacity: 0.55;
+	}
+	.pp-dead-note {
+		margin-top: 0.6rem;
+		font-size: 0.78rem;
+		color: var(--mist, #9a8f98);
+	}
+	.pp-again {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.38rem 0.9rem;
+		border-radius: 999px;
+		border: 1px solid var(--edge, oklch(0.6 0 0 / 0.3));
+		background: transparent;
+		color: var(--pearl, inherit);
+		font-size: 0.85rem;
+		line-height: 1.2;
+	}
+	.pp-again:hover {
+		border-color: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.45);
+	}
+	.pp-gone {
+		font-size: 0.75rem;
+		color: var(--mist, #9a8f98);
+	}
+	.pp-again:focus-visible,
 	.pp-this:focus-visible,
 	.pp-dot:focus-visible {
 		outline: 2px solid oklch(0.711 0.214 var(--p-h-accent, 352) / 0.7);

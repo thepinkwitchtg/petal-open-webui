@@ -1353,6 +1353,7 @@ async def chat_completion(
 
         automation_id = form_data.pop('automation_id', None)
         petal_pick_asked = form_data.pop('petal_pick', None) is True  # 🍒 A29 · the page asks for a pick
+        petal_pick_again = form_data.pop('petal_pick_again', None)  # 🍒 A52 · a side that didn't finish, written again
         petal_arms_asked = form_data.pop('petal_arms', None)  # 🍒 A30 · her arms (Settings → 🌸 Petal), never sent on
         from open_webui.utils.tool_permissions import resolve_tool_approval_mode
 
@@ -1460,6 +1461,21 @@ async def chat_completion(
                 # 🍒 A30 · 1 in her N picks is an arm: one reply unsteered (chat's baseline, 0), its sibling under her
                 # pull, the side and the strength drawn here, blind on the page until her 💗
                 pick_arm, arm_said = await petal_pick.draw_arm(petal_arms_asked, pick_pair, user=user)
+        # 🍒 A52 · a side of a pick that didn't finish, written again from its own frame (so the pair stays fair) ·
+        # refused out loud: the page keeps the other side instead
+        pick_again = None
+        if petal_pick_again is not None and not petal_pick_asked:
+            why_not = petal_pick.again_shape(message_ids, petal_pick_again, metadata)
+            if why_not is None:
+                try:
+                    pick_again, why_not = await petal_pick.again(
+                        metadata['chat_id'], petal_pick_again, form_data, metadata, redis=request.app.state.redis
+                    )
+                except Exception as e:  # a question about a pick never costs her more than that side
+                    log.warning(f'🍒 petal pick: a side could not be written again ({e!r})')
+                    pick_again, why_not = None, 'it could not be written again'
+            if pick_again is None:
+                raise HTTPException(status_code=409, detail=f'🍒 {why_not}')
 
         initial_title_generation = None
         if is_new_chat and tasks and TASKS.TITLE_GENERATION in tasks and model.get('owned_by') != 'router':
@@ -1573,7 +1589,11 @@ async def chat_completion(
                             chat={
                                 'id': chat_id,
                                 'title': 'New Chat',
-                                'models': [assistant_message['model_id'] for assistant_message in message_ids],
+                                # 🍒 A52 · a pick is one model twice: the chat keeps one (two made every later turn a
+                                # side-by-side of the same model once the page reloaded, and no pick could be asked)
+                                'models': list(dict.fromkeys(m['model_id'] for m in message_ids))
+                                if pick_pair
+                                else [assistant_message['model_id'] for assistant_message in message_ids],
                                 'machine_id': machine_id_of(model.get('agent')) or form_data.get('machine_id'),
                                 'working_directory': requested_directory or '',
                                 'history': {
@@ -1740,9 +1760,11 @@ async def chat_completion(
                                 log.exception('Failed to cancel chat.user_message timers for chat %s', chat_id)
 
                     if chat.user_id == user.id:
-                        selected_chat_models = user_message.get('models') or [
-                            assistant_message['model_id'] for assistant_message in message_ids
-                        ]
+                        selected_chat_models = user_message.get('models') or (
+                            list(dict.fromkeys(m['model_id'] for m in message_ids))  # 🍒 A52 · a pick: one model
+                            if pick_pair or pick_again
+                            else [assistant_message['model_id'] for assistant_message in message_ids]
+                        )
                         chat_fields = {'models': selected_chat_models}
                         if metadata.get('files') is not None:
                             chat_fields['files'] = metadata['files']
@@ -1837,9 +1859,10 @@ async def chat_completion(
                 # 🌙 contract 8: while the launcher tucks Petal in, nothing new goes to her vLLM —
                 # before the payload (retrieval may ask her for queries) and right before the send
                 await petal_gentle_stop.wait_for_petal(request, model, metadata)
-                if frame is not None and (metadata.get('petal_pick') or {}).get('slot') == 1:
+                if frame is not None and petal_pick.takes_frame(metadata):
                     # 🍒 A29 · the second reply is served the frame the first one built: filters, enrichers,
-                    # states and the system prompt ran once, so both share the exact served stamp
+                    # states and the system prompt ran once, so both share the exact served stamp (A52: and so is a
+                    # side written again, from that same frame)
                     form_data, metadata, events = await frame.take(metadata)
                 else:
                     form_data, metadata, events, paused = await process_chat_payload(
@@ -2018,8 +2041,15 @@ async def chat_completion(
         subagent_results = []
         is_internal = getattr(request.state, 'internal', False) is True
         chat_id = metadata['chat_id']
-        # 🍒 A29 · built by the first reply, served to both (A30: an arm's pull goes to one of them)
-        frame = petal_pick.Frame(pick_pair, arm=pick_arm) if pick_pair else None
+        # 🍒 A29 · built by the first reply, served to both (A30: an arm's pull goes to one of them) · A52: a side
+        # written again is served its pick's own frame
+        frame = (
+            petal_pick.Frame(pick_pair, arm=pick_arm)
+            if pick_pair
+            else pick_again['frame']
+            if pick_again
+            else None
+        )
 
         for idx, assistant_message in enumerate(message_ids):
             target_model_id = assistant_message['model_id']
@@ -2037,10 +2067,13 @@ async def chat_completion(
                 'chat_context': copy.deepcopy(metadata['chat_context']),
                 'message_id': assistant_message_id,
                 'task_id': assistant_message['meta']['task_id'],
-                # 🍒 A29 · which reply of the pick this is (its seed and pull join at the send)
+                # 🍒 A29 · which reply of the pick this is (its seed and pull join at the send) · A52: a side written
+                # again keeps its record (pair · slot · arm) and says so
                 **(
                     {'petal_pick': {'pair': list(pick_pair), 'slot': idx, **frame.record_for(idx)}}
-                    if frame is not None
+                    if frame is not None and pick_pair
+                    else {'petal_pick': dict(pick_again['record'])}
+                    if pick_again
                     else {}
                 ),
             }
@@ -2072,7 +2105,9 @@ async def chat_completion(
                 user,
                 per_model_metadata,
                 resolved_model,
-                tasks
+                None  # 🍒 A52 · a side written again runs no task (its turn already had its title and tags)
+                if pick_again
+                else tasks
                 if idx == 0
                 else None  # 🍒 a pick's second reply runs no task of its own (titles, tags, follow-ups: once)
                 if frame is not None

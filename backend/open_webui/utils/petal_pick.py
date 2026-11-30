@@ -41,6 +41,11 @@ says whether the turn may be a pick, and serves it.
   generation on, anything but two fresh ids for one model
 - **🌕 the fusion check (A34)** asks through this module too: its one decider sits in `FUSION_ASK`, beside
   `OFFERS`, asked through `ask_fusion` (utils/petal_fusion.py holds the v1 rate and the rails)
+- **a side that didn't finish (A52)** is written again from its own frame, so the pair stays fair: the frame stays in
+  reach for `KEEP_S` after it was served (`KEPT`), and after that (an OWUI restart) her eyes keep the exact request
+  each side was sent (petal-eyes): the dead side's own, or its sibling's with the dead side's seed and pull.
+  `again()` says yes (and builds that frame) or why not; the side written again never acts (`holds_tools`) and its
+  record says `again: true`. when nothing can rebuild its frame, she keeps the other side instead (no pair recorded)
 """
 
 import asyncio
@@ -49,6 +54,7 @@ import hashlib
 import json
 import logging
 import random
+import time
 import weakref
 from typing import Any
 
@@ -80,6 +86,10 @@ SERVE_WAIT_S = 120  # the second reply waits this long for the first one's reque
 SHORT_PULL = ('petal_blend', 'petal_strength', 'petal_layer', 'petal_tag')
 FRAMES: 'weakref.WeakValueDictionary[str, Frame]' = weakref.WeakValueDictionary()  # live frames, by first id
 _KEEP = object()
+# 🍒 A52 · a served frame stays in reach this long (a side that didn't finish can be written again from it)
+KEEP_S = 1800
+KEEP_MAX = 32
+KEPT: dict = {}  # first id → (served at, Frame): strong references, oldest first
 
 
 def refusal(
@@ -150,9 +160,14 @@ def _turn_refusal(
 
 
 def holds_tools(metadata: dict | None) -> bool:
-    """the second reply of a pick never acts: its tool calls stay unrun."""
+    """the second reply of a pick never acts: its tool calls stay unrun (A52: nor does a side written again)."""
     pick = metadata.get('petal_pick') if isinstance(metadata, dict) else None
-    return isinstance(pick, dict) and pick.get('slot') == 1
+    return isinstance(pick, dict) and (pick.get('slot') == 1 or pick.get('again') is True)
+
+
+def takes_frame(metadata: dict | None) -> bool:
+    """this reply is served a frame built before it (the pick's second reply, or a side written again: A52)"""
+    return holds_tools(metadata)
 
 
 async def keep_first(chat_id: str, pair: list) -> str:
@@ -249,9 +264,11 @@ class Frame:
             self.fail(e)
 
     def sent(self, payload: dict) -> None:
-        """the first reply's final request, the bytes about to leave: the frame the second one sends."""
+        """the first reply's final request, the bytes about to leave: the frame the second one sends (A52: kept in
+        reach a while, so a side that doesn't finish can be written again from it)."""
         if not self._served.done():
             self._served.set_result(copy.deepcopy(payload))
+            keep(self)
 
     def fail(self, error: BaseException) -> None:
         """the first reply ended before its frame was built or sent: the second goes on alone."""
@@ -263,7 +280,8 @@ class Frame:
         """the second reply's copy of the frame: the first one's request, its own ids, and what the first one
         was shown (what Petal got is the same for both, so both show it)."""
         body, metadata, events, shown = await asyncio.shield(self._ready)
-        meta = {**_own_copy(metadata), **{k: mine[k] for k in OWN if k in mine}}
+        # 🍒 A52 · a frame rebuilt from her eyes holds no built metadata: the side's own request metadata stands in
+        meta = {**_own_copy(metadata or mine), **{k: mine[k] for k in OWN if k in mine}}
         if meta.get('petal_chips') and mine.get('message_id'):  # the chips it's shown, named for it
             meta['petal_chips'] = _rekeyed(meta['petal_chips'], self.pair[0], mine['message_id'])
         form = {**copy.deepcopy(body), 'metadata': meta}
@@ -271,7 +289,10 @@ class Frame:
         return form, meta, copy.deepcopy(events)
 
     async def copy_for(self, own: dict) -> dict:
-        """the first reply's final request for the second, its seed and its pull its own."""
+        """the first reply's final request for the second, its seed and its pull its own (A52: a frame rebuilt from a
+        side's own record is sent exactly as it was, its seed and pull included)."""
+        if getattr(self, 'exact', False) and self._served.done() and not self._served.exception():
+            return copy.deepcopy(self._served.result())
         try:
             first = await asyncio.wait_for(asyncio.shield(self._served), SERVE_WAIT_S)
         except Exception as e:  # the first one never sent (failed, stopped): this one goes as it built itself
@@ -436,7 +457,9 @@ async def serve(metadata: dict | None, payload: dict) -> dict:
         return wire_steer(payload)
     try:
         frame = FRAMES.get(str((pick.get('pair') or [''])[0]))
-        if frame is not None and pick.get('slot') == 0:
+        if frame is not None and pick.get('again') is True:  # 🍒 A52 · a side written again sends its frame
+            payload = await frame.copy_for(payload)
+        elif frame is not None and pick.get('slot') == 0:
             frame.sent(payload)
         elif frame is not None:
             payload = await frame.copy_for(payload)
@@ -538,6 +561,204 @@ async def echo_shown(shown: dict | None, pair: list, metadata: dict) -> int:
     except Exception as e:  # a chip never costs her the reply
         log.warning(f'🍒 petal pick: what the first reply was shown stayed with it ({e!r})')
         return 0
+
+
+# ── 🍒 A52 · a side that didn't finish, written again from its own frame ─────────────────────────────────────
+def keep(frame: 'Frame') -> None:
+    """a served frame, kept in reach (strong reference) for KEEP_S · the oldest let go past KEEP_MAX"""
+    now = time.monotonic()
+    KEPT.pop(frame.pair[0], None)
+    KEPT[frame.pair[0]] = (now, frame)
+    for key, (at, _f) in list(KEPT.items()):
+        if now - at > KEEP_S:
+            KEPT.pop(key, None)
+    while len(KEPT) > KEEP_MAX:
+        KEPT.pop(next(iter(KEPT)))
+
+
+def kept(first_id: str) -> 'Frame | None':
+    """the served frame of the pair whose first reply is `first_id`, while it is still in reach"""
+    got = KEPT.get(str(first_id or ''))
+    if not got:
+        return None
+    at, frame = got
+    if time.monotonic() - at > KEEP_S:
+        KEPT.pop(str(first_id), None)
+        return None
+    return frame if frame.served else None
+
+
+def _served_of(record: dict | None) -> dict | None:
+    payload = record.get('payload') if isinstance(record, dict) else None
+    return payload if isinstance(payload, dict) and isinstance(payload.get('messages'), list) else None
+
+
+def _eyes_first(chat_id: str, message_id: str) -> dict | None:
+    """the first request a reply was sent, as her eyes keep it (round 1: later rounds are its tools' follow-ups)"""
+    try:
+        from open_webui.utils import petal_eyes
+
+        rounds = petal_eyes.get(chat_id, message_id)
+    except Exception:
+        return None
+    return _served_of(rounds[0]) if rounds else None
+
+
+def _rebuilt(sibling_payload: dict, slot: int, mine: str, record: dict) -> tuple[dict | None, str | None]:
+    """the sibling's exact request for the dead side: its own fresh seed and its own pull (a plain pick: the pull
+    both were sent · an arm: unsteered, or her pull read on the shelf again at its strength, tagged with its id)"""
+    sent = copy.deepcopy(sibling_payload)
+    sent['seed'] = random.randrange(1, 2**31 - 1)
+    arm = record.get('arm') if isinstance(record.get('arm'), dict) else None
+    if arm is None:
+        return sent, None
+    xargs = dict(sent['vllm_xargs']) if isinstance(sent.get('vllm_xargs'), dict) else {}
+    xargs.pop('petal_steer', None)
+    if arm.get('steered'):
+        try:
+            strength = float(arm.get('strength'))
+        except (TypeError, ValueError):
+            return None, 'its arm has no strength to pull with again'
+        steer, _what, why = petal_shelf.door(str(arm.get('name') or arm.get('id') or ''), strength)
+        if steer is None:
+            return None, f'its pull could not be read on her shelf again ({why})'
+        xargs['petal_steer'] = json.dumps({**steer, 'tag': mine}, ensure_ascii=False)
+    if xargs:
+        sent['vllm_xargs'] = xargs
+    else:
+        sent.pop('vllm_xargs', None)
+    return sent, None
+
+
+def _from_eyes(pair: list, slot: int, served: dict, body: dict, meta: dict, exact: bool) -> 'Frame':
+    """a frame rebuilt from her eyes, resolved at once: `exact` sends the dead side's own request as it was"""
+    frame = Frame.__new__(Frame)
+    frame.pair, frame.arm, frame.exact = list(pair), None, exact
+    loop = asyncio.get_running_loop()
+    frame._ready, frame._served = loop.create_future(), loop.create_future()
+    for future in (frame._ready, frame._served):
+        future.add_done_callback(_quiet)
+    frame._ready.set_result((body, meta, [], {}))
+    frame._served.set_result(served)
+    FRAMES[frame.pair[0]] = frame
+    keep(frame)
+    return frame
+
+
+def again_shape(message_ids: list, wanted: Any, metadata: dict) -> str | None:
+    """the page's ask to write one side again: one reply id, the one it names, in a saved chat with a live page"""
+    if not isinstance(wanted, str) or not wanted:
+        return 'which side to write again was not said'
+    if not isinstance(message_ids, list) or len(message_ids) != 1 or message_ids[0].get('message_id') != wanted:
+        return 'a side is written again alone, by its own id'
+    if not is_saved_chat_id(metadata.get('chat_id')):
+        return 'temporary chats never pick'
+    if not metadata.get('session_id'):
+        return 'no live page to show it'
+    if metadata.get('assistant_message_id') or metadata.get('regeneration_message_id'):
+        return 'a continue or a guided regeneration is not a side written again'
+    return None
+
+
+async def stop_side(redis: Any, chat_id: str, message: dict | None) -> bool:
+    """🍒 A52 · a side of a pick that didn't finish may still have a task writing it (a stream that stalled): stop it,
+    by the task id the rig saved with the reply (the page may not know it) · True when one was running and stopped.
+    the stop goes the upstream way (its words so far kept, the page told)"""
+    task_id = ((message or {}).get('meta') or {}).get('task_id') if isinstance(message, dict) else None
+    if not task_id:
+        return False
+    from open_webui.tasks import list_task_ids_by_item_id, stop_task
+
+    try:
+        if task_id not in (await list_task_ids_by_item_id(redis, chat_id) or []):
+            return False
+        result = await stop_task(redis, task_id)
+        log.info('🍒 petal pick: the task still writing a side that didn\'t finish was stopped (%s)', (result or {}).get('message'))
+        return bool((result or {}).get('status'))
+    except Exception as e:  # a side that won't stop is said, never a crash
+        log.warning(f'🍒 petal pick: a side that didn\'t finish could not be stopped ({e!r})')
+        return False
+
+
+def _unfinished(message: dict, record: dict) -> bool:
+    """🍒 A52 · a side that never finished: not done, cut (its stream ended before its end), stopped mid-reply (an
+    item left incomplete), failed, or empty"""
+    if message.get('done') is not True or message.get('error') or record.get('cut') is True:
+        return True
+    if any(isinstance(i, dict) and i.get('status') == 'incomplete' for i in message.get('output') or []):
+        return True
+    return not (message.get('content') or message.get('output'))
+
+
+async def again(
+    chat_id: str, message_id: str, form_data: dict, metadata: dict, redis: Any = None
+) -> tuple[dict | None, str | None]:
+    """🍒 A52 · may this side of a pick be written again, from its own frame? → ({frame, record}, None) or
+    (None, why). the frame: the pair's served frame while it is in reach (KEPT), else her eyes: the dead side's own
+    first request (sent exactly as it was), else its sibling's with the dead side's seed and pull. a task still
+    writing the side (it stalled) is stopped first, so nothing lands in it later. the side is emptied here (so the
+    turn can be written over it); its record says `again: true`"""
+    from open_webui.models.chats import Chats
+
+    message = await Chats.get_message_by_id_and_message_id(chat_id, message_id)
+    if await stop_side(redis, chat_id, message):
+        message = await Chats.get_message_by_id_and_message_id(chat_id, message_id)
+    record = (message or {}).get('petal_pick') if isinstance(message, dict) else None
+    if not isinstance(record, dict) or not isinstance(record.get('pair'), list) or len(record['pair']) != 2:
+        return None, 'that reply is no side of a pick'
+    pair, slot = [str(x) for x in record['pair']], record.get('slot')
+    if slot not in (0, 1) or pair[slot] != message_id:
+        return None, 'that reply is no side of its pick'
+    if (message.get('annotation') or {}).get('petal_pick') or message.get('petal_pick_end'):
+        return None, 'that pick is already closed'
+    sibling_id = pair[1 - slot]
+    sibling = await Chats.get_message_by_id_and_message_id(chat_id, sibling_id)
+    if not isinstance(sibling, dict) or (sibling.get('annotation') or {}).get('petal_pick') or sibling.get('petal_pick_end'):
+        return None, 'its sibling is gone, or the pick is closed'
+    if not _unfinished(message, record):
+        return None, 'that side finished: nothing to write again'
+    base = {k: record[k] for k in ('pair', 'slot', 'arm') if k in record}
+    frame = kept(pair[0])
+    if frame is None:
+        own = await asyncio.to_thread(_eyes_first, chat_id, message_id)
+        if own is not None:
+            served, exact = own, True
+        else:
+            sib = await asyncio.to_thread(_eyes_first, chat_id, sibling_id)
+            if sib is None:
+                return None, 'its frame is gone (no request kept for either side): keep the other one'
+            served, why = await asyncio.to_thread(_rebuilt, sib, slot, message_id, record)
+            if served is None:
+                return None, why
+            exact = True
+        body = {
+            'model': form_data.get('model'),
+            'messages': copy.deepcopy(served.get('messages') or []),
+            'stream': True,
+            **({'vllm_xargs': copy.deepcopy(served['vllm_xargs'])} if isinstance(served.get('vllm_xargs'), dict) else {}),
+        }
+        frame = _from_eyes(pair, slot, served, body, {}, exact)
+    # emptied, so the turn is written over it (the record and its stamps stay: it is still this pick's side)
+    await Chats.upsert_message_to_chat_by_id_and_message_id(
+        chat_id, message_id, {'content': '', 'output': [], 'done': False, 'error': None}, touch=False
+    )
+    log.info('🍒 petal pick: side %d written again (%s)', slot, 'its frame, in reach' if not getattr(frame, 'exact', False) else 'her eyes')
+    return {'frame': frame, 'record': {**base, 'again': True}}, None
+
+
+def frame_held(chat_id: str, message_id: str, record: dict | None) -> tuple[bool, str]:
+    """(can a side be written again from its own frame?, from where) · the page's ↻ asks before it offers"""
+    pair = record.get('pair') if isinstance(record, dict) else None
+    if not isinstance(pair, list) or len(pair) != 2:
+        return False, 'no pick'
+    if kept(str(pair[0])) is not None:
+        return True, 'in reach'
+    if _eyes_first(chat_id, message_id) is not None:
+        return True, 'her eyes (its own request)'
+    other = str(pair[1] if str(pair[0]) == message_id else pair[0])
+    if _eyes_first(chat_id, other) is not None:
+        return True, 'her eyes (its sibling\'s request)'
+    return False, 'its frame is gone'
 
 
 def dress(form_data: dict, metadata: dict, steer: Any = _KEEP) -> dict:

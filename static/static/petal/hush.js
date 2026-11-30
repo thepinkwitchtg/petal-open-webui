@@ -1,8 +1,18 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.18 · open + reply + linger + pin + pulse + reflex · she writes it in
+   🌸 petal · hush  ·  v0.19 · open + reply + linger + pin + pulse + reflex · she writes it in
    the empty chat field whispers — and Petal writes the words.
-   needs the server's hush block ≥ 0.19 (routers/tasks.py: a line as she writes it + how it streamed;
-   the server's startup check reads this line and names an older block in its log)
+   needs the server's hush block ≥ 0.20 (routers/tasks.py: her words from Petal Hush, the measure, the
+   quote flag and the facts by slot; the server's startup check reads this line and names an older block)
+
+   v0.19 · a calmer hush (A52): every pause counts from the moment her line is whole (the next linger, how
+          long it glowed before you answered, the stillness while it glowed): a line she took her time to
+          write never eats into the quiet after it. a quote she writes (> "…") lands as a pink quote in the
+          field (the server says quote: true; chat.css v0.7 draws it), never a raw >. with the server's
+          measure (the default length guard) a line is never rewritten in front of you: whole words only,
+          an ellipsis at most. each ask tells the server what you're doing right now, as facts only: her
+          voice reading one of her replies to you (state, sentence, voice), and a pick open in front of
+          you (its state, and on the phone the side you're on). your Petal Hush words decide what she
+          does with them
 
    v0.18 · one screen alive (A49): with 0.13.4's tabs more than one chat field can be on the page (the
           page's chat under the phone's tabs drawer, a tab parked behind another): hush writes only in a
@@ -305,6 +315,12 @@
 		delete root.dataset.pHushInk;
 		if (inkSheet) inkEdge(null);
 	};
+	/* v0.19 · her line is a quote (> "…" · the server's quote: true): the whisper wears hush's pink quote (chat.css
+	   v0.7) · an attribute only the whisper's selector reads (no value inherited by the page) */
+	const quoteAs = (on) => {
+		if (on) root.dataset.pHushQuote = '';
+		else delete root.dataset.pHushQuote;
+	};
 	const inkWidth = (text) => {
 		const p = emptyP();
 		if (!p) return 0;
@@ -402,6 +418,7 @@
 		stopFlow();
 		delete document.documentElement.dataset.pHushTall;
 		whole('');
+		quoteAs(false); // v0.19 · plain until her line says it's a quote
 		inkStart();
 		flowing = { text: '', raf: 0, ctrl, t0: performance.now(), drawn: 0, firstAt: null, lastAt: null };
 		shown = { line: '', from, mode, at: Date.now(), lingered, live: true };
@@ -410,20 +427,21 @@
 	};
 	/* more of her line is certain: drawn on the next frame (a frame draws only the newest text, so the field is
 	   never behind what arrived by more than that frame) */
-	const flowLine = (f, text) => {
+	const flowLine = (f, text, quote = false) => {
 		if (flowing !== f) return;
 		f.text = text;
 		shown.line = text;
+		if (quote !== f.quote) quoteAs((f.quote = quote)); // v0.19 · a quote, drawn pink from its first word
 		if (!f.raf) f.raf = requestAnimationFrame(flowDraw);
 	};
 	/* her line is whole: the dial holds it this instant (no frame to wait for) · false when it was let go */
-	const flowEnd = (f, line, from, how = null) => {
+	const flowEnd = (f, line, from, how = null, quote = false) => {
 		if (flowing !== f) return false;
-		const { mode, lingered, at } = shown;
-		const still = stillest; // the stillness while it streamed belongs to this line
+		const { mode, lingered } = shown;
 		stopFlow(false);
-		paint(line, from, mode, lingered, at, { ink: true });
-		stillest = still;
+		// v0.19 · every pause counts from now, the moment her line is whole: how long it glowed before you answered,
+		// the stillness while it glowed, the next linger (armed by the caller from here too)
+		paint(line, from, mode, lingered, Date.now(), { ink: true, quote });
 		const end = performance.now();
 		story = {
 			from,
@@ -440,6 +458,7 @@
 	const paint = (line, from, mode = 'open', lingered = 0, at = Date.now(), o = {}) => {
 		stopFlow(); // a live line still in hand gives way (its ask is let go)
 		delete document.documentElement.dataset.pHushTall; // a second row belongs to the line that asked for it
+		quoteAs(o.quote === true); // v0.19 · her quote stays pink while it glows; any other line is plain
 		whole(line ?? ''); // written already: shown whole, at once (v0.16 · nothing replays at a typing pace)
 		if (o.ink) inkDone(line ?? ''); // a live line's light runs to its end (A48)
 		else {
@@ -511,6 +530,7 @@
 					model,
 					device: phone ? 'phone' : 'computer', // the field is narrower on a phone
 					avoid: load(K.recent, []).slice(0, 6),
+					...nowFacts(), // v0.19 · her voice reading · a pick open (facts only)
 					...extra,
 					...(withDebug ? { debug: true } : {}),
 					...(peek ? { peek: true } : {})
@@ -548,6 +568,49 @@
 		return { ok: r.ok, status: r.status, data };
 	};
 
+	/* v0.19 · what you're doing right now, facts only (A52): her voice reading one of her replies to you (the one voice
+	   thread: its state, the sentence of how many, the voice), a pick open in front of you (arriving · typing ·
+	   ready · dead, and on the phone the side you're on). ids and numbers, never words. the server turns them into
+	   slots; your Petal Hush words decide what she does with them */
+	const nowFacts = () => {
+		const out = {};
+		try {
+			const t = window.petalVoice?.thread;
+			if (t && ['playing', 'paused', 'loading'].includes(t.state) && t.message_id) {
+				// the thread's part is the sounding sentence's place in its reply (-1: her cue before it)
+				const idx = Number.isFinite(t.part) && t.part >= 0 ? t.part : null;
+				const mine = (t.rows ?? []).filter((r) => r.mid === t.message_id && !r.cue);
+				const at = idx === null ? null : (mine.find((r) => r.idx === idx) ?? null);
+				out.listening = {
+					state: t.state,
+					message_id: t.message_id,
+					idx,
+					of: mine.length || null,
+					voice: t.voice ?? at?.voice ?? null
+				};
+			}
+		} catch (_) {}
+		try {
+			const f = field();
+			const scope = f?.closest?.('[data-petal-screen]') ?? document;
+			const pick = [...scope.querySelectorAll('.petal-pick[data-petal-pick]')].find(
+				(el) => el.getClientRects().length > 0 && !inert(el)
+			);
+			if (pick) {
+				const state = pick.hasAttribute('data-pick-dead')
+					? 'dead'
+					: pick.hasAttribute('data-pick-typing')
+						? 'typing'
+						: pick.querySelector('[data-pick-this]')
+							? 'ready'
+							: 'arriving';
+				const seen = Number(pick.dataset.pickSeen);
+				out.pick = { open: true, state, phone: phone, ...(phone && Number.isFinite(seen) ? { side: seen + 1 } : {}) };
+			}
+		} catch (_) {}
+		return out;
+	};
+
 	/* a live ask (v0.16, A47): her line arrives as she writes it — onLine(text) at each step (the line so far,
 	   every letter the server is sure of), onLine('') when she begins again because it grew past the field,
 	   then the very answer a whole ask gets. an older server answers JSON: read as before */
@@ -575,6 +638,7 @@
 					model,
 					device: phone ? 'phone' : 'computer',
 					avoid: load(K.recent, []).slice(0, 6),
+					...nowFacts(), // v0.19 · her voice reading · a pick open (facts only)
 					...extra,
 					stream: true,
 					...(debug ? { debug: true } : {})
@@ -596,10 +660,10 @@
 					if (ev?.t === 'line') {
 						firstMs ??= Math.round(performance.now() - t0);
 						steps++;
-						onLine(String(ev.text ?? ''));
+						onLine(String(ev.text ?? ''), ev.quote === true);
 					} else if (ev?.t === 'again') {
 						note('she begins again, shorter', { why: ev.why });
-						onLine('');
+						onLine('', false);
 					} else if (ev?.t === 'done') {
 						const { t: _t, ...rest } = ev;
 						data = rest;
@@ -724,7 +788,7 @@
 		openFlow = f;
 		let res;
 		try {
-			res = await askLive('a new chat', { mode: 'open' }, ctrl.signal, (text) => flowLine(f, text));
+			res = await askLive('a new chat', { mode: 'open' }, ctrl.signal, (text, quote) => flowLine(f, text, quote));
 		} finally {
 			inflight = false;
 			if (openFlow === f) openFlow = null;
@@ -735,7 +799,7 @@
 		const line = data?.whisper;
 		if (line) {
 			misses = 0;
-			if (flowEnd(f, line, 'live (petal, as she wrote it)', data?.how)) lingerArm(null, 0);
+			if (flowEnd(f, line, 'live (petal, as she wrote it)', data?.how, data?.quote === true)) lingerArm(null, 0);
 			return;
 		}
 		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
@@ -845,7 +909,7 @@
 			why,
 			{ mode: 'reply', chat_id: chatId, message_id: messageId, avoid: replyRecent.get(chatId) ?? [] },
 			ctrl.signal,
-			(text) => flowLine(f, text)
+			(text, quote) => flowLine(f, text, quote)
 		);
 		if (replyCtrl === ctrl) {
 			replyCtrl = null;
@@ -858,7 +922,7 @@
 			misses = 0;
 			replyCache.set(chatId, line);
 			replyRecent.set(chatId, [line, ...(replyRecent.get(chatId) ?? []).filter((l) => l !== line)].slice(0, 6));
-			if (flowEnd(f, line, 'reply (petal, as she wrote it)', data?.how)) lingerArm(chatId, 0);
+			if (flowEnd(f, line, 'reply (petal, as she wrote it)', data?.how, data?.quote === true)) lingerArm(chatId, 0);
 			return;
 		}
 		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
@@ -1062,7 +1126,7 @@
 				device: phone ? 'phone' : 'computer'
 			},
 			ctrl.signal,
-			(text) => flowLine(f, text)
+			(text, quote) => flowLine(f, text, quote)
 		);
 		if (res.aborted || !lw || lw.ctrl !== ctrl) return;
 		lw.ctrl = null;
@@ -1073,7 +1137,7 @@
 				replyCache.set(chatId, line);
 				replyRecent.set(chatId, [line, ...(replyRecent.get(chatId) ?? []).filter((l) => l !== line)].slice(0, 6));
 			}
-			if (chatIdOf() === chatId && flowEnd(f, line, `linger ${count} (petal, after ${quiet}s of quiet)`, res.data?.how))
+			if (chatIdOf() === chatId && flowEnd(f, line, `linger ${count} (petal, after ${quiet}s of quiet)`, res.data?.how, res.data?.quote === true))
 				lingerArm(chatId, count);
 			else lingerStop('you came back first');
 		} else {

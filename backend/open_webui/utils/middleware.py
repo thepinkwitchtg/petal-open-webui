@@ -82,6 +82,7 @@ from open_webui.socket.main import (
 )
 from open_webui.tasks import append_response_stream, clear_response_stream, save_response_stream
 from open_webui.utils import petal_pick  # 🍒 A29 · a pick's second reply never acts
+from open_webui.utils import petal_memory  # 🪶 A52 · the after-note stays outside OWUI's memory block
 from open_webui.utils import petal_lounge  # 🌊 A43 · the spoke-first line
 from open_webui.utils import petal_follow  # 🧵 A45 · her voice follows replies on the rig
 from open_webui.utils.access_control import has_permission
@@ -2457,6 +2458,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         form_data['files'] = files
 
     variables = form_data.pop('variables', None)
+    petal_memory.remember(form_data, metadata)  # 🪶 A52 · her words as she sent them, before any filter dresses them
 
     # Process the form_data through the pipeline
     try:
@@ -2493,7 +2495,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                 )
 
         if not use_builtin_tools and await memory_context_enabled(user, features):
-            form_data = await add_memory_context(request, form_data, user, model)
+            form_data = await add_memory_context(request, form_data, user, model, metadata)
 
         if 'web_search' in features and features['web_search'] and await Config.get('web.search.enable'):
             # features is client-supplied; re-check the permission the native FC path enforces.
@@ -3115,7 +3117,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
 
     # Added after compaction: it can summarize away the copy the model had, and it should not summarize this turn's.
     if use_builtin_tools and not metadata.get('assistant_message_id') and await memory_context_enabled(user, features):
-        initial_output.extend(await preload_memory(request, form_data['messages'], user, model))
+        initial_output.extend(await preload_memory(request, form_data['messages'], user, model, metadata))
     for name, manifest in manifests.items():
         if get_last_tool_result(form_data['messages'], name) != manifest:
             initial_output.extend(hidden_tool_result(name, manifest))
@@ -3136,14 +3138,15 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     return form_data, metadata, events, False
 
 
-async def preload_memory(request, messages: list[dict], user, model: dict) -> list[dict]:
+async def preload_memory(request, messages: list[dict], user, model: dict, metadata: dict | None = None) -> list[dict]:
     """Keep automatic recall in ordinary tool history so later turns replay it unchanged.
 
     Memories whose line is still in an earlier recall are left out, so each is sent again only once
     it changes, was cut off by the character limit, or its earlier copy was compacted away.
     """
     sent = ''.join(f'{result}\n' for result in get_tool_results(messages, 'recall_memories'))
-    result = await recall_memories(request, messages, user, model, sent=sent)
+    # 🪶 A52 · the recall searches with her words, never with a note a filter set beside them
+    result = await recall_memories(request, petal_memory.query_messages(messages, metadata), user, model, sent=sent)
     return hidden_tool_result('recall_memories', result) if result else []
 
 
@@ -4764,6 +4767,7 @@ async def streaming_chat_response_handler(response, ctx):
 
             usage = normalize_usage((message or {}).get('usage') or {}) if existing_output else None
             finish_reason = None
+            petal_stream_end = False  # 🍒 A52 · the upstream said its last word ([DONE]): a pick's side cut short knows it
             last_response_id = None
 
             def is_message_continuation() -> bool:
@@ -4909,6 +4913,7 @@ async def streaming_chat_response_handler(response, ctx):
                     nonlocal usage
                     nonlocal current_usage
                     nonlocal finish_reason
+                    nonlocal petal_stream_end
                     nonlocal output
                     nonlocal prior_output
                     nonlocal last_response_id
@@ -4916,6 +4921,7 @@ async def streaming_chat_response_handler(response, ctx):
 
                     response_tool_calls = []
                     finish_reason = None
+                    petal_stream_end = False
                     prior_usage = usage
                     current_usage = {}
                     form_data['model'] = current_form_data['model']
@@ -5742,7 +5748,7 @@ async def streaming_chat_response_handler(response, ctx):
                         except Exception as e:
                             done = 'data: [DONE]' in line
                             if done:
-                                pass
+                                petal_stream_end = True  # 🍒 A52
                             else:
                                 log.debug('Error: %s', e)
                                 stream_size = 0
@@ -6643,6 +6649,13 @@ async def streaming_chat_response_handler(response, ctx):
 
                 current_output = full_output()
                 petal_follow.done(metadata.get('message_id'), current_output)  # 🧵 A45 · all of it, guard applied
+                # 🍒 A52 · a pick's side whose stream ended before its end (no [DONE], no finish reason: the upstream
+                # let go mid-reply) says so in its record: the page marks it "didn't finish" (keep the other, or
+                # write it again), never offers it beside its sibling as if it were whole
+                if metadata.get('petal_pick') and not petal_stream_end and not finish_reason:
+                    metadata['petal_pick'] = {**metadata['petal_pick'], 'cut': True}
+                    log.warning('🍒 petal pick: side %s ended before its end (no [DONE], no finish reason)',
+                                metadata['petal_pick'].get('slot'))
                 title = await Chats.get_chat_title_by_id(metadata['chat_id']) if save_to_chat else ''
                 data = {
                     'done': True,

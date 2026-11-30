@@ -59,3 +59,66 @@ export const getOffer = async (
 		return null;
 	}
 };
+
+// 🍒 A52 · a pick that won't be picked: she kept one side (the other didn't finish · no pair recorded), or it dissolved
+// (a reply failed, reached for a tool, didn't finish, two frames). the reason is stamped on both replies
+// (`petal_pick_end`, top level, never replayed), so a reload still says why · null on any failure (the page keeps its own)
+export type PickEnd = {
+	how: 'kept' | 'dissolved';
+	why: string | null;
+	kept?: string;
+	dead?: string[];
+	at: number;
+};
+export const endPick = async (
+	token: string,
+	body: { chat_id: string; pair: [string, string]; how: 'kept' | 'dissolved'; why: string; kept?: string; dead?: string[] }
+): Promise<{ ok: boolean; stamped: number; stamp?: PickEnd } | null> => {
+	try {
+		const res = await fetch(`${WEBUI_API_BASE_URL}/petal/pick/end`, {
+			method: 'POST',
+			headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+			body: JSON.stringify(body)
+		});
+		return res.ok ? await res.json() : null;
+	} catch {
+		return null;
+	}
+};
+
+// 🍒 A52 · can a side that didn't finish be written again from its own frame? (in reach on the rig, or in her eyes)
+export const pickFrameHeld = async (
+	token: string,
+	chatId: string,
+	messageId: string
+): Promise<{ held: boolean; from: string } | null> => {
+	try {
+		const q = new URLSearchParams({ chat_id: chatId, message_id: messageId });
+		const res = await fetch(`${WEBUI_API_BASE_URL}/petal/pick/frame?${q}`, {
+			headers: { Accept: 'application/json', Authorization: `Bearer ${token}` }
+		});
+		return res.ok ? await res.json() : null;
+	} catch {
+		return null;
+	}
+};
+
+// 🍒 A52 · a side that didn't finish but still has a task writing it (a stream that stalled): stopped before it is
+// written again, so the old stream never lands in the new one (the rig finds the task by the id it saved) · null on
+// any failure (the rig stops it too when the side is written again)
+export const stopPickSide = async (
+	token: string,
+	chatId: string,
+	messageId: string
+): Promise<{ stopped: boolean } | null> => {
+	try {
+		const res = await fetch(`${WEBUI_API_BASE_URL}/petal/pick/stop`, {
+			method: 'POST',
+			headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+			body: JSON.stringify({ chat_id: chatId, message_id: messageId })
+		});
+		return res.ok ? await res.json() : null;
+	} catch {
+		return null;
+	}
+};

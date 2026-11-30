@@ -22,6 +22,12 @@
 //    (petal_pick.should_offer, after each of her turns: nothing asks yet), which arms the same cherry
 //  · twin streaming (A30d): both replies type at once, at one shared pace (utils/petal-twin.ts), blind until her 💗.
 //    how they arrive is her choice: twin (default) · together (the A30 hold) · live; a plain pick arrives the same way
+//  · picks that never hang (A52): a side that stops growing (no new word for a while, a stream that ended without
+//    its last word, no stream at all once its sibling finished, an OWUI restart mid-pick) is marked "didn't finish":
+//    she keeps the other in one press (no pair recorded), or writes the missing side again from its own frame (the
+//    rig keeps it in reach, or her eyes kept the exact request, so the pair stays fair) · a pick that ends unpicked
+//    (kept, or dissolved into the plain view) says why in one quiet line under it, stamped on both replies
+//    (`petal_pick_end`, top level, never replayed) so a reload still says it
 import { get, writable } from 'svelte/store';
 
 import { getOutputText } from '$lib/components/chat/Messages/structuredOutput';
@@ -117,6 +123,9 @@ type Msg = {
 	arena?: boolean;
 	annotation?: Record<string, unknown> | null;
 	feedbackId?: string | null;
+	timestamp?: number;
+	meta?: { task_id?: string | null } | null;
+	petal_pick_end?: PickEnd | null; // A52 · why this pick ended unpicked (on both replies)
 	petal_pick?: {
 		pair?: unknown;
 		slot?: unknown;
@@ -124,6 +133,8 @@ type Msg = {
 		pull?: unknown;
 		frame_sha?: unknown; // A29b · the request it was sent, minus its seed and pull (sha256)
 		arm?: unknown; // A30 · {name, kind, id, strength, steered[, tag, asked]} on both replies of an arm
+		cut?: boolean; // A52 · its stream ended before its end (the rig saw no [DONE], no finish reason)
+		again?: boolean; // A52 · written again from its own frame
 	} | null;
 };
 type History = { currentId: string | null; messages: Record<string, Msg> };
@@ -226,6 +237,20 @@ export const unfinished = (m: Msg | undefined) =>
 /** already picked: a pick's verdict lives on both replies */
 export const wasPicked = (m: Msg | undefined) => m?.annotation?.petal_pick === true;
 
+// ── 🍒 A52 · a pick that ends unpicked ───────────────────────────────────────────────────────────────────
+export type PickEnd = {
+	how: 'kept' | 'dissolved';
+	why: string | null;
+	kept?: string;
+	dead?: string[];
+	at?: number;
+};
+/** why this pick ended unpicked (kept one side, or dissolved), as stamped on its replies */
+export const endOf = (m: Msg | undefined): PickEnd | null => {
+	const e = m?.petal_pick_end;
+	return e && typeof e === 'object' && (e.how === 'kept' || e.how === 'dissolved') ? e : null;
+};
+
 export type OpenPick = { a: string; b: string; ready: boolean };
 
 /** A29b · both replies were served one frame: the same request but for their seed and pull. known only once
@@ -235,6 +260,9 @@ export const sameFrame = (a: Msg | undefined, b: Msg | undefined) => {
 	return typeof x === 'string' && x !== '' && x === y;
 };
 
+/** 🍒 A52 · the sides being written again right now (their old stream being stopped): the pick stays open meanwhile */
+export const againPending = new Set<string>();
+
 /** why a pair that was asked for isn't offered (null while it still is, or could be) */
 export function dissolvedWhy(history: History, id: string): string | null {
 	const pair = pairOf(history, id);
@@ -242,7 +270,8 @@ export function dissolvedWhy(history: History, id: string): string | null {
 	const [a, b] = pair.map((x) => history.messages[x]);
 	if (a.error || b.error) return 'a reply failed';
 	if (reachedForTool(a) || reachedForTool(b)) return 'a reply reached for a tool';
-	if (unfinished(a) || unfinished(b)) return 'a reply did not finish (stopped, cut short or empty)';
+	if ((unfinished(a) && !againPending.has(a.id)) || (unfinished(b) && !againPending.has(b.id)))
+		return 'a reply did not finish (stopped, cut short or empty)';
 	if (a.done === true && b.done === true && !sameFrame(a, b))
 		return a.petal_pick?.frame_sha && b.petal_pick?.frame_sha
 			? 'the two replies were not served the same frame'
@@ -257,9 +286,102 @@ export function openPick(history: History, id: string): OpenPick | null {
 	const [a, b] = pair.map((x) => history.messages[x]);
 	if (history.currentId !== a.id && history.currentId !== b.id) return null;
 	if (wasPicked(a) || wasPicked(b)) return null;
+	if (endOf(a) || endOf(b)) return null; // A52 · kept one side, or dissolved: said once, under it
 	if ((a.childrenIds?.length ?? 0) > 0 || (b.childrenIds?.length ?? 0) > 0) return null; // she went on
 	if (dissolvedWhy(history, id)) return null; // failed · reached for a tool · unfinished · two frames
 	return { a: a.id, b: b.id, ready: a.done === true && b.done === true };
+}
+
+// ── 🍒 A52 · a side that never finishes ──────────────────────────────────────────────────────────────────
+export const STILL_MS = 60_000; // a side with words, no new word this long once its sibling finished: it didn't finish
+export const NEVER_MS = 45_000; // a side that never began, its sibling finished this long ago
+export const ALONE_MS = 180_000; // both still writing and neither growing this long: neither will finish
+export const TASK_GRACE_MS = 12_000; // a side this young is never judged by the chat's running tasks (the send settles)
+/** the judgement's clock, in ms (her console can read it: petalPick.judge; a test may shorten it) */
+export const JUDGE = { still: STILL_MS, never: NEVER_MS, alone: ALONE_MS, grace: TASK_GRACE_MS };
+
+/** the chat's running tasks as the chat page knows them (ids null: none) · known: the page has asked at least once */
+export type PickTasks = { chatId: string | null; ids: string[] | null; known: boolean };
+export const pickTasks = writable<PickTasks>({ chatId: null, ids: null, known: false });
+
+export type Dead = { id: string; why: 'gone' | 'stalled' | 'never'; said: string };
+
+const bornAt = (m: Msg, now: number) =>
+	typeof m.timestamp === 'number' && m.timestamp > 0 ? m.timestamp * 1000 : now;
+
+/** a side that didn't finish, and why (null while it still could) · grewAt: when its words last grew here ·
+ *  siblingDoneAt: when its sibling finished here (null: not yet) */
+export function deadSide(
+	m: Msg | undefined,
+	sibling: Msg | undefined,
+	chatId: string,
+	tasks: PickTasks,
+	grewAt: number,
+	siblingDoneAt: number | null,
+	now: number
+): Dead | null {
+	if (!m || m.error) return null;
+	// its stream ended before its end: the rig closed it as done, its record says it was cut (never offered as whole) ·
+	// or its old stream is being stopped right now, to be written again
+	if (m.done === true)
+		return m.petal_pick?.cut === true || againPending.has(m.id)
+			? { id: m.id, why: 'gone', said: 'its stream ended before its last word' }
+			: null;
+	const words = wordsOf(m).trim().length > 0;
+	const task = m.meta?.task_id ?? null;
+	// nothing writes it any more: its task isn't one the chat is running (its stream ended before its last word, or
+	// OWUI restarted while it wrote) · never in its first seconds, while the send is still being answered
+	if (
+		tasks.known &&
+		tasks.chatId === chatId &&
+		now - bornAt(m, now) > JUDGE.grace &&
+		(!tasks.ids?.length || (task !== null && !tasks.ids.includes(task)))
+	)
+		return {
+			id: m.id,
+			why: 'gone',
+			said: words ? 'its stream ended before its last word' : 'nothing writes it any more'
+		};
+	if (sibling?.done === true && siblingDoneAt !== null) {
+		if (!words && now - Math.max(siblingDoneAt, grewAt) > JUDGE.never) return { id: m.id, why: 'never', said: 'it never began' };
+		if (words && now - grewAt > JUDGE.still) return { id: m.id, why: 'stalled', said: 'no new words for a minute' };
+	}
+	if (now - grewAt > JUDGE.alone)
+		return { id: m.id, why: 'stalled', said: words ? 'no new words for three minutes' : 'it never began' };
+	return null;
+}
+
+/** ms until this side's next judgement (null: nothing left to judge here) */
+export function nextJudgement(
+	m: Msg | undefined,
+	sibling: Msg | undefined,
+	grewAt: number,
+	siblingDoneAt: number | null,
+	now: number
+): number | null {
+	if (!m || m.done === true || m.error) return null;
+	const words = wordsOf(m).trim().length > 0;
+	const at = [bornAt(m, now) + JUDGE.grace + 1, grewAt + JUDGE.alone + 1];
+	if (sibling?.done === true && siblingDoneAt !== null)
+		at.push(words ? grewAt + JUDGE.still + 1 : Math.max(siblingDoneAt, grewAt) + JUDGE.never + 1);
+	const due = at.filter((t) => t > now);
+	return due.length ? Math.min(...due) - now : null;
+}
+
+/** the quiet line under a pick that ended unpicked, from the reply she's looking at (null: nothing to say) */
+export function endLine(history: History, id: string): string | null {
+	const me = history?.messages?.[id];
+	const pair = me?.petal_pick?.pair;
+	const other =
+		Array.isArray(pair) && pair.length === 2
+			? history.messages[String(pair[0] === id ? pair[1] : pair[0])]
+			: undefined;
+	const e = endOf(me) ?? endOf(other);
+	if (!e) return null;
+	const why = e.why ? `${e.why} · ` : '';
+	if (e.how === 'kept')
+		return e.kept === id ? `${why}you kept this one · no pair recorded` : `${why}you kept the other one · no pair recorded`;
+	return `no pick this time${e.why ? ': ' + e.why : ''}`;
 }
 
 // ── the pick ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -473,9 +595,21 @@ if (typeof window !== 'undefined')
 			return last;
 		},
 		ask: (on = true) => askPick(on),
+		judge: JUDGE, // A52 · a side that didn't finish: still · never · alone · grace (ms)
 		get twin() {
 			return { ...twinStats }; // A30d · numbers only: how they arrive, the shared count, steps, still typing
 		}
 	};
 
 // <html data-petal-hidden> (the glow pauses on it) is kept page-wide by static/loader.js since A32
+
+/** 🍒 A52 · a chat whose first turn was a pick was saved with its one model twice: after a reload every later turn
+ *  became a side-by-side of that model, and no pick could be asked (more than one model answers). read as one model
+ *  when its first turn is a pick (a side-by-side she chose has no pick record there) · the rig keeps one now */
+export function onePickModel(models: string[], history: History | null | undefined): string[] {
+	if (!Array.isArray(models) || models.length !== 2 || models[0] !== models[1] || !history?.messages) return models;
+	const msgs = Object.values(history.messages);
+	const root = msgs.find((m) => m?.role === 'user' && !m.parentId);
+	const kids = (root?.childrenIds ?? []).map((id) => history.messages[id]);
+	return kids.some((m) => Array.isArray(m?.petal_pick?.pair)) ? [models[0]] : models;
+}

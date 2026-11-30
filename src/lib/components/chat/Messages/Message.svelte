@@ -12,7 +12,7 @@
 	import MultiResponseMessages from './MultiResponseMessages.svelte';
 	import PetalPick from './PetalPick.svelte'; // 🍒 A29 · two replies, one tap
 	import PetalFusion from './PetalFusion.svelte'; // 🌕 A34 · the fusion check: three moons, now and then
-	import { openPick, pickGlow, pickGlowOn, revealOf } from '$lib/utils/petal-pick';
+	import { endLine, openPick, pickGlow, pickGlowOn, revealOf } from '$lib/utils/petal-pick';
 	import ResponseMessage from './ResponseMessage.svelte';
 	import UserMessage from './UserMessage.svelte';
 
@@ -62,6 +62,9 @@
 	// 🍒 A30 · an arm, after her 💗 (never before: revealOf is null while the pair is open), each side's pull in one
 	// quiet line under the reply · never in previews or shared views (as the pick)
 	$: reveal = compactPreview || readOnly ? null : revealOf(history, messageId);
+	// 🍒 A52 · a pick that ended unpicked (she kept one side, or it dissolved): one quiet line under it, stamped on
+	// both replies, so a reload still says why · never in previews or shared views
+	$: pickEnd = compactPreview || readOnly || pick ? null : endLine(history, messageId);
 
 	// Shown at the top of the reply to it.
 	$: shownInReply =
@@ -196,6 +199,12 @@
 					>
 				</div>
 			{/if}
+			{#if pickEnd}
+				<div class="petal-pick-end pl-1 @lg:pl-10" data-pick-end={messageId}>
+					<span aria-hidden="true">🍒</span>
+					<span>{pickEnd}</span>
+				</div>
+			{/if}
 			{#if !compactPreview && !readOnly && history.messages[messageId]?.petal_fusion}
 				<!-- 🌕 A34 · a fusion check asked under this reply: its card, then her tiny moon (never in a pick) -->
 				<PetalFusion {chatId} message={history.messages[messageId]} />
@@ -234,6 +243,13 @@
 					{writeAccess}
 				/>
 			{/key}
+			{#if pickEnd}
+				<!-- 🍒 A52 · the pick dissolved into the side-by-side view: why, once, under the pair -->
+				<div class="petal-pick-end pl-1" data-pick-end={messageId}>
+					<span aria-hidden="true">🍒</span>
+					<span>{pickEnd}</span>
+				</div>
+			{/if}
 		{/if}
 	{/if}
 </div>
@@ -247,6 +263,16 @@
 		contain-intrinsic-size: auto 150px;
 	}
 
+	/* 🍒 A52 · why a pick ended unpicked: one still line in the chat's quiet tones, under the pair */
+	.petal-pick-end {
+		display: flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		margin: -0.15rem 0 0.25rem;
+		font-size: 0.72rem;
+		line-height: 1.3;
+		color: var(--mist, #9a8f98);
+	}
 	/* 🍒 A30 · an arm's pulls, after her pick: one still line in the chat's quiet tones */
 	.petal-pull-reveal {
 		display: flex;

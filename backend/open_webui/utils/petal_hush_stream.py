@@ -21,6 +21,15 @@ this module only reads text: no network, no state between whispers.
 A48 · how it streamed, told in numbers: every live line's last word carries `how {steps, first_ms, span_ms, pieces,
 chunks, thinking, whole?}` (the route logs the same line), so a line that seems to land whole names why: the model
 answered whole, her stream carried only thinking, one piece, or simply that she wrote it in a blink (span_ms).
+
+A52 · a calmer line:
+  · the length guard has her switch (§11.10: measure | ask | off). measure (the default) never asks twice: a line
+    that grows past the field is let go at a word boundary, the model stopped there, and what the field shows is
+    only ever whole words that will stay (so nothing is rewritten in front of her: an ellipsis is all that joins at
+    the end). ask is the old second ask, shorter. off lets a line be as long as she writes it
+  · stray markdown is cleaned gently (`unmark`): a quote (`> "…"`, from her Honeyfeed habit) becomes a flag the
+    page draws as a pink quote, never a raw `>`; emphasis, code and strike marks fall away; a link keeps its words;
+    a heading's # and a list's marker leave. the same rules on the stream and on the whole answer
 """
 
 from __future__ import annotations
@@ -37,6 +46,94 @@ STRIP = '"“”\'‘’`*_ '
 NEWLINE = re.compile(r'[\n\r\v\f\x1c\x1d\x1e\x85  ]')
 _TAGS = ('<think>', '</think>')
 _LABEL_WORDS = ('line', 'whisper')
+
+# 🌸 A52 · stray markdown, cleaned gently (the same on the stream and on the whole answer)
+QUOTE = re.compile(r'^\s*(?:>\s*)+')  # a markdown quote: one or more > at the start of her line
+HEADING = re.compile(r'^\s*#{1,6}\s+')
+LISTMARK = re.compile(r'^\s*(?:[-+•]|\d{1,3}[.)])\s+')  # a "* " list marker falls with the stars
+LINK = re.compile(r'!?\[([^\]\n]*)\]\(([^)\n]*)\)')
+TAG = re.compile(r'</?[A-Za-z][^<>\n]{0,40}>')
+UNDERSCORES = re.compile(r'(?<!\w)_+|_+(?!\w)')  # emphasis underscores (snake_case keeps its own)
+ESCAPABLE = set('\\`*_{}[]()#+-.!>~|')
+GUARDS = ('measure', 'ask', 'off')
+ELLIPSIS = '…'
+ENDS = '.!?~…'  # a line let go right after one of these needs no ellipsis
+LET_GO = ' ,;:–—-·'  # what a trimmed line lets go of at its end before the ellipsis
+
+
+def unmark(line: str, done: bool = True) -> tuple[str, bool]:
+    """(line, quote) · her line with stray markdown let go: a quote marker becomes the flag (the page draws a pink
+    quote), emphasis / code / strike marks fall away, a link keeps its words, a heading's # and a list marker leave,
+    a tag (<br>, <i>) leaves. while she's still writing (done False), a link or a tag not closed yet is held"""
+    quote = False
+    m = QUOTE.match(line)
+    if m:
+        line, quote = line[m.end():], True
+    line = HEADING.sub('', line, count=1)
+    line = LISTMARK.sub('', line, count=1)
+    line = LINK.sub(lambda mm: mm.group(1), line)
+    if not done:  # a link or a tag still being written: held from where it opens (it shows once it closes)
+        k = line.rfind('[')
+        if k >= 0 and ')' not in line[k:]:
+            line = line[:k]
+        k = line.rfind('<')
+        if k >= 0 and '>' not in line[k:] and k + 1 < len(line) and (line[k + 1].isalpha() or line[k + 1] == '/'):
+            line = line[:k]
+        elif line.endswith('<'):
+            line = line[:-1]
+    line = TAG.sub('', line)
+    out, i = [], 0
+    while i < len(line):
+        ch = line[i]
+        if ch == '\\' and i + 1 < len(line) and line[i + 1] in ESCAPABLE:
+            out.append(line[i + 1])
+            i += 2
+            continue
+        if ch in '*`':
+            i += 1
+            continue
+        if line.startswith('~~', i):
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    line = UNDERSCORES.sub('', ''.join(out))
+    line = re.sub(r'[ \t]{2,}', ' ', line)
+    return line, quote
+
+
+def fits(line: str, max_chars: int, max_words: int) -> bool:
+    return len(line) <= max_chars and len(line.split()) <= max_words
+
+
+def fit_words(line: str, max_chars: int, max_words: int, room: int = 1) -> str:
+    """the whole words of `line` that fit with `room` characters kept for an ellipsis (a line that fits whole, room
+    included, is kept as it is)"""
+    if len(line) + room <= max_chars and len(line.split()) <= max_words:
+        return line
+    out = []
+    for word in line.split():
+        cand = ' '.join(out + [word])
+        if len(out) + 1 > max_words or len(cand) + room > max_chars:
+            break
+        out.append(word)
+    return ' '.join(out)
+
+
+def trim(line: str, max_chars: int, max_words: int) -> str:
+    """🌸 A52 · a graceful cut: the whole words that fit, a trailing comma / dash / colon let go, then an ellipsis
+    (none when it stops on a sentence's end) · a line with no word short enough is cut by characters"""
+    if fits(line, max_chars, max_words):
+        return line
+    kept = fit_words(line, max_chars, max_words).rstrip(LET_GO)
+    if not kept:
+        return line[: max(1, max_chars - 1)].rstrip(LET_GO) + ELLIPSIS
+    return kept if kept[-1] in ENDS else kept + ELLIPSIS
+
+
+def guard_of(value) -> str:
+    """her length guard: measure (the default) · ask · off"""
+    return value if value in GUARDS else 'measure'
 
 
 def _partial_tag_tail(text: str) -> int:
@@ -71,15 +168,22 @@ class LineCut:
     visible: the part of the line already certain (a prefix of the final clean line, as a rule)
     done:    the first line has ended (a newline after her words): nothing more belongs to it
     over:    the line is already past max_chars or max_words: it can only be trimmed, never fit
+    quote:   🌸 A52 · her line is a markdown quote (> "…"): the page draws it as a pink quote
+    guard:   🌸 A52 · measure (whole words only, never one the trim would let go) · ask (the line as it comes, the
+             route asks again when it's over) · off (no limit: the line is as long as she writes it)
     """
 
-    def __init__(self, max_chars: int = 72, max_words: int = 14):
+    def __init__(self, max_chars: int = 72, max_words: int = 14, guard: str = 'ask'):
+        self.guard = guard if guard in GUARDS else 'ask'
+        if self.guard == 'off':
+            max_chars, max_words = 10_000, 2_000
         self.max_chars = max_chars
         self.max_words = max_words
         self.text = ''
         self.visible = ''
         self.done = False
         self.over = False
+        self.quote = False
 
     def feed(self, piece: str) -> str:
         if piece and not self.done:
@@ -106,11 +210,19 @@ class LineCut:
             line = line[label.end():]
         elif not done and _maybe_label(line):
             return  # it may still be a label: held (a few letters, or a line opening on "here")
+        line, self.quote = unmark(line, done)  # 🌸 A52 · a quote is a flag, stray markdown falls away
         line = line.lstrip(STRIP).lstrip()
         line = line.strip(STRIP).strip() if done else line.rstrip(STRIP).rstrip()
+        over = len(line) > self.max_chars or len(line.split()) > self.max_words
+        if self.guard == 'measure':
+            # 🌸 A52 · only whole words she will keep: a word still arriving waits for its space (or her line's end),
+            # and a word the trim would let go is never shown (her field is never rewritten in front of her)
+            whole = line if done else line[: max(line.rfind(' '), 0)].rstrip()
+            line = fit_words(whole, self.max_chars, self.max_words, room=1 if (over or not done) else 0)
+            line = line.rstrip(STRIP).rstrip() if not done else line
         self.visible = line
         self.done = done and bool(line)
-        if len(line) > self.max_chars or len(line.split()) > self.max_words:
+        if over:
             self.over = True
 
 
