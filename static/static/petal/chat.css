@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · chat  ·  v0.7
+   🌸 petal · chat  ·  v0.8
    pinning the mockup's signature moves onto real elements.
    grows as we look at more of the interface together.
    v0.4 (A47) · her words arrive legible: the per-word fade is a
@@ -10,6 +10,9 @@
    v0.6 (A51) · her voices in her trace panel (per reply).
    v0.7 (A52) · hush's pink quote (beside the whisper rule) · a pick's
    side that didn't finish (end of this file).
+   v0.8 (A53) · hush's glass (beside the whisper rule): a whisper
+   that runs past the row grows the field, her markdown styled, her
+   quote in the display quotes' gradient, bold (the pink let go).
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -193,9 +196,132 @@ html.petal[data-p-hush-ink] :is(#chat-input, [id^='chat-tab-input-']) p.is-edito
    ──────────────────────────────────────────────────────────── */
 html.petal[data-p-hush-quote] :is(#chat-input, [id^='chat-tab-input-']) p.is-editor-empty:first-child:not(.ai-autocompletion)::before {
 	content: '\201C' var(--p-hush) '\201D';
-	color: var(--candy-light, oklch(0.84 0.11 352));
+	/* A53 · the pink read as skin colour: let go. a quote is drawn in the glass now (below), in the gradient of her
+	   display quotes, bold; this only keeps its curly marks for a field the glass can't reach */
+}
+
+/* ── the glass (A53 · hush v0.20) ───────────────────────────
+   her whisper in a layer of its own over the empty field when the
+   placeholder can't hold it: her markdown (**bold** · *italic* ·
+   `code`, never a raw mark), her quote, or a line longer than one
+   row. hush places it at the empty paragraph, in its font, in the
+   editor's own wrapper ([data-petal-hush-host]) and sets the
+   height it needs on the dial (--p-hush-h, at most a few rows).
+   here: it shows, and the field keeps that height, only while the
+   field is empty, so her first letter takes both away and the
+   height eases back (to a hair under its own row, --p-hush-rest,
+   so the whole ease shows on the way down). only the height
+   moves (min-height, ~0.26 s, once per change), and her newest
+   letters fade in from 0.42 (as her ink): nothing runs at rest.
+   ──────────────────────────────────────────────────────────── */
+html.petal [data-petal-hush-host] > :is(#chat-input, [id^='chat-tab-input-']) {
+	min-height: var(--p-hush-rest, 0px);
+	transition: min-height 260ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+html.petal[data-p-hush-glass] [data-petal-hush-host]:has(> :is(#chat-input, [id^='chat-tab-input-']) > p.is-editor-empty:first-child:last-child:not(.ai-autocompletion)) > :is(#chat-input, [id^='chat-tab-input-']) {
+	min-height: var(--p-hush-h, 0px);
+}
+html.petal[data-p-hush-glass] [data-petal-hush-host] > :is(#chat-input, [id^='chat-tab-input-']) p.is-editor-empty:first-child:not(.ai-autocompletion)::before {
+	color: transparent; /* the dial stays (the truth the console reads), unseen while the glass shows */
+	-webkit-text-fill-color: transparent;
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+html.petal .petal-hush-glass {
+	position: absolute;
+	z-index: 0;
+	display: grid; /* her quote's two layers share one cell */
+	visibility: hidden;
+	pointer-events: none;
+	user-select: none;
+	color: var(--whisper);
+	opacity: 0.85;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+html.petal[data-p-hush-glass] [data-petal-hush-host]:has(> :is(#chat-input, [id^='chat-tab-input-']) > p.is-editor-empty:first-child:last-child:not(.ai-autocompletion)) > .petal-hush-glass {
+	visibility: visible;
+}
+html.petal .petal-hush-glass .ph-layer {
+	grid-area: 1 / 1;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: var(--p-hush-rows, 4);
+	line-clamp: var(--p-hush-rows, 4);
+	overflow: hidden;
+}
+html.petal .petal-hush-glass .ph-b {
+	font-weight: 700;
+}
+html.petal .petal-hush-glass .ph-i {
 	font-style: italic;
-	opacity: 0.95;
+}
+html.petal .petal-hush-glass .ph-code {
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 0.9em;
+	padding: 0 0.28em;
+	border-radius: 0.35em;
+	background: color-mix(in oklab, currentColor 13%, transparent);
+}
+/* her newest letters, fading in (her ink, A48): a live step lands legible, lit within ~0.32 s */
+html.petal .petal-hush-glass .ph-ink {
+	animation: ph-ink 320ms linear both;
+}
+@keyframes ph-ink {
+	from {
+		opacity: 0.42;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	html.petal .petal-hush-glass .ph-ink {
+		animation: none;
+	}
+	html.petal [data-petal-hush-host] > :is(#chat-input, [id^='chat-tab-input-']) {
+		transition: none;
+	}
+}
+/* her quote: the gradient of her display quotes (A17), bold instead of italic · the words in their solid ink below,
+   a gilded copy on top cut to the letters, its emoji hidden (the words below show them in their own colours) */
+html.petal .petal-hush-glass {
+	--ph-ink: linear-gradient(80deg, #c2337f 0%, #ad3a96 23%, #7b4fc4 50%, #ad3a96 77%, #c2337f 100%);
+	--ph-solid: #ad3a96;
+	--ph-mark: linear-gradient(175deg, #7b4fc4 0%, #d4408f 100%);
+}
+html.petal.dark .petal-hush-glass {
+	--ph-ink: linear-gradient(80deg, var(--candy-light, #ffe1f2) 0%, var(--candy, #ff90cf) 23%, var(--iris, #c07de0) 50%,
+		var(--candy, #ff90cf) 77%, var(--candy-light, #ffe1f2) 100%);
+	--ph-solid: var(--candy, #ff90cf);
+	--ph-mark: linear-gradient(175deg, var(--iris, #c07de0) 0%, var(--candy, #ff5bb0) 100%);
+}
+html.petal .petal-hush-glass .ph-quote {
+	font-weight: 700;
+	font-style: normal;
+	color: var(--ph-solid);
+}
+html.petal[data-p-hush-glass='quote'] .petal-hush-glass {
+	opacity: 1;
+}
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+	html.petal .petal-hush-glass .ph-gild .ph-quote {
+		background-image: var(--ph-ink);
+		background-size: 200% 100%;
+		background-repeat: no-repeat;
+		-webkit-background-clip: text;
+		background-clip: text;
+		-webkit-text-fill-color: transparent;
+	}
+	html.petal .petal-hush-glass .ph-gild .ph-mark {
+		background-image: var(--ph-mark);
+		-webkit-background-clip: text;
+		background-clip: text;
+		-webkit-text-fill-color: transparent;
+	}
+	html.petal .petal-hush-glass .ph-gild .ph-emoji {
+		visibility: hidden;
+	}
 }
 
 /* her thank-you (hush v0.13's reflex, A27) can be longer than one row of a phone's field:

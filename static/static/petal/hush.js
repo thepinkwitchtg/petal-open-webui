@@ -1,8 +1,19 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.19 · open + reply + linger + pin + pulse + reflex · she writes it in
+   🌸 petal · hush  ·  v0.20 · open + reply + linger + pin + pulse + reflex · she writes it in
    the empty chat field whispers — and Petal writes the words.
-   needs the server's hush block ≥ 0.20 (routers/tasks.py: her words from Petal Hush, the measure, the
-   quote flag and the facts by slot; the server's startup check reads this line and names an older block)
+   needs the server's hush block ≥ 0.21 (routers/tasks.py: her words from Petal Hush, the guard (off first),
+   the quote flag, her markdown as marks and the facts by slot; the server's startup check reads this line
+   and names an older block)
+
+   v0.20 · hush grows and speaks markdown (A53): a whisper is never pressed into a box. when her line runs
+          past the field's row, the field grows to hold it (a smooth height, at most grow_rows rows, then the
+          server lets it go at a word), and gives the height back the moment you type. her light markdown
+          is drawn as she meant it: **bold**, *italic*, `code` (the server's marks: a raw * _ ` or > never
+          shows, and a marker that never closes leaves its words plain), and a quote (> "…") wears the
+          gradient of her display quotes, bold (the A52 pink is gone). all of it lives in the glass, a layer
+          of its own over the empty field (chat.css v0.8); a plain line that fits one row stays the field's
+          own placeholder, as before. the glass moves only while it changes: a step of her words lands (its
+          newest letters fade in, as her ink does), the height eases once. at rest nothing runs
 
    v0.19 · a calmer hush (A52): every pause counts from the moment her line is whole (the next linger, how
           long it glowed before you answered, the stillness while it glowed): a line she took her time to
@@ -321,6 +332,265 @@
 		if (on) root.dataset.pHushQuote = '';
 		else delete root.dataset.pHushQuote;
 	};
+	/* ── the glass (v0.20 · A53) ───────────────────────────────────────────────────────────────────────────────
+	   her whisper in a layer of its own over the empty field, whenever the placeholder can't hold it: her markdown
+	   styled (the server's marks), her quote in her display quotes' gradient, a line longer than one row (the field
+	   grows to hold it, at most growRows rows). it sits in the editor's own wrapper (never inside the editor: its
+	   words are ProseMirror's), at the empty paragraph's place, in its font. chat.css shows it, and the field keeps
+	   its grown height, only while the field is empty (her first letter takes both away, the height easing back) */
+	const EMOJI =
+		/\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic})(?:\p{Emoji_Modifier}|\uFE0F)*(?:\u200D\p{Extended_Pictographic}\uFE0F?(?:\p{Emoji_Modifier}|\uFE0F)*)*/gu;
+	const KINDS = ['b', 'i', 'code'];
+	let growRows = 4; // the rows her field grows to (the pool's grow_rows / grow_rows_phone)
+	const looks = new Map(); // a line's look as the server sent it: words → { quote, marks } (this page session)
+	const remember = (text, look) => {
+		if (!text) return;
+		looks.delete(text);
+		if (look.quote || look.marks.length) looks.set(text, look);
+		if (looks.size > 60) looks.delete(looks.keys().next().value);
+	};
+	/* her marks, kept only when they make sense over these words: [start, end, b | i | code] */
+	const marksOf = (marks, n) =>
+		(Array.isArray(marks) ? marks : [])
+			.filter((m) => Array.isArray(m) && Number.isInteger(m[0]) && Number.isInteger(m[1]) && KINDS.includes(m[2]))
+			.map(([a, b, k]) => [Math.max(0, a), Math.min(n, b), k])
+			.filter(([a, b]) => b > a);
+	const clipMarks = (marks, n) => marks.map(([a, b, k]) => [a, Math.min(b, n), k]).filter(([a, b]) => b > a);
+	/* the words between `from` and `to` in runs, each with the styles over it */
+	const runsOf = (text, marks, from, to) => {
+		const cuts = new Set([from, to]);
+		for (const [a, b] of marks) {
+			if (a > from && a < to) cuts.add(a);
+			if (b > from && b < to) cuts.add(b);
+		}
+		const at = [...cuts].sort((x, y) => x - y);
+		const out = [];
+		for (let i = 0; i + 1 < at.length; i++) {
+			const [a, b] = [at[i], at[i + 1]];
+			out.push({ text: text.slice(a, b), kinds: KINDS.filter((k) => marks.some(([x, y, kk]) => kk === k && x <= a && y >= b)) });
+		}
+		return out;
+	};
+	/* a run as nodes: its styles as classes (code as <code>, so her skin's mono reaches it) · in a quote, emoji stand
+	   apart (the gradient never cuts them) */
+	const runNodes = (run, quote) => {
+		const parts = [];
+		if (quote) {
+			let last = 0;
+			for (const m of run.text.matchAll(EMOJI)) {
+				if (m.index > last) parts.push([run.text.slice(last, m.index), false]);
+				parts.push([m[0], true]);
+				last = m.index + m[0].length;
+			}
+			if (last < run.text.length) parts.push([run.text.slice(last), false]);
+		} else parts.push([run.text, false]);
+		return parts.map(([t, emoji]) => {
+			const cls = [...run.kinds.map((k) => `ph-${k}`), ...(emoji ? ['ph-emoji'] : [])].join(' ');
+			if (!cls) return document.createTextNode(t);
+			const span = document.createElement(run.kinds.includes('code') ? 'code' : 'span');
+			span.className = cls;
+			span.textContent = t;
+			return span;
+		});
+	};
+	const fragOf = (text, marks, from, to, quote, ink) => {
+		const box = ink ? document.createElement('span') : document.createDocumentFragment();
+		if (ink) box.className = 'ph-ink'; // her newest letters, fading in (chat.css: ~0.32 s, as her ink)
+		for (const run of runsOf(text, marks, from, to)) for (const n of runNodes(run, quote)) box.appendChild(n);
+		return box;
+	};
+	let glass = null; // { el, field, words: [Element], text, quote, marks, ro } · the glass by the field she can see
+	let glassLine = null; // { text, marks, quote } · what the glass holds
+	let glassFrame = 0;
+	const glassUp = () => 'pHushGlass' in root.dataset;
+	const glassLayer = (quote) => {
+		const layer = document.createElement('div');
+		layer.className = 'ph-layer';
+		const words = document.createElement('span');
+		words.className = 'ph-words';
+		if (quote) {
+			const open = document.createElement('span');
+			open.className = 'ph-mark';
+			open.textContent = '\u201C';
+			const close = open.cloneNode();
+			close.textContent = '\u201D';
+			const q = document.createElement('span');
+			q.className = 'ph-quote';
+			q.append(open, words, close);
+			layer.appendChild(q);
+		} else layer.appendChild(words);
+		return [layer, words];
+	};
+	/* the glass for this field: made once in the editor's wrapper, beside the editor (its own words are ProseMirror's) */
+	const glassFor = (f) => {
+		const host = f?.parentElement;
+		if (!host) return null;
+		if (glass?.field === f && glass.el.parentElement === host) return glass;
+		glassDrop();
+		/* the field's own frame around its one paragraph (paddings, borders, the margins that stay inside), read
+		   before any glass rule touches it: grown = the glass + this, and it eases back to just under one row */
+		const p0 = f.firstElementChild;
+		const frame =
+			f.childElementCount === 1 && p0?.tagName === 'P'
+				? Math.max(0, f.getBoundingClientRect().height - p0.getBoundingClientRect().height)
+				: null;
+		host.dataset.petalHushHost = '';
+		if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+		const el = document.createElement('div');
+		el.className = 'petal-hush-glass';
+		el.setAttribute('aria-hidden', 'true');
+		el.dataset.petalHushGlass = '';
+		host.appendChild(el);
+		glass = { el, field: f, host, frame, words: [], text: '', quote: null, marks: [], ro: null };
+		try {
+			// the field or its wrapper changed size (a window, a sidebar, the keyboard): placed again, once per frame
+			glass.ro = new ResizeObserver(() => glassSoon());
+			glass.ro.observe(f);
+			glass.ro.observe(host);
+		} catch (_) {}
+		return glass;
+	};
+	const glassDrop = () => {
+		if (!glass) return;
+		glass.ro?.disconnect();
+		glass.el.remove();
+		delete glass.host.dataset.petalHushHost;
+		glass = null;
+		dialSet('--p-hush-rest', '0px'); /* a new field measures its own row */
+	};
+	const dialSet = (name, value) => {
+		const r = dialRule();
+		if (r) r.style.setProperty(name, value);
+		else document.documentElement.style.setProperty(name, value);
+	};
+	/* the glass rests: the placeholder holds the line (or nothing), the field eases back to its own height */
+	const glassRest = () => {
+		if (glassUp()) delete root.dataset.pHushGlass;
+		dialSet('--p-hush-h', '0px');
+		if (glass) {
+			glass.el.replaceChildren();
+			glass.words = [];
+			glass.text = '';
+			glass.quote = null;
+			glass.marks = [];
+		}
+		return false;
+	};
+	const glassClear = () => {
+		glassLine = null;
+		return glassRest();
+	};
+	/* the glass at the empty paragraph's place and in its font; the field's height grown to hold it (at most
+	   growRows rows) · only when something changed: a frame of hers, a size, never a clock */
+	const glassPlace = () => {
+		const g = glass;
+		const f = g?.field;
+		if (!g) return;
+		if (!f.isConnected) {
+			// the page made her field anew (OWUI does, as it wakes): the glass follows her line to the new one
+			glassDrop();
+			return void glassSeek();
+		}
+		const p = f.querySelector('p.is-editor-empty');
+		if (!p) return;
+		if (!g.quote && !g.marks.length && g.text && p.clientWidth > 4 && fitsOneRow(g.text)) return void glassRest(); // fits one row now: the placeholder's again
+		const hr = g.host.getBoundingClientRect();
+		const pr = p.getBoundingClientRect();
+		const pc = getComputedStyle(p);
+		const st = g.el.style;
+		st.left = `${pr.left - hr.left - g.host.clientLeft}px`;
+		st.top = `${pr.top - hr.top - g.host.clientTop}px`;
+		st.width = `${p.clientWidth}px`;
+		st.font = pc.font || `${pc.fontStyle} ${pc.fontWeight} ${pc.fontSize} / ${pc.lineHeight} ${pc.fontFamily}`;
+		st.lineHeight = pc.lineHeight;
+		st.letterSpacing = pc.letterSpacing;
+		const lh = parseFloat(pc.lineHeight) || parseFloat(pc.fontSize) * 1.5 || 24;
+		st.setProperty('--p-hush-rows', String(growRows));
+		const h = Math.min(g.el.scrollHeight, Math.ceil(growRows * lh));
+		const fc = getComputedStyle(f);
+		const px = (v) => parseFloat(v) || 0;
+		const frame = g.frame ?? px(fc.paddingTop) + px(fc.paddingBottom) + px(fc.borderTopWidth) + px(fc.borderBottomWidth);
+		const want = `${Math.ceil(h + frame)}px`;
+		/* where the height eases back to: a hair under the field's own one row (never taller than she'd be without
+		   it), so the whole ease is seen on the way down too, not only its first frames */
+		const rest = `${Math.max(0, Math.floor(lh + frame) - 1)}px`;
+		const r = dialRule();
+		if ((r?.style.getPropertyValue('--p-hush-h') ?? '') !== want) dialSet('--p-hush-h', want);
+		if ((r?.style.getPropertyValue('--p-hush-rest') ?? '') !== rest) dialSet('--p-hush-rest', rest);
+	};
+	const glassSoon = () => {
+		if (glassFrame || !glassUp()) return;
+		glassFrame = requestAnimationFrame(() => {
+			glassFrame = 0;
+			glassPlace();
+		});
+	};
+	/* her field can't be measured yet (laid out without a width, as the page wakes) */
+	const unmeasured = (f) => {
+		const p = f?.querySelector('p.is-editor-empty');
+		return !!p && p.clientWidth <= 4;
+	};
+	/* her line has no field to sit by yet (the page still waking, her field made anew, or not laid out): looked for
+	   once a frame, a few seconds at most, then drawn there · nothing runs once it is found, nor at rest */
+	let glassSeekRaf = 0;
+	const glassSeek = () => {
+		if (glassSeekRaf) return;
+		const until = performance.now() + 4000;
+		const tick = () => {
+			glassSeekRaf = 0;
+			if (!glassLine?.text) return;
+			const f = field();
+			if (f?.isConnected && !unmeasured(f)) return void glassDraw(glassLine);
+			if (performance.now() < until) glassSeekRaf = requestAnimationFrame(tick);
+		};
+		glassSeekRaf = requestAnimationFrame(tick);
+	};
+	/* her line in the glass, or the glass at rest when the placeholder can hold it (plain, one row) · ink: her newest
+	   letters fade in · lit: how much of it was already lit elsewhere (the placeholder, a step before) · true when
+	   the glass shows it */
+	const glassDraw = (line, ink = false, lit = null) => {
+		const text = line?.text ?? '';
+		if (!text) return glassClear();
+		const marks = marksOf(line.marks, text.length);
+		const quote = line.quote === true;
+		glassLine = { text, marks, quote };
+		const f = field();
+		if (!f || unmeasured(f)) {
+			// no field yet (or one without its width): the dial holds her words, the glass takes them the frame her
+			// field is there to measure
+			glassRest();
+			glassSeek();
+			return false;
+		}
+		if (!quote && !marks.length && fitsOneRow(text)) return glassRest(); // the placeholder holds it, as before
+		const g = glassFor(f);
+		if (!g) return glassRest();
+		const grows = g.text && text.startsWith(g.text) && g.quote === quote &&
+			JSON.stringify(clipMarks(marks, g.text.length)) === JSON.stringify(clipMarks(g.marks, g.text.length));
+		if (grows) {
+			// the words she adds join the end (the letters already there keep their light)
+			if (text.length > g.text.length)
+				for (const w of g.words) w.appendChild(fragOf(text, marks, g.text.length, text.length, quote, ink));
+		} else {
+			// a new line, a style that changed: drawn again whole (what was lit stays lit, the rest fades in)
+			const keep = ink ? Math.min(text.length, lit ?? (g.text && text.startsWith(g.text) ? g.text.length : 0)) : text.length;
+			const layers = [glassLayer(quote)];
+			if (quote) layers.push(glassLayer(true)); // her quote: the words, and a gilded copy on top (chat.css)
+			if (quote) layers[1][0].classList.add('ph-gild');
+			for (const [, words] of layers) {
+				words.appendChild(fragOf(text, marks, 0, keep, quote, false));
+				if (keep < text.length) words.appendChild(fragOf(text, marks, keep, text.length, quote, true));
+			}
+			g.el.replaceChildren(...layers.map(([layer]) => layer));
+			g.words = layers.map(([, words]) => words);
+		}
+		g.text = text;
+		g.quote = quote;
+		g.marks = marks;
+		root.dataset.pHushGlass = quote ? 'quote' : marks.length ? 'marks' : 'rows';
+		glassPlace();
+		return true;
+	};
 	const inkWidth = (text) => {
 		const p = emptyP();
 		if (!p) return 0;
@@ -400,6 +670,7 @@
 		if (r) r.style.setProperty('--p-hush', toCss(line));
 		else document.documentElement.style.setProperty('--p-hush', toCss(line)); // no stylesheet to write in: the old way
 		for (const el of fields()) el.style.removeProperty('--p-hush'); // every field, a tab left behind too
+		if (!line) glassClear(); // v0.20 · nothing to hold: the glass rests too
 	};
 	const flowDraw = () => {
 		const f = flowing;
@@ -410,7 +681,11 @@
 		f.firstAt ??= performance.now();
 		f.lastAt = performance.now();
 		field()?.style.setProperty('--p-hush', toCss(f.text)); // the field she can see: the line so far
-		inkTo(f.text); // the light follows (A48)
+		// v0.20 · her marks, her quote or a second row: the glass draws it (its newest letters fade in); else the
+		// placeholder does and the light follows (A48)
+		if (glassDraw({ text: f.text, marks: f.marks, quote: f.quote }, true, glassUp() ? null : f.lit)) inkStop();
+		else inkTo(f.text);
+		f.lit = f.text.length;
 	};
 	/* a live line begins: the field empties at once (never a flash of the line before), the dial holds nothing
 	   until her line is whole */
@@ -420,28 +695,29 @@
 		whole('');
 		quoteAs(false); // v0.19 · plain until her line says it's a quote
 		inkStart();
-		flowing = { text: '', raf: 0, ctrl, t0: performance.now(), drawn: 0, firstAt: null, lastAt: null };
+		flowing = { text: '', marks: [], quote: false, lit: 0, raf: 0, ctrl, t0: performance.now(), drawn: 0, firstAt: null, lastAt: null };
 		shown = { line: '', from, mode, at: Date.now(), lingered, live: true };
 		stillest = 0;
 		return flowing;
 	};
 	/* more of her line is certain: drawn on the next frame (a frame draws only the newest text, so the field is
 	   never behind what arrived by more than that frame) */
-	const flowLine = (f, text, quote = false) => {
+	const flowLine = (f, text, quote = false, marks = []) => {
 		if (flowing !== f) return;
 		f.text = text;
+		f.marks = marks; // v0.20 · her markdown so far (closed spans only)
 		shown.line = text;
-		if (quote !== f.quote) quoteAs((f.quote = quote)); // v0.19 · a quote, drawn pink from its first word
+		if (quote !== f.quote) quoteAs((f.quote = quote)); // v0.19 · a quote from its first word (v0.20: in the glass)
 		if (!f.raf) f.raf = requestAnimationFrame(flowDraw);
 	};
 	/* her line is whole: the dial holds it this instant (no frame to wait for) · false when it was let go */
-	const flowEnd = (f, line, from, how = null, quote = false) => {
+	const flowEnd = (f, line, from, how = null, quote = false, marks = []) => {
 		if (flowing !== f) return false;
 		const { mode, lingered } = shown;
 		stopFlow(false);
 		// v0.19 · every pause counts from now, the moment her line is whole: how long it glowed before you answered,
 		// the stillness while it glowed, the next linger (armed by the caller from here too)
-		paint(line, from, mode, lingered, Date.now(), { ink: true, quote });
+		paint(line, from, mode, lingered, Date.now(), { ink: true, quote, marks: Array.isArray(marks) ? marks : [] });
 		const end = performance.now();
 		story = {
 			from,
@@ -458,14 +734,20 @@
 	const paint = (line, from, mode = 'open', lingered = 0, at = Date.now(), o = {}) => {
 		stopFlow(); // a live line still in hand gives way (its ask is let go)
 		delete document.documentElement.dataset.pHushTall; // a second row belongs to the line that asked for it
-		quoteAs(o.quote === true); // v0.19 · her quote stays pink while it glows; any other line is plain
+		// v0.20 · her line's look: as the server sent it now, else as it came earlier this session (a line kept for a
+		// chat, a line read after her reply), else plain
+		const given = o.quote !== undefined || Array.isArray(o.marks);
+		const look = given ? { quote: o.quote === true, marks: Array.isArray(o.marks) ? o.marks : [] } : (looks.get(line ?? '') ?? { quote: false, marks: [] });
+		if (given) remember(line ?? '', look);
+		quoteAs(look.quote); // v0.19 · her quote while it glows (v0.20: in the glass, her display quotes' gradient)
 		whole(line ?? ''); // written already: shown whole, at once (v0.16 · nothing replays at a typing pace)
-		if (o.ink) inkDone(line ?? ''); // a live line's light runs to its end (A48)
+		const inGlass = line ? glassDraw({ text: line, ...look }, !!o.ink) : false; // v0.20 · marks, a quote, rows
+		if (o.ink && !inGlass) inkDone(line ?? ''); // a live line's light runs to its end (A48)
 		else {
-			inkStop(); // a line written earlier is lit at once
-			story = { from, live: false, why: o.why ?? null };
+			inkStop(); // a line written earlier is lit at once (in the glass, its newest letters fade in on their own)
+			if (!o.ink) story = { from, live: false, why: o.why ?? null };
 		}
-		shown = { line, from, mode, at, lingered };
+		shown = { line, from, mode, at, lingered, quote: look.quote, marks: look.marks };
 		stillest = 0;
 		if (mode === 'open' && line) {
 			const recent = load(K.recent, []).filter((l) => l !== line);
@@ -660,10 +942,10 @@
 					if (ev?.t === 'line') {
 						firstMs ??= Math.round(performance.now() - t0);
 						steps++;
-						onLine(String(ev.text ?? ''), ev.quote === true);
+						onLine(String(ev.text ?? ''), ev.quote === true, Array.isArray(ev.marks) ? ev.marks : []); // v0.20 · her marks
 					} else if (ev?.t === 'again') {
 						note('she begins again, shorter', { why: ev.why });
-						onLine('', false);
+						onLine('', false, []);
 					} else if (ev?.t === 'done') {
 						const { t: _t, ...rest } = ev;
 						data = rest;
@@ -788,7 +1070,7 @@
 		openFlow = f;
 		let res;
 		try {
-			res = await askLive('a new chat', { mode: 'open' }, ctrl.signal, (text, quote) => flowLine(f, text, quote));
+			res = await askLive('a new chat', { mode: 'open' }, ctrl.signal, (text, quote, marks) => flowLine(f, text, quote, marks));
 		} finally {
 			inflight = false;
 			if (openFlow === f) openFlow = null;
@@ -799,7 +1081,7 @@
 		const line = data?.whisper;
 		if (line) {
 			misses = 0;
-			if (flowEnd(f, line, 'live (petal, as she wrote it)', data?.how, data?.quote === true)) lingerArm(null, 0);
+			if (flowEnd(f, line, 'live (petal, as she wrote it)', data?.how, data?.quote === true, data?.marks)) lingerArm(null, 0);
 			return;
 		}
 		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
@@ -871,6 +1153,7 @@
 		}
 		if (line) {
 			misses = 0;
+			remember(line, { quote: data?.quote === true, marks: Array.isArray(data?.marks) ? data.marks : [] }); // v0.20
 			replyCache.set(chatId, line);
 			replyRecent.set(chatId, [line, ...(replyRecent.get(chatId) ?? []).filter((l) => l !== line)].slice(0, 6));
 			if (chatIdOf() === chatId) {
@@ -909,7 +1192,7 @@
 			why,
 			{ mode: 'reply', chat_id: chatId, message_id: messageId, avoid: replyRecent.get(chatId) ?? [] },
 			ctrl.signal,
-			(text, quote) => flowLine(f, text, quote)
+			(text, quote, marks) => flowLine(f, text, quote, marks)
 		);
 		if (replyCtrl === ctrl) {
 			replyCtrl = null;
@@ -922,7 +1205,7 @@
 			misses = 0;
 			replyCache.set(chatId, line);
 			replyRecent.set(chatId, [line, ...(replyRecent.get(chatId) ?? []).filter((l) => l !== line)].slice(0, 6));
-			if (flowEnd(f, line, 'reply (petal, as she wrote it)', data?.how, data?.quote === true)) lingerArm(chatId, 0);
+			if (flowEnd(f, line, 'reply (petal, as she wrote it)', data?.how, data?.quote === true, data?.marks)) lingerArm(chatId, 0);
 			return;
 		}
 		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
@@ -933,7 +1216,7 @@
 		if (flowing === f) {
 			stopFlow(false);
 			if (before.line != null && chatIdOf() === chatId)
-				paint(before.line, before.from, before.mode, before.lingered, before.at, { why: 'her reply line missed: the field went back to what it said' }); // what the field said before
+				paint(before.line, before.from, before.mode, before.lingered, before.at, { why: 'her reply line missed: the field went back to what it said', quote: before.quote === true, marks: before.marks ?? [] }); // what the field said before
 		}
 	};
 
@@ -1126,7 +1409,7 @@
 				device: phone ? 'phone' : 'computer'
 			},
 			ctrl.signal,
-			(text, quote) => flowLine(f, text, quote)
+			(text, quote, marks) => flowLine(f, text, quote, marks)
 		);
 		if (res.aborted || !lw || lw.ctrl !== ctrl) return;
 		lw.ctrl = null;
@@ -1137,14 +1420,14 @@
 				replyCache.set(chatId, line);
 				replyRecent.set(chatId, [line, ...(replyRecent.get(chatId) ?? []).filter((l) => l !== line)].slice(0, 6));
 			}
-			if (chatIdOf() === chatId && flowEnd(f, line, `linger ${count} (petal, after ${quiet}s of quiet)`, res.data?.how, res.data?.quote === true))
+			if (chatIdOf() === chatId && flowEnd(f, line, `linger ${count} (petal, after ${quiet}s of quiet)`, res.data?.how, res.data?.quote === true, res.data?.marks))
 				lingerArm(chatId, count);
 			else lingerStop('you came back first');
 		} else {
 			if (res.status > 0 && !res.ok) miss(`${res.status} ${res.data?.detail ?? ''}`.trim(), res.data?.tried);
 			if (flowing === f) {
 				stopFlow(false);
-				if (before.line != null) paint(before.line, before.from, before.mode, before.lingered, before.at, { why: 'her linger missed: the line before stays' }); // the line before stays
+				if (before.line != null) paint(before.line, before.from, before.mode, before.lingered, before.at, { why: 'her linger missed: the line before stays', quote: before.quote === true, marks: before.marks ?? [] }); // the line before stays
 			}
 			lingerStop(res.data?.reason ?? 'no line this time');
 		}
@@ -1212,7 +1495,10 @@
 				// and the words you saw are the ones you answer
 				const f = flowing;
 				stopFlow(true);
-				if (f.text) whole(f.text);
+				if (f.text) {
+					whole(f.text);
+					glassDraw({ text: f.text, marks: f.marks, quote: f.quote }); // v0.20 · her look kept (it rests unseen while you write)
+				}
 				note('you began over her live line', { chars: f.text.length });
 			}
 			if (!shown.line || shown.mode === 'rest') return void (held = null); // the rest line isn't her whisper
@@ -1564,7 +1850,10 @@
 			shown: shown.line ? `${shown.line.length} chars · ${shown.from}` : shown.from ?? '(nothing yet)',
 			'pool from': poolInfo.from,
 			'lines mine/petal/reply': `${mine.length}/${petal.length}/${replyLines.length}`,
-			'fits the field': `${phone ? 'phone' : 'computer'} · ≤${maxChars} chars · pool lines that fit: ${pool.length}`,
+			'fits the field': `${phone ? 'phone' : 'computer'} · ≤${maxChars} chars a row · grows to ${growRows} rows · pool lines that fit: ${pool.length}`,
+			glass: glassUp() // v0.20 · numbers only
+				? `${root.dataset.pHushGlass} · ${glassLine?.text.length ?? 0} chars · ${glassLine?.marks.length ?? 0} marks · ${dialRule()?.style.getPropertyValue('--p-hush-h') || 'auto'}`
+				: 'resting (the placeholder holds the line)',
 			'open lens': sources?.open_lens ?? null,
 			'reply lens': sources?.reply_lens ?? null,
 			'still exposed': sources?.exposed?.length ? sources.exposed.join(', ') : 'none 🌸',
@@ -1736,7 +2025,7 @@
 			const line = res.data?.whisper;
 			if (line) {
 				if (chatId) replyCache.set(chatId, line);
-				paint(line, 'live (petal, asked from console)', chatId ? 'reply' : 'open');
+				paint(line, 'live (petal, asked from console)', chatId ? 'reply' : 'open', 0, Date.now(), { quote: res.data?.quote === true, marks: res.data?.marks ?? [] });
 			}
 			return {
 				mode: chatId ? 'reply' : 'open',
@@ -1758,7 +2047,7 @@
 			console.log('her raw answer:\n' + (res.data?.peek?.raw ?? '(none)'));
 			console.log('whisper that survived:', res.data?.whisper ?? `(none — ${res.data?.reason ?? res.data?.detail ?? 'no answer'})`);
 			console.groupEnd();
-			if (res.data?.whisper) paint(res.data.whisper, 'live (petal, peeked)', chatId ? 'reply' : 'open');
+			if (res.data?.whisper) paint(res.data.whisper, 'live (petal, peeked)', chatId ? 'reply' : 'open', 0, Date.now(), { quote: res.data?.quote === true, marks: res.data?.marks ?? [] });
 			return 'peeked — open the 🔒 group above';
 		},
 		roll() {
@@ -1832,6 +2121,7 @@
 			presenceFade = num(data.presence_fade, presenceFade, 10, 3600);
 			pinOn = data.pin !== false;
 			maxChars = num(phone ? data.max_chars_phone : data.max_chars, maxChars, 8, 200);
+			growRows = Math.round(num(phone ? data.grow_rows_phone : data.grow_rows, growRows, 1, 12)); // v0.20
 			readBase = num(data.reply_read_base, readBase, 0, 60);
 			readCps = num(data.reply_read_cps, readCps, 2, 200);
 			readMax = num(data.reply_read_max, readMax, 0, 600);
@@ -1841,7 +2131,7 @@
 			mine = lines(data.mine);
 			petal = lines(data.petal);
 			replyLines = lines(data.reply_lines);
-			const fits = (l) => graphemes(l).length <= maxChars; // a pool line that can't fit the field stays quiet
+			const fits = (l) => graphemes(l).length <= maxChars * growRows; // v0.20 · a pool line the grown field can't hold stays quiet
 			pool = [...new Set([...mine, ...petal])].filter(fits);
 			replyLines = replyLines.filter(fits);
 			sources = data.sources ?? null;

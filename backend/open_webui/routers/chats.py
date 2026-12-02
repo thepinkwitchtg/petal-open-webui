@@ -60,6 +60,7 @@ from open_webui.utils.chat_fork import build_fork_history
 from open_webui.utils.context_compaction import compact_chat_branch, get_chat_context_usage
 from open_webui.utils.json_codec import JSONCodec
 from open_webui.utils.misc import get_message_list
+from open_webui.utils import petal_titles  # 📜 A53 · a title set from the page is hers (a lock)
 from open_webui.utils.models import get_all_models
 from open_webui.utils.tool_permissions import DEFAULT_TOOL_PERMISSIONS_AUTO_PROMPT, get_tool_permissions_auto_config
 from open_webui.utils.tool_search import DEFAULT_TOOL_SEARCH_DECISIONS_PROMPT, validate_decisions_config
@@ -1609,7 +1610,10 @@ async def update_chat_by_id(
                 raise HTTPException(status.HTTP_409_CONFLICT, 'Chats in this folder start in its directory')
         set_message_authors(form_data.chat, user)
         touch = 'history' in form_data.chat or 'messages' in form_data.chat
+        title_before = chat.title
         chat = await Chats.update_chat_by_id(id, form_data.chat, db=db, touch=touch)
+        if chat is not None and 'title' in form_data.chat and chat.title != title_before:
+            await petal_titles.renamed(id, title_before, chat.title)  # 📜 A53 · Petal never names it again
         if form_data.variables is not None:
             chat = (
                 await Chats.update_chat_variables_by_id(

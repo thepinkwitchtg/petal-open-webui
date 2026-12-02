@@ -36,6 +36,7 @@ import {
 	stopPetalStream,
 	unlockPetalStream,
 	voiceNow,
+	voiceThread,
 	type FollowSegment
 } from '$lib/utils/petalStream';
 import { playReply, replyOf, setLivePlayer, stopAllVoice, voiceUI } from '$lib/utils/petal-voice';
@@ -263,6 +264,10 @@ type PickRead = {
 };
 let reading: PickRead | null = null;
 const readThrough = new Set<string>(); // both sides of a pick read to the end (ids only, in memory)
+// 🍒 A53 · replies her voice carried to their last word, this visit: the first side of a pick once its stream moved on
+// to the other, and any reply whose thread ended by itself (her tap, the bubble, a turn) · ids only, in memory
+const heardTo = new Set<string>();
+const heardToEnd = (id: string) => heardTo.has(id);
 export const readingNow = () =>
 	reading ? { a: reading.a, b: reading.b, turn: reading.turn, chosen: reading.chosen } : null;
 
@@ -501,7 +506,10 @@ function nextTurn(p: PickRead) {
 
 /** her 💗 (Chat, the moment she picks): did her voice take care of it? (after-she-finishes plays it when not)
  *  · the one she's hearing (its cue included): nothing changes · the other speaking, opening or waiting: it stops
- *    at once and the chosen one plays from its start · both read through already: nothing replays */
+ *    at once and the chosen one plays from its start · both read through already: nothing replays
+ *  · 🍒 A53 · once nothing reads: one she already heard to its end (the pick's stream moved past it, her own tap, the
+ *    bubble) is kept, never replayed · one she hasn't heard yet plays from its start (after-she-finishes) · while
+ *    the other side speaks, her 💗 still switches to the chosen one from its start (A38) */
 export function picked(id: string): boolean {
 	const p = reading;
 	if (p && (id === p.a || id === p.b)) {
@@ -527,6 +535,11 @@ export function picked(id: string): boolean {
 	if (readThrough.has(id)) {
 		handled.add(id);
 		why('picked after both were read: nothing replays', id);
+		return true;
+	}
+	if (heardToEnd(id)) {
+		handled.add(id); // 🍒 A53 · she heard it to its end (her tap, the bubble): keeping it never replays it
+		why('picked one heard to its end: nothing replays', id);
 		return true;
 	}
 	return false;
@@ -701,11 +714,18 @@ export function installAutoplay() {
 		was = ui.state;
 		wasId = ui.message_id;
 	});
+	// 🍒 A53 · a reply her voice carried to its last word by itself (never a quote said alone): keeping it never replays it
+	voiceThread.subscribe((t) => {
+		if (t?.state === 'ended' && t.why === 'natural' && t.message_id && t.kind !== 'line') heardTo.add(t.message_id);
+	});
 	voiceNow.subscribe((v) => {
 		// 🧵 A45 · 🍒 one stream reads both sides: the other side is heard once the player reaches it, never before
 		// (stopped before it, her 💗 on it still plays it after she finishes)
 		const both = writing?.both && writing.pick && writing.stream && v.id === writing.stream ? writing.pick : null;
-		if (both && v.message_id === both.b) markHeard(both.b);
+		if (both && v.message_id === both.b) {
+			markHeard(both.b);
+			heardTo.add(both.a); // 🍒 A53 · the stream moved on: the first side was heard to its end
+		}
 		// 🧵 A46 · another way in took her voice from a stream: its end, said without any idle between the two
 		if (v.replaced) voiceEnded(v.replaced);
 		if (v.state !== 'idle') return;

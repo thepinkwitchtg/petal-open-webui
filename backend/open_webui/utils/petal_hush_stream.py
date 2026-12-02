@@ -30,6 +30,15 @@ A52 · a calmer line:
   · stray markdown is cleaned gently (`unmark`): a quote (`> "…"`, from her Honeyfeed habit) becomes a flag the
     page draws as a pink quote, never a raw `>`; emphasis, code and strike marks fall away; a link keeps its words;
     a heading's # and a list's marker leave. the same rules on the stream and on the whole answer
+
+A53 · hush grows and speaks markdown:
+  · her light markdown is kept as marks (`markdown`): **bold** · __bold__ · *italic* · _italic_ · `code`, over the
+    text with every marker let go, nested as she nests them ([[start, end, kind]], kind b · i · code). the page draws
+    them styled; a marker never shows. a marker that never closes, or crosses another, lets its words stay plain,
+    never half-styled. while she's still writing, a marker at the very end waits for the next letter, and a code span
+    still open waits for its closing backticks (it shows once it closes)
+  · the guard's default is off (A53): a line that fits the grown field (a few rows) is never cut; past the grown
+    field's cap it's let go gracefully at a word, as measure does at one row (the route passes the cap)
 """
 
 from __future__ import annotations
@@ -61,10 +70,9 @@ ENDS = '.!?~…'  # a line let go right after one of these needs no ellipsis
 LET_GO = ' ,;:–—-·'  # what a trimmed line lets go of at its end before the ellipsis
 
 
-def unmark(line: str, done: bool = True) -> tuple[str, bool]:
-    """(line, quote) · her line with stray markdown let go: a quote marker becomes the flag (the page draws a pink
-    quote), emphasis / code / strike marks fall away, a link keeps its words, a heading's # and a list marker leave,
-    a tag (<br>, <i>) leaves. while she's still writing (done False), a link or a tag not closed yet is held"""
+def _prepare(line: str, done: bool) -> tuple[str, bool]:
+    """the line before its marks are read: a quote marker becomes the flag, a heading's # and a list marker leave, a
+    link keeps its words, a tag leaves · while she's still writing, a link or a tag not closed yet is held"""
     quote = False
     m = QUOTE.match(line)
     if m:
@@ -81,25 +89,136 @@ def unmark(line: str, done: bool = True) -> tuple[str, bool]:
             line = line[:k]
         elif line.endswith('<'):
             line = line[:-1]
-    line = TAG.sub('', line)
-    out, i = [], 0
-    while i < len(line):
+    return TAG.sub('', line), quote
+
+
+def markdown(line: str, done: bool = True) -> tuple[str, list, bool]:
+    """🌸 A53 · (text, marks, quote) · her words with every marker let go, her light markdown kept as marks over them:
+    [[start, end, kind]], kind b (**…** · __…__) · i (*…* · _…_) · code (`…`), nested as she nests them · a marker
+    that never closes, or crosses another, styles nothing (its words stay plain) and never shows · snake_case keeps
+    its own underscores, code its own words · while she's still writing (done False), a marker run at the very end
+    waits for the next letter and a code span still open waits for its closing backticks"""
+    line, quote = _prepare(line, done)
+    out: list = []
+    marks: list = []
+    stack: list = []  # openers still waiting: [char, run left, where in the text]
+
+    def put(chars: str) -> None:
+        for c in chars:
+            if c in ' \t' and out and out[-1] in ' \t':
+                continue  # a marker let go between two spaces never leaves two
+            out.append(c)
+
+    i, n = 0, len(line)
+    while i < n:
         ch = line[i]
-        if ch == '\\' and i + 1 < len(line) and line[i + 1] in ESCAPABLE:
-            out.append(line[i + 1])
-            i += 2
+        if ch == '\\' and i + 1 < n and line[i + 1] in ESCAPABLE:
+            if line[i + 1] not in '*_`>':
+                put(line[i + 1])  # an escaped mark that isn't hers to hide shows as itself
+            i += 2  # an escaped * _ ` > leaves too: a raw one never shows
             continue
-        if ch in '*`':
-            i += 1
+        if ch == '`':
+            j = i
+            while j < n and line[j] == '`':
+                j += 1
+            run, k, close = j - i, j, -1
+            while k < n:  # a closing run of exactly as many backticks
+                if line[k] == '`':
+                    e = k
+                    while e < n and line[e] == '`':
+                        e += 1
+                    if e - k == run:
+                        close = k
+                        break
+                    k = e
+                else:
+                    k += 1
+            if close >= 0:
+                start = len(out)
+                put(line[j:close])
+                if len(out) > start:
+                    marks.append([start, len(out), 'code'])
+                i = close + run
+                continue
+            if not done:
+                break  # a code span still being written: held from its backticks (it shows once it closes)
+            i = j  # never closed: its backticks leave, its words stay plain
             continue
         if line.startswith('~~', i):
             i += 2
             continue
-        out.append(ch)
+        if ch in '*_':
+            j = i
+            while j < n and line[j] == ch:
+                j += 1
+            if not done and j == n:
+                break  # a marker run at the very end: it waits for the letter after it
+            run = j - i
+            before = out[-1] if out else ''
+            after = line[j] if j < n else ''
+            if ch == '_' and before.isalnum() and after.isalnum():
+                put(line[i:j])  # snake_case keeps its own
+                i = j
+                continue
+            can_open = bool(after) and not after.isspace() and not (ch == '_' and before.isalnum())
+            can_close = bool(before) and not before.isspace() and not (ch == '_' and after.isalnum())
+            pos = len(out)
+            if can_close:
+                while run:
+                    # the nearest opener of the same mark: a single closes a single, a double a double (a triple run
+                    # can give or take either) · anything opened after it and still open never styles
+                    k = len(stack) - 1
+                    while k >= 0 and not (stack[k][0] == ch and (stack[k][1] == run or stack[k][1] >= 3 or run >= 3)):
+                        k -= 1
+                    if k < 0:
+                        break
+                    del stack[k + 1:]  # openers crossed inside it never style: plain, never half-styled
+                    opener = stack[-1]
+                    use = 2 if run >= 2 and opener[1] >= 2 else 1
+                    if pos > opener[2]:
+                        marks.append([opener[2], pos, 'b' if use == 2 else 'i'])
+                    run -= use
+                    opener[1] -= use
+                    if not opener[1]:
+                        stack.pop()
+            if run and can_open:
+                stack.append([ch, run, pos])
+            i = j  # whatever is left of the run leaves: a raw * or _ never shows
+            continue
+        put(ch)
         i += 1
-    line = UNDERSCORES.sub('', ''.join(out))
-    line = re.sub(r'[ \t]{2,}', ' ', line)
-    return line, quote
+    marks.sort(key=lambda m: (m[0], -m[1]))
+    return ''.join(out), marks, quote
+
+
+def unmark(line: str, done: bool = True) -> tuple[str, bool]:
+    """(line, quote) · her line with stray markdown let go (A52), read through `markdown` since A53: a quote marker
+    becomes the flag, emphasis / code / strike marks fall away, a link keeps its words, a heading's # and a list marker
+    leave, a tag (<br>, <i>) leaves. while she's still writing (done False), a link or a tag not closed yet is held"""
+    text, _marks, quote = markdown(line, done)
+    return text, quote
+
+
+def shift_marks(marks: list, start: int, length: int) -> list:
+    """🌸 A53 · the marks of text[start:start + length], counted from its new start (a mark cut off ends there)"""
+    out = []
+    for a, b, kind in marks:
+        a2, b2 = max(a - start, 0), min(b - start, length)
+        if b2 > a2:
+            out.append([a2, b2, kind])
+    return out
+
+
+def strip_marked(text: str, marks: list, chars: str, left: bool = True, right: bool = True) -> tuple[str, list]:
+    """🌸 A53 · str.strip(chars) on one side or both, its marks following the words"""
+    s, e = 0, len(text)
+    if left:
+        while s < e and text[s] in chars:
+            s += 1
+    if right:
+        while e > s and text[e - 1] in chars:
+            e -= 1
+    return text[s:e], shift_marks(marks, s, e - s)
 
 
 def fits(line: str, max_chars: int, max_words: int) -> bool:
@@ -131,9 +250,34 @@ def trim(line: str, max_chars: int, max_words: int) -> str:
     return kept if kept[-1] in ENDS else kept + ELLIPSIS
 
 
+def fit_prefix(line: str, max_chars: int, max_words: int, room: int = 1) -> int:
+    """🌸 A53 · how much of `line` its whole words fill with `room` kept for an ellipsis: an index, so the text kept is
+    always a prefix of the line (its marks keep their places) · a line that fits whole, room included, keeps it all"""
+    if len(line) + room <= max_chars and len(line.split()) <= max_words:
+        return len(line)
+    end, words = 0, 0
+    for m in re.finditer(r'\S+', line):
+        if words + 1 > max_words or m.end() + room > max_chars:
+            break
+        end, words = m.end(), words + 1
+    return end
+
+
+def trim_marked(line: str, marks: list, max_chars: int, max_words: int) -> tuple[str, list]:
+    """🌸 A53 · the graceful cut with her marks: they keep their words, and stop where the line stops"""
+    if fits(line, max_chars, max_words):
+        return line, marks
+    end = fit_prefix(line, max_chars, max_words)
+    kept = line[:end].rstrip(LET_GO)
+    if not kept:
+        kept = line[: max(1, max_chars - 1)].rstrip(LET_GO)
+    cut = shift_marks(marks, 0, len(kept))
+    return (kept if kept and kept[-1] in ENDS else kept + ELLIPSIS), cut
+
+
 def guard_of(value) -> str:
-    """her length guard: measure (the default) · ask · off"""
-    return value if value in GUARDS else 'measure'
+    """her length guard: off (the default since A53: never cut while it fits the grown field) · measure · ask"""
+    return value if value in GUARDS else 'off'
 
 
 def _partial_tag_tail(text: str) -> int:
@@ -166,11 +310,13 @@ class LineCut:
     """feed it what the model writes, piece by piece; read `visible` after each piece
 
     visible: the part of the line already certain (a prefix of the final clean line, as a rule)
+    marks:   🌸 A53 · her markdown over `visible` ([[start, end, kind]]: b · i · code), closed spans only
     done:    the first line has ended (a newline after her words): nothing more belongs to it
     over:    the line is already past max_chars or max_words: it can only be trimmed, never fit
-    quote:   🌸 A52 · her line is a markdown quote (> "…"): the page draws it as a pink quote
+    quote:   🌸 A52 · her line is a markdown quote (> "…"): the page draws it as her display quote
     guard:   🌸 A52 · measure (whole words only, never one the trim would let go) · ask (the line as it comes, the
-             route asks again when it's over) · off (no limit: the line is as long as she writes it)
+             route asks again when it's over) · off (no limit: the line is as long as she writes it · A53: the route
+             reads off as measure at the grown field's cap, so a line that fits is never cut)
     """
 
     def __init__(self, max_chars: int = 72, max_words: int = 14, guard: str = 'ask'):
@@ -181,6 +327,7 @@ class LineCut:
         self.max_words = max_words
         self.text = ''
         self.visible = ''
+        self.marks: list = []
         self.done = False
         self.over = False
         self.quote = False
@@ -210,17 +357,21 @@ class LineCut:
             line = line[label.end():]
         elif not done and _maybe_label(line):
             return  # it may still be a label: held (a few letters, or a line opening on "here")
-        line, self.quote = unmark(line, done)  # 🌸 A52 · a quote is a flag, stray markdown falls away
-        line = line.lstrip(STRIP).lstrip()
-        line = line.strip(STRIP).strip() if done else line.rstrip(STRIP).rstrip()
+        # 🌸 A52 · a quote is a flag · A53 · her markdown kept as marks over the words (a marker never shows)
+        line, marks, self.quote = markdown(line, done)
+        line, marks = strip_marked(line, marks, STRIP + ' ', right=False)
+        line, marks = strip_marked(line, marks, STRIP + ' ', left=False)  # (still writing: a closing quote waits)
         over = len(line) > self.max_chars or len(line.split()) > self.max_words
         if self.guard == 'measure':
             # 🌸 A52 · only whole words she will keep: a word still arriving waits for its space (or her line's end),
             # and a word the trim would let go is never shown (her field is never rewritten in front of her)
-            whole = line if done else line[: max(line.rfind(' '), 0)].rstrip()
-            line = fit_words(whole, self.max_chars, self.max_words, room=1 if (over or not done) else 0)
-            line = line.rstrip(STRIP).rstrip() if not done else line
+            whole = len(line) if done else len(line[: max(line.rfind(' '), 0)].rstrip())
+            end = fit_prefix(line[:whole], self.max_chars, self.max_words, room=1 if (over or not done) else 0)
+            line, marks = line[:end], shift_marks(marks, 0, end)
+            if not done:
+                line, marks = strip_marked(line, marks, STRIP + ' ', left=False)
         self.visible = line
+        self.marks = marks
         self.done = done and bool(line)
         if over:
             self.over = True

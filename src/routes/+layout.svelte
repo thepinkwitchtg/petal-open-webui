@@ -44,6 +44,7 @@
 		desktopEvent
 	} from '$lib/stores';
 	import { refreshChatList, setChatTitle } from '$lib/stores/chatList';
+	import { onPetalTitle } from '$lib/utils/petal-titles'; // 📜 A53 · her titles land quietly
 	import { cachedChats, pendingChatRequest } from '$lib/stores/chatCache';
 	import { clearFolderStates } from '$lib/stores/folderStates';
 	import { getFileContentById } from '$lib/apis/files';
@@ -507,6 +508,8 @@
 		// 🌊 A-REBASE2 · the server's copy moved (her stream spoke in it): 0.13.5's quick reopen would show a
 		// cached copy without her words, so the next open reads the server's
 		if (type === 'chat:reload' && event.chat_id) cachedChats.delete(event.chat_id);
+		// 📜 A53 · Petal named a chat: patched where it shows, quietly (no refetch, no reorder, no toast)
+		if (type === 'petal:title') return onPetalTitle(event.chat_id, data);
 
 		// Calendar alerts are not chat-scoped, handle before chat_id checks
 		if (type === 'calendar:alert' && data) {

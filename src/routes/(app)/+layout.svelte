@@ -18,6 +18,7 @@
 	import { setAppFontFamily, setTextScale } from '$lib/utils/text-scale';
 	import { reportBattery } from '$lib/utils/petal-battery'; // 🔋 petal-live hears this device's battery (A19)
 	import PetalVeilMark from '$lib/components/petal/PetalVeilMark.svelte'; // 🌙 A50 · the open floor's mark, every page
+	import PetalTitles from '$lib/components/petal/PetalTitles.svelte'; // 📜 A53 · one chat's titles, one sheet
 
 	import { WEBUI_VERSION, WEBUI_API_BASE_URL, WEBUI_BUILD_CHANNEL } from '$lib/constants';
 	import { compareVersion } from '$lib/utils';
@@ -526,7 +527,7 @@
 				<Sidebar />
 
 				{#if loaded}
-					{#if $user?.role === 'admin'}<PetalVeilMark />{/if}
+					{#if $user?.role === 'admin'}<PetalVeilMark /><PetalTitles />{/if}
 					<main class="contents">
 						<div id="main-content" tabindex="-1" class="sr-only left-0 top-0"></div>
 						{#if routeHasTabs || usePageTabs}

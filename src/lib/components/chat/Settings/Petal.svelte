@@ -12,6 +12,8 @@
 	// A37 · her voice plays on its own (utils/petal-autoplay.ts): off · after she finishes · as she writes (default),
 	// chosen per device (this browser only); on the phone only with earphones (🎧 by the mic, or the rig's route)
 	// A48 · her voice's diary + her controls: a door to /petal/voice (the keeper's)
+	// A53 · 📜 titles: Petal names her chats as they grow (utils/petal-titles.ts); her rhythm here, her ask (the md
+	// the rig reads, hers wins) in a big field with a full editor, the keeper's only
 	import { getContext, onMount } from 'svelte';
 	import type { Writable } from 'svelte/store';
 
@@ -32,6 +34,9 @@
 		type FusionRules
 	} from '$lib/utils/petal-fusion';
 	import Switch from '$lib/components/common/Switch.svelte';
+	import ValveText from '$lib/components/common/Valves/ValveText.svelte';
+	import { getTitleAsk, letGoTitleAsk, putTitleAsk, type TitleAsk } from '$lib/apis/petal-titles';
+	import { GAP_CHOICES, TURN_CHOICES, titlesOf, type TitleRules } from '$lib/utils/petal-titles';
 	import {
 		audioRoute,
 		autoMode,
@@ -205,6 +210,7 @@
 	onMount(() => {
 		loadModes();
 		if (keeper) void loadShelf();
+		if (keeper) void loadAsk(); // 📜 A53
 		void loadFusionNow();
 	});
 
@@ -222,6 +228,77 @@
 		const voice = (($settings as Record<string, unknown>)?.petalVoice as Record<string, unknown> | undefined) ?? {};
 		saveSettings({ petalVoice: { ...voice, mark: on } });
 	};
+	// 📜 A53 · her titles: the rhythm (synced) and her ask (the rig's md: her copy wins)
+	let titles: TitleRules = titlesOf($settings);
+	const saveTitles = () => {
+		titles = titlesOf({ petalTitles: titles }); // kept inside its ranges before it leaves
+		saveSettings({ petalTitles: titles });
+	};
+	const hours = (h: number) =>
+		h >= 24 && h % 24 === 0
+			? `${h / 24} ${h === 24 ? $i18n.t('day') : $i18n.t('days')}`
+			: `${h} ${$i18n.t('h')}`;
+	$: turnGroups = [
+		{
+			items: [...new Set([...TURN_CHOICES, titles.turns])]
+				.sort((a, b) => a - b)
+				.map((n) => ({ value: String(n), label: `${n} ${n === 1 ? $i18n.t('reply') : $i18n.t('replies')}` }))
+		}
+	];
+	$: gapGroups = [
+		{
+			items: [...new Set([...GAP_CHOICES, titles.gap_h])]
+				.sort((a, b) => a - b)
+				.map((h) => ({ value: String(h), label: hours(h) }))
+		}
+	];
+	let ask: TitleAsk | null = null;
+	let askText = '';
+	let askErr = '';
+	let askSaved = false;
+	const loadAsk = async () => {
+		try {
+			ask = await getTitleAsk(localStorage.token);
+			askText = ask.text;
+			askErr = '';
+		} catch (e) {
+			askErr = String((e as Error)?.message ?? e);
+		}
+	};
+	const saveAsk = async () => {
+		if (!ask || askText === ask.text) return;
+		try {
+			ask = await putTitleAsk(localStorage.token, askText);
+			askText = ask.text;
+			askErr = '';
+			askSaved = true;
+		} catch (e) {
+			askErr = String((e as Error)?.message ?? e);
+		}
+	};
+	const letGoAsk = async () => {
+		try {
+			ask = await letGoTitleAsk(localStorage.token);
+			askText = ask.text;
+			askErr = '';
+			askSaved = false;
+		} catch (e) {
+			askErr = String((e as Error)?.message ?? e);
+		}
+	};
+	$: slotLine = (ask?.slots ?? []).map((n) => '{' + '{' + n + '}' + '}').join(' · ');
+	$: askLine = !ask
+		? ''
+		: ask.by === 'shipped'
+			? $i18n.t('The shipped words: edit them and they become yours.')
+			: ask.words_empty
+				? $i18n.t('Yours · empty: Petal writes no titles.')
+				: ask.identical
+					? $i18n.t('Yours · identical to the shipped words.')
+					: ask.stale
+						? $i18n.t('Yours · the shipped words moved since you copied them.')
+						: $i18n.t('Yours.');
+
 	const cueField =
 		'h-7 w-28 rounded-lg border border-gray-100/50 bg-gray-50/40 px-2 text-xs text-gray-700 outline-hidden transition-colors focus:border-blue-400 dark:border-white/[0.04] dark:bg-white/[0.03] dark:text-gray-300 dark:focus:border-blue-500';
 	const field =
@@ -248,6 +325,104 @@
 				}}
 			/>
 		</UserSettingRow>
+	</UserSettingSection>
+
+	<UserSettingSection title={$i18n.t('📜 Titles · names that grow')}>
+		<UserSettingRow
+			description={$i18n.t(
+				'Petal names each chat herself after her first reply, and names it again as it grows. A chat you rename yourself keeps your name: its 📜 in the chat menu can hand it back.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Petal names my chats')}</span>
+			<Switch
+				ariaLabelledbyId={labelId}
+				ariaLabel={$i18n.t('Petal names my chats')}
+				bind:state={titles.on}
+				on:change={saveTitles}
+			/>
+		</UserSettingRow>
+
+		<UserSettingRow label={$i18n.t('Again after')} let:labelId>
+			<div class="flex flex-wrap items-center justify-end gap-1.5 text-xs text-gray-400 dark:text-gray-600">
+				<PetalSelect
+					id="petal-titles-turns"
+					ariaLabelledby={labelId}
+					value={String(titles.turns)}
+					groups={turnGroups}
+					disabled={!titles.on}
+					onChange={(v) => {
+						titles = { ...titles, turns: Number(v) };
+						saveTitles();
+					}}
+				/>
+				{$i18n.t('or a return after')}
+				<PetalSelect
+					id="petal-titles-gap"
+					ariaLabel={$i18n.t('or a return after')}
+					value={String(titles.gap_h)}
+					groups={gapGroups}
+					disabled={!titles.on}
+					onChange={(v) => {
+						titles = { ...titles, gap_h: Number(v) };
+						saveTitles();
+					}}
+				/>
+			</div>
+		</UserSettingRow>
+
+		<UserSettingRow
+			description={$i18n.t(
+				'Chats from before her titles keep their names unless you say: an old rename of yours can’t be told apart from OWUI’s own titles.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Older chats too')}</span>
+			<Switch
+				ariaLabelledbyId={labelId}
+				ariaLabel={$i18n.t('Older chats too')}
+				bind:state={titles.older}
+				disabled={!titles.on}
+				on:change={saveTitles}
+			/>
+		</UserSettingRow>
+
+		{#if keeper}
+			<div class="flex flex-col gap-1.5 py-1.5" data-petal-titles-ask>
+				<div class="flex items-center gap-2">
+					<div class="flex-1 text-sm">{$i18n.t('Her title ask')}</div>
+					{#if ask?.by === 'yours'}
+						<button
+							type="button"
+							class="px-3 py-1.5 text-xs rounded-full border border-gray-200 dark:border-gray-800"
+							title={$i18n.t('Your copy moves aside (never deleted) and the shipped words speak again')}
+							data-petal-titles-letgo
+							on:click={letGoAsk}>↺ {$i18n.t('Shipped words')}</button
+						>
+					{/if}
+				</div>
+				{#if ask}
+					<ValveText
+						id="petal-titles-ask"
+						label={$i18n.t('Her title ask')}
+						bind:value={askText}
+						on:change={saveAsk}
+					/>
+				{/if}
+				<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-petal-titles-ask-line>
+					{#if askErr}
+						{$i18n.t('The ask could not be read or saved')} ({askErr})
+					{:else if ask}
+						{askLine}{askSaved ? ` · ${$i18n.t('saved')}` : ''} · {$i18n.t(
+							'She reads the whole conversation first, then these words. Facts by slot:'
+						)}
+						{slotLine}
+					{:else}
+						{$i18n.t('Reading her ask…')}
+					{/if}
+				</p>
+			</div>
+		{/if}
 	</UserSettingSection>
 
 	<UserSettingSection title={$i18n.t('🔈 Voice · heard without a click')}>

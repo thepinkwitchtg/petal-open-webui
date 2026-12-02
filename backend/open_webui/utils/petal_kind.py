@@ -3,10 +3,11 @@
 ──────────────────────────────────────────────────────────────────────────────────────────────
 OWUI's own turns reach petal-wellspring as `Python/<v> aiohttp/<v>`, so every one of them read as Lily's turn: her
 hush and her stream too, and Anamnesis II paused for each of them (ANA-GUEST: "busy = her turn"). the wellspring
-knows a header for that (W-INFLIGHT: chat · whisper · stream · task · worker · test); the fork now names two:
+knows a header for that (W-INFLIGHT: chat · whisper · stream · task · worker · test); the fork names three:
 
   hush      a whisper she'll find in her empty chat field (tasks.py's hush block: task "petal_hush")  →  whisper
   Stream    Petal speaking first in a chat opened to it (routers/petal_lounge.py: metadata petal_stream)  →  stream
+  titles    Petal naming one of her chats (utils/petal_titles.py: task "petal_titles", A53)  →  task
 
 every other turn goes as it always did (no header: the wellspring reads it as hers, the safe side). the header is
 stamped on every call that reaches the model through routers/openai.py's one door, so nothing else needs to know.
@@ -16,18 +17,20 @@ HEADER = 'X-Petal-Kind'
 
 
 def kind_of(metadata) -> str | None:
-    """whisper (hush) · stream (her Stream) · None: a turn of hers, as before"""
+    """whisper (hush) · stream (her Stream) · task (her titles) · None: a turn of hers, as before"""
     if not isinstance(metadata, dict):
         return None
     if metadata.get('task') == 'petal_hush':
         return 'whisper'
+    if metadata.get('task') == 'petal_titles':  # 📜 A53
+        return 'task'
     if isinstance(metadata.get('petal_stream'), dict):
         return 'stream'
     return None
 
 
 def stamp(headers, metadata):
-    """the request's headers, named when it's hush or her Stream (never anything else changes)"""
+    """the request's headers, named when it's hush, her Stream or her titles (never anything else changes)"""
     k = kind_of(metadata)
     if k and isinstance(headers, dict):
         headers[HEADER] = k

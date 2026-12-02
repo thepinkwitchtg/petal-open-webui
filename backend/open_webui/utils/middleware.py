@@ -85,6 +85,7 @@ from open_webui.utils import petal_pick  # 🍒 A29 · a pick's second reply nev
 from open_webui.utils import petal_memory  # 🪶 A52 · the after-note stays outside OWUI's memory block
 from open_webui.utils import petal_lounge  # 🌊 A43 · the spoke-first line
 from open_webui.utils import petal_follow  # 🧵 A45 · her voice follows replies on the rig
+from open_webui.utils import petal_titles  # 📜 A53 · Petal names her chats as they grow
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.access_control.files import get_owner_accessible_folder_files
 from open_webui.utils.access_control.folders import has_folder_access
@@ -4344,6 +4345,7 @@ async def non_streaming_chat_response_handler(response, ctx):
                     }
                     await outlet_filter_handler(ctx)
                     await background_tasks_handler(ctx)
+                    petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
 
             response = build_response_object(response, merge_events_into_response(response_data, events))
         except Exception as e:
@@ -6731,6 +6733,7 @@ async def streaming_chat_response_handler(response, ctx):
                 }
                 await outlet_filter_handler(ctx)
                 await background_tasks_handler(ctx)
+                petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
             except asyncio.CancelledError:
                 log.warning('Task was cancelled!')
 

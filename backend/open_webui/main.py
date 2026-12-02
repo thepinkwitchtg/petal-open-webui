@@ -160,11 +160,13 @@ from open_webui.routers import petal_thumbs  # 👍🏻 one verdict per reply, i
 from open_webui.routers import petal_shelf  # 💗 what her shelf offers as a pull (A30 · arms)
 from open_webui.routers import petal_lounge  # 🌊 Petal Stream (A41): she speaks on her own, in a chat opened to it
 from open_webui.routers import petal_voice  # 🎙️ her voice's diary + her controls (A48)
+from open_webui.routers import petal_titles  # 📜 Petal names her chats, and their names grow (A53)
 from open_webui.utils import petal_hush_guard  # 🌸 A49 · names an older hush block than the page needs, at boot
 from open_webui.utils import petal_temp_chats  # 🧪 contract 0's times-only counter
 from open_webui.utils import petal_gentle_stop  # 🌙 contract 8 · the outlet waits while Petal is tucked in
 from open_webui.utils import petal_state  # 🌸👁 what Petal sees of Lily's state (climaxes, thumbs, the trail)
 from open_webui.utils import petal_pick  # 🍒 A29 · two replies, one frame: the pair generator
+from open_webui.utils import petal_titles as petal_titles_core  # 📜 A53 · OWUI's titler rests while hers grow
 from open_webui.utils.petal_skin_cache import PetalSkinRevalidate  # 🌸 the skin always asks before reuse
 from open_webui.routers import (
     apps,
@@ -876,6 +878,8 @@ app.include_router(petal_thumbs.router, prefix='/api/v1/petal', tags=['petal'])
 app.include_router(petal_shelf.router, prefix='/api/v1/petal', tags=['petal'])
 app.include_router(petal_lounge.router, prefix='/api/v1/petal', tags=['petal'])
 app.include_router(petal_voice.router, prefix='/api/v1/petal', tags=['petal'])
+app.include_router(petal_titles.router, prefix='/api/v1/petal', tags=['petal'])
+petal_titles_core.at_boot()  # 📜 A53 · her titles' store, and when they began to grow
 petal_hush_guard.check_at_boot()  # 🌸 A49 · tasks.py's hush block vs the page's hush.js, said in the log
 app.include_router(notes.router, prefix='/api/v1/notes', tags=['notes'])
 app.include_router(search.router, prefix='/api/v1/search', tags=['search'])
@@ -1482,6 +1486,11 @@ async def chat_completion(
             initial_title_generation = tasks.pop(TASKS.TITLE_GENERATION)
         elif is_new_chat and agent_model:
             initial_title_generation = False  # Still give agent chats a first-message title.
+        if petal_titles_core.takes_over(user):  # 📜 A53 · Petal names her chats: OWUI's titler rests, the first
+            if initial_title_generation:  # message stands as a placeholder until her first title
+                initial_title_generation = False
+            if tasks and tasks.get(TASKS.TITLE_GENERATION):
+                tasks[TASKS.TITLE_GENERATION] = False
 
         if metadata.get('chat_id') and user:
             chat_id = metadata['chat_id']

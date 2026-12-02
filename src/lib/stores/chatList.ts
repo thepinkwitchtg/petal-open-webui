@@ -146,6 +146,18 @@ export const setChatTitle = (id: string, title: string) => {
 	renameChatTabs(id, title);
 };
 
+// 📜 A53 · a title Petal wrote: patched in place wherever the chat shows (no refetch, so nothing reorders or flashes)
+export const patchChatTitle = (id: string, title: string) => {
+	const patch = (items: ChatListItem[] | null) =>
+		items?.some((c) => c.id === id && c.title !== title)
+			? items.map((c) => (c.id === id ? { ...c, title } : c))
+			: items;
+	chatsStore.update(patch);
+	pinnedChatsStore.update((items) => patch(items) ?? items);
+	recentChatsStore.update(patch);
+	setChatTitle(id, title);
+};
+
 export const refreshSidebar = async (token: string = '') => {
 	await Promise.all([
 		refreshChatList(token, { refreshPinned: true }),

@@ -720,6 +720,14 @@ async def generate_moa_response(request: Request, form_data: dict, user=Depends(
 #           markdown is cleaned the same gentle way (utils/petal_hush_stream.unmark), on the stream and the answer
 #         · facts by slot: {{LISTENING}} (her voice reading a reply) · {{PICK}} (a pick open, her phone's side) ·
 #           [[ … ]] parts that disappear when their slot is empty · {{FACTS}} places her facts lines
+# v0.21 · hush grows and speaks markdown (A53):
+#         · her light markdown rides as marks ("marks": [[start, end, kind]], kind b · i · code) on every line and on
+#           the answer, over the text with every marker let go (utils/petal_hush_stream.markdown): the page draws
+#           them styled, never a raw * _ ` or >; a marker that never closes, or crosses another, styles nothing
+#         · the length guard's default is off: a line that fits the grown field (hush.json grow_rows · grow_rows_phone,
+#           4 rows by default, her one-row dials times its rows) is never cut; past that cap it's let go gracefully at a
+#           word, as measure does at one row (trimmed.at: cap). measure and ask keep their one row, as before
+#         · the pool tells the page grow_rows · grow_rows_phone
 #
 ##################################
 
@@ -1012,7 +1020,8 @@ async def _petal_hush_words_for(request, name):
 
 async def _petal_hush_guard(request):
     """🌸 A52 · (guard, again words, why): her length guard (the filter's valve, else hush.json's `length_guard`),
-    measure by default · ask with her `again` emptied measures instead (there are no words to ask with)"""
+    off by default since A53 (never cut while it fits the grown field) · ask with her `again` emptied measures instead
+    (there are no words to ask with)"""
     got = await _petal_hush_words.words(request.app)
     cfg, _ = _petal_hush_config()
     guard = _petal_hush_stream.guard_of(got['length_guard'] if got['installed'] else cfg.get('length_guard'))
@@ -1141,24 +1150,44 @@ def _petal_hush_limit_values(form_data):
     return {'MAX_CHARS': max_chars, 'MAX_WORDS': max_words}
 
 
-def _petal_hush_first_line(text):
+def _petal_hush_rows(form_data):
+    """🌸 A53 · how many rows her field grows to before a whisper is let go (hush.json: grow_rows · grow_rows_phone)"""
+    cfg, _ = _petal_hush_config()
+    key, default = ('grow_rows_phone', 4) if (form_data or {}).get('device') == 'phone' else ('grow_rows', 4)
+    try:
+        return min(12, max(1, int(cfg.get(key, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _petal_hush_cap(form_data):
+    """🌸 A53 · (chars, words) the grown field holds: her one-row dials, times its rows"""
+    _device, max_chars, max_words = _petal_hush_limits(form_data)
+    rows = _petal_hush_rows(form_data)
+    return max_chars * rows, max_words * rows
+
+
+def _petal_hush_first_line(text, marks=False):
     """(line, None, quote) when her words survive the cleaning, before any length check · (None, why, False) when
     they don't · the same rules as utils/petal_hush_stream.LineCut, kept in step by the tests (A52: stray markdown
-    cleaned gently, a quote becomes a flag)"""
+    cleaned gently, a quote becomes a flag · A53: her markdown kept as marks; marks=True answers them fourth)"""
+    def out(line, why, quote, found=()):
+        return (line, why, quote, list(found)) if marks else (line, why, quote)
+
     if not isinstance(text, str) or not text.strip():
-        return None, 'empty answer (no content — out of tokens while thinking?)', False
+        return out(None, 'empty answer (no content — out of tokens while thinking?)', False)
     if '<think>' in text and '</think>' not in text:
-        return None, 'still thinking when she stopped (unclosed <think>)', False
+        return out(None, 'still thinking when she stopped (unclosed <think>)', False)
     text = _PETAL_HUSH_THINK.sub('', text).split('</think>')[-1]
     lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
     if not lines:
-        return None, 'only thinking, no line after it', False
+        return out(None, 'only thinking, no line after it', False)
     line = re.sub(r"^(line|whisper|here'?s?[^:]*):\s*", '', lines[0], flags=re.I)
-    line, quote = _petal_hush_stream.unmark(line, True)
-    line = line.strip().strip('"“”\'‘’`*_ ').strip()
+    line, found, quote = _petal_hush_stream.markdown(line, True)
+    line, found = _petal_hush_stream.strip_marked(line, found, '"“”\'‘’`*_ ')
     if len(line) < 3:
-        return None, f'too short ({len(line)} chars)', False
-    return line, None, quote
+        return out(None, f'too short ({len(line)} chars)', False)
+    return out(line, None, quote, found)
 
 
 def _petal_hush_clean(text, max_chars=72, max_words=14):
@@ -1173,28 +1202,42 @@ def _petal_hush_clean(text, max_chars=72, max_words=14):
     return line, None
 
 
-def _petal_hush_shape(text, max_chars=72, max_words=14, guard='measure'):
+def _petal_hush_shape(text, max_chars=72, max_words=14, guard='measure', cap=None):
     """🌸 A52 · (line, why, info) under her length guard · measure: a line past the field is let go gracefully at a
     word boundary (info.trimmed, numbers) · ask: too big is a reason (the caller asks once more) · off: no limit ·
-    info.quote: her line was a markdown quote (the page draws it pink)"""
-    line, why, quote = _petal_hush_first_line(text)
+    info.quote: her line was a markdown quote (the page draws it as her display quote)
+    🌸 A53 · info.marks: her markdown over the line ([[start, end, kind]]) · off with a `cap` (chars, words: the grown
+    field's) never cuts a line that fits it; past it the line is let go gracefully, as measure does (info.trimmed.at)"""
+    line, why, quote, marks = _petal_hush_first_line(text, marks=True)
     info = {'quote': True} if quote else {}
     if line is None:
         return None, why, info
+
+    def done(text_, marks_):
+        if marks_:
+            info['marks'] = marks_
+        return text_, None, info
+
     _PETAL_HUSH_GUARD[guard] = _PETAL_HUSH_GUARD.get(guard, 0) + 1
     if guard == 'off':
         if not _petal_hush_stream.fits(line, max_chars, max_words):
             _PETAL_HUSH_GUARD['long'] += 1
             info['long'] = {'chars': len(line), 'words': len(line.split())}
-        return line, None, info
+        if cap and not _petal_hush_stream.fits(line, cap[0], cap[1]):
+            cut, cut_marks = _petal_hush_stream.trim_marked(line, marks, cap[0], cap[1])
+            _PETAL_HUSH_GUARD['trimmed'] += 1
+            info['trimmed'] = {'from_chars': len(line), 'to_chars': len(cut), 'from_words': len(line.split()),
+                               'to_words': len(cut.split()), 'at': 'cap'}
+            return done(cut, cut_marks)
+        return done(line, marks)
     if _petal_hush_stream.fits(line, max_chars, max_words):
-        return line, None, info
+        return done(line, marks)
     if guard == 'measure':
-        cut = _petal_hush_stream.trim(line, max_chars, max_words)
+        cut, cut_marks = _petal_hush_stream.trim_marked(line, marks, max_chars, max_words)
         _PETAL_HUSH_GUARD['trimmed'] += 1
         info['trimmed'] = {'from_chars': len(line), 'to_chars': len(cut), 'from_words': len(line.split()),
                            'to_words': len(cut.split())}
-        return cut, None, info
+        return done(cut, cut_marks)
     if len(line) > max_chars:
         return None, f'too long ({len(line)} chars, max {max_chars})', info
     return None, f'too many words ({len(line.split())}, max {max_words})', info
@@ -1295,10 +1338,11 @@ async def _petal_hush_let_go(iterator) -> None:
 
 
 async def _petal_hush_stream_body(request, user, models, form_data, model_id, picked_by, content, mode, stats,
-                                  device, max_chars, max_words, guard='ask', again=''):
+                                  device, max_chars, max_words, guard='ask', again='', cap=None):
     """🌸 A47 · application/x-ndjson: her line as it becomes certain, then the same answer the JSON route gives ·
     A52: under her length guard (measure: whole words only, a graceful trim, never a second ask · ask: as before ·
-    off: no limit) · a quote rides as a flag on each line"""
+    off: no limit) · a quote rides as a flag on each line · A53: her markdown rides as marks on each line, and off
+    with a cap is measure at the grown field's cap (a line that fits is never cut)"""
     t0 = _petal_time.monotonic()
     label = f'{_petal_hush_base(models, model_id)} · picked from {picked_by}'
     first_ms = None
@@ -1311,11 +1355,14 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
     steps, step_first, step_last, answered_whole = 0, None, None, False
 
     def shown(cut):
-        return _petal_hush_stream.event('line', text=cut.visible, **({'quote': True} if cut.quote else {}))
+        return _petal_hush_stream.event('line', text=cut.visible, **({'quote': True} if cut.quote else {}),
+                                        **({'marks': cut.marks} if cut.marks else {}))
 
+    # 🌸 A53 · off with a cap: the line streams as measure does, at the grown field's cap
+    cut_guard, cut_chars, cut_words = ('measure', cap[0], cap[1]) if guard == 'off' and cap else (guard, max_chars, max_words)
     for attempt in ((1, 2) if guard == 'ask' else (1,)):
         code, body, res = await _petal_hush_ask_stream(request, user, models, model_id, prompt)
-        cut = _petal_hush_stream.LineCut(max_chars, max_words, guard)
+        cut = _petal_hush_stream.LineCut(cut_chars, cut_words, cut_guard)
         seen = {}
         steps, step_first, step_last, answered_whole = 0, None, None, False
         if res is None:
@@ -1336,7 +1383,7 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
                 answered_whole = True
             except (KeyError, IndexError, TypeError, AttributeError):
                 pass
-            if cut.visible and (not cut.over or guard == 'measure'):
+            if cut.visible and (not cut.over or cut_guard == 'measure'):
                 first_ms = first_ms if first_ms is not None else round((_petal_time.monotonic() - t0) * 1000)
                 lines += 1
                 steps, step_first = 1, _petal_time.monotonic()
@@ -1346,11 +1393,11 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
             it = res.body_iterator
             try:
                 async for piece in _petal_hush_stream.deltas(it, seen):
-                    before = (cut.visible, cut.quote)
+                    before = (cut.visible, cut.quote, len(cut.marks))
                     cut.feed(piece)
-                    if cut.over and guard != 'measure':
+                    if cut.over and cut_guard != 'measure':
                         break  # past the field: never shown, the model stops here (ask: she begins again, shorter)
-                    if cut.visible and (cut.visible, cut.quote) != before:
+                    if cut.visible and (cut.visible, cut.quote, len(cut.marks)) != before:
                         now = _petal_time.monotonic()
                         if first_ms is None:
                             first_ms = round((now - t0) * 1000)
@@ -1368,7 +1415,7 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
             finally:
                 await _petal_hush_let_go(it)
         text = cut.text
-        whisper, why, info = _petal_hush_shape(text, max_chars, max_words, guard)
+        whisper, why, info = _petal_hush_shape(text, max_chars, max_words, guard, cap)
         if guard != 'ask':
             break
         too_big = cut.over or (not whisper and bool(why) and why.startswith(('too long', 'too many words')))
@@ -1407,7 +1454,9 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
     out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'streamed': True,
            'how': how, 'guard': guard}  # 🌸 A48 · numbers only: how her line reached the page
     if info.get('quote') and whisper:
-        out['quote'] = True  # 🌸 A52 · the page draws it as a pink quote
+        out['quote'] = True  # 🌸 A52 · the page draws it as her display quote (A53: its gradient, bold)
+    if info.get('marks') and whisper:
+        out['marks'] = info['marks']  # 🌸 A53 · her markdown, drawn styled (a marker never shows)
     if trimmed and whisper:
         out['trimmed'] = trimmed  # 🌸 A52 · numbers only: how much the measure let go
     if not whisper:
@@ -1498,6 +1547,8 @@ async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
         'presence_fade': cfg.get('presence_fade', 60),
         'max_chars': _petal_hush_limits({})[1],
         'max_chars_phone': _petal_hush_limits({'device': 'phone'})[1],
+        'grow_rows': _petal_hush_rows({}),  # 🌸 A53 · the rows her field grows to (then the whisper is let go)
+        'grow_rows_phone': _petal_hush_rows({'device': 'phone'}),
         'pin': cfg.get('pin', True) is not False,
         'reply_read_base': cfg.get('reply_read_base', 2),
         'reply_read_cps': cfg.get('reply_read_cps', 22),
@@ -1727,8 +1778,10 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
             content += '\n\n' + tail
 
     device, max_chars, max_words = _petal_hush_limits(form_data)
-    guard, again, guard_why = await _petal_hush_guard(request)  # 🌸 A52 · measure | ask | off
-    stats.update({'device': device, 'max_chars': max_chars, 'max_words': max_words, 'guard': guard})
+    guard, again, guard_why = await _petal_hush_guard(request)  # 🌸 A52 · measure | ask | off (A53: off first)
+    cap = _petal_hush_cap(form_data)  # 🌸 A53 · what the grown field holds: off never cuts below it
+    stats.update({'device': device, 'max_chars': max_chars, 'max_words': max_words, 'guard': guard, 'cap_chars': cap[0],
+                  'cap_words': cap[1]})
     if guard_why:
         stats['guard_why'] = guard_why
     stop = _petal_gentle_stop()  # a reply wait can be long: look again right before asking
@@ -1738,7 +1791,7 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     if form_data.get('stream') is True:  # 🌸 A47 · her line as she writes it
         return _PetalStreamingResponse(
             _petal_hush_stream_body(request, user, models, form_data, model_id, picked_by, content, mode, stats,
-                                    device, max_chars, max_words, guard, again),
+                                    device, max_chars, max_words, guard, again, cap),
             media_type='application/x-ndjson',
             headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'},
         )
@@ -1761,7 +1814,7 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     except (KeyError, IndexError, TypeError):
         choice, message = {}, {}
     raw = message.get('content')
-    whisper, why, info = _petal_hush_shape(raw, max_chars, max_words, guard)  # 🌸 A52 · under her guard
+    whisper, why, info = _petal_hush_shape(raw, max_chars, max_words, guard, cap)  # 🌸 A52 · under her guard
     if guard == 'ask' and not whisper and why and why.startswith(('too long', 'too many words')):
         # one gentle second ask — her voice, just smaller (the field on a phone is narrow) · her `again` words
         log.info('petal hush[%s]: %s — asking once more, shorter', mode, why)
@@ -1793,7 +1846,9 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
 
     out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'guard': guard}
     if info.get('quote') and whisper:
-        out['quote'] = True  # 🌸 A52 · the page draws it as a pink quote
+        out['quote'] = True  # 🌸 A52 · the page draws it as her display quote (A53: its gradient, bold)
+    if info.get('marks') and whisper:
+        out['marks'] = info['marks']  # 🌸 A53 · her markdown, drawn styled (a marker never shows)
     if info.get('trimmed') and whisper:
         out['trimmed'] = info['trimmed']  # 🌸 A52 · numbers only: how much the measure let go
     if not whisper:

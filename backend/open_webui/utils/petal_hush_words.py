@@ -7,7 +7,7 @@ the hush block (routers/tasks.py) asks here for the words of each moment:
   pin · pulse                          the notes that ride on her next message (the whisper she answered · how she wrote)
   facts                                her lines for what hush knows right now (her voice reading · a pick open)
   avoid · again                        the fresh-words tail · the second ask, shorter (the guard's ask mode only)
-  length_guard                         measure (default) · ask · off (§11.10)
+  length_guard                         off (the default since A53: never cut while it fits the grown field) · measure · ask (§11.10)
 
 her md wins (§11.10):
   · the Petal Hush filter (known among her functions by `PETAL_HUSH_FILTER = True`): its saved valves over its own seed,

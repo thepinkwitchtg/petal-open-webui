@@ -215,6 +215,7 @@
 	import ChevronDown from '../icons/ChevronDown.svelte';
 	import EmbeddedChatHistoryDropdown from './EmbeddedChatHistoryDropdown.svelte';
 	import ChatMenu from '$lib/components/layout/Navbar/Menu.svelte';
+	import { titlesOn } from '$lib/utils/petal-titles'; // 📜 A53
 	import ShareChatModal from './ShareChatModal.svelte';
 	import EllipsisHorizontal from '../icons/EllipsisHorizontal.svelte';
 	import InputVariablesModal from './MessageInput/InputVariablesModal.svelte';
@@ -2822,7 +2823,8 @@
 	) => {
 		const token = localStorage.token;
 		const messages = [{ role: 'user', content }];
-		const autoTitle = $settings?.title?.auto ?? true;
+		const petalNames = titlesOn($settings); // 📜 A53 · Petal names her chats: this page writes no title
+		const autoTitle = !petalNames && ($settings?.title?.auto ?? true);
 		const autoTags = $settings?.autoTags ?? true;
 		const title = autoTitle
 			? await generateTitle(token, modelId, messages, _chatId).catch((error) => {
@@ -2831,7 +2833,7 @@
 				})
 			: null;
 		const savedChat = await getChatById(token, _chatId);
-		if (savedChat.title === initialTitle) {
+		if (!petalNames && savedChat.title === initialTitle) {
 			const updated = await updateChatById(token, _chatId, {
 				title: title || content.slice(0, 100)
 			});
