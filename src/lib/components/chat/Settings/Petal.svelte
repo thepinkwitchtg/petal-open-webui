@@ -14,6 +14,8 @@
 	// A48 · her voice's diary + her controls: a door to /petal/voice (the keeper's)
 	// A53 · 📜 titles: Petal names her chats as they grow (utils/petal-titles.ts); her rhythm here, her ask (the md
 	// the rig reads, hers wins) in a big field with a full editor, the keeper's only
+	// A54 · 💗 the slider comes home (utils/petal-homecoming.ts): after a pause with nothing of hers in OWUI, her 💗
+	// slider goes back to 0 by itself; her switch and how long a pause is here, and a line saying what it watches
 	import { getContext, onMount } from 'svelte';
 	import type { Writable } from 'svelte/store';
 
@@ -37,6 +39,8 @@
 	import ValveText from '$lib/components/common/Valves/ValveText.svelte';
 	import { getTitleAsk, letGoTitleAsk, putTitleAsk, type TitleAsk } from '$lib/apis/petal-titles';
 	import { GAP_CHOICES, TURN_CHOICES, titlesOf, type TitleRules } from '$lib/utils/petal-titles';
+	import { getHomecoming, type HomecomingStatus } from '$lib/apis/petal-homecoming';
+	import { AWAY_CHOICES, awayLabel, homecomingOf, type HomecomingRules } from '$lib/utils/petal-homecoming';
 	import {
 		audioRoute,
 		autoMode,
@@ -211,6 +215,7 @@
 		loadModes();
 		if (keeper) void loadShelf();
 		if (keeper) void loadAsk(); // 📜 A53
+		void loadHome(); // 💗 A54
 		void loadFusionNow();
 	});
 
@@ -228,6 +233,68 @@
 		const voice = (($settings as Record<string, unknown>)?.petalVoice as Record<string, unknown> | undefined) ?? {};
 		saveSettings({ petalVoice: { ...voice, mark: on } });
 	};
+	// 💗 A54 · the slider comes home: her switch and her pause (synced), and what the rig watches (numbers and names)
+	let homecoming: HomecomingRules = homecomingOf($settings);
+	let homeNow: HomecomingStatus | null = null;
+	let homeErr = '';
+	const loadHome = async () => {
+		try {
+			homeNow = await getHomecoming(localStorage.token);
+			homeErr = '';
+		} catch (e) {
+			homeErr = String((e as Error)?.message ?? e);
+		}
+	};
+	const saveHome = () => {
+		homecoming = homecomingOf({ petalHomecoming: homecoming }); // kept inside the rig's range before it leaves
+		saveSettings({ petalHomecoming: homecoming });
+	};
+	$: awayGroups = [
+		{
+			items: [...new Set([...AWAY_CHOICES, homecoming.away_min])]
+				.sort((a, b) => a - b)
+				.map((m) => ({ value: String(m), label: awayLabel(m, $i18n.t) }))
+		}
+	];
+	const ago = (s: number) =>
+		s < 90 ? $i18n.t('just now') : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+	const num = (n: number | null | undefined) => (typeof n === 'number' ? String(Math.round(n * 1000) / 1000) : '?');
+	// what the last homecoming moved: each valve from where it stood, named by its filter when more than one moved
+	const homeFrom = (st: HomecomingStatus) => {
+		const from = st.last_home?.from ?? {};
+		const many = Object.keys(from).length > 1;
+		return Object.entries(from)
+			.flatMap(([fid, valves]) => {
+				const name = st.watches?.find((w) => w.filter === fid)?.name ?? fid;
+				return Object.entries(valves ?? {}).map(([k, v]) => `${many ? `${name} ` : ''}${k} ${num(v)} → 0`);
+			})
+			.join(' · ');
+	};
+	$: homeLine = !homeNow
+		? ''
+		: [
+				homeNow.watches?.length
+					? `${$i18n.t('Watching')} ${homeNow.watches
+							.map(
+								(w) =>
+									`${w.name} · ${Object.entries(w.sliders)
+										.map(([k, v]) => `${k} ${num(v)}`)
+										.join(' · ')}`
+							)
+							.join(' + ')}`
+					: homeNow.why === 'no filter pinned to 💗'
+						? $i18n.t('No filter is pinned to 💗: nothing to bring home')
+						: $i18n.t('The 💗 filter has no strength or pull slider: nothing to bring home'),
+				...(homeNow.seen_ago_s !== null
+					? [`${$i18n.t('seen')} ${ago(homeNow.seen_ago_s)}${homeNow.by ? ` (${$i18n.t(homeNow.by)})` : ''}`]
+					: []),
+				...(homeNow.last_home
+					? [
+							`${$i18n.t('last home after')} ${ago(homeNow.last_home.after_s)}: ${homeFrom(homeNow)}`
+						]
+					: [])
+			].join(' · ');
+
 	// 📜 A53 · her titles: the rhythm (synced) and her ask (the rig's md: her copy wins)
 	let titles: TitleRules = titlesOf($settings);
 	const saveTitles = () => {
@@ -647,6 +714,47 @@
 			{$i18n.t(
 				'Never in temporary chats, internal or subagent turns, tests, while her voice speaks, or twice in a row unless you ask.'
 			)}
+		</p>
+	</UserSettingSection>
+
+	<UserSettingSection title={$i18n.t('💗 The slider comes home · after a pause')}>
+		<UserSettingRow
+			description={$i18n.t(
+				'Picks and their arms assume chat’s pull is 0. After a pause with nothing of yours here (no send, no pick, no typing), your 💗 slider goes back to 0 by itself, before your next message reads it, and a quiet line says so. A closed tab or a sleeping phone counts as away.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Back to 0 after a pause')}</span>
+			<Switch
+				ariaLabelledbyId={labelId}
+				ariaLabel={$i18n.t('Back to 0 after a pause')}
+				bind:state={homecoming.on}
+				on:change={saveHome}
+			/>
+		</UserSettingRow>
+
+		<UserSettingRow label={$i18n.t('A pause is')} let:labelId>
+			<PetalSelect
+				id="petal-homecoming-away"
+				ariaLabelledby={labelId}
+				value={String(homecoming.away_min)}
+				groups={awayGroups}
+				disabled={!homecoming.on}
+				onChange={(v) => {
+					homecoming = { ...homecoming, away_min: Number(v) };
+					saveHome();
+				}}
+			/>
+		</UserSettingRow>
+
+		<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-petal-homecoming-line>
+			{#if homeErr}
+				{$i18n.t('The rig could not be asked')} ({homeErr})
+			{:else if homeNow}
+				{homeLine}
+			{:else}
+				{$i18n.t('Asking the rig…')}
+			{/if}
 		</p>
 	</UserSettingSection>
 

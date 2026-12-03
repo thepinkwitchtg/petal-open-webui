@@ -279,6 +279,9 @@
 		($voiceThread.state === 'loading' || $voiceThread.state === 'playing' || $voiceThread.state === 'paused');
 	$: loadingSpeech = voiceMine && $voiceThread.state === 'loading';
 	$: speaking = voiceMine && !loadingSpeech;
+	// 🧵 A54 · her voice tries a line again (the rig inside the stream, or the page asking the stream again): said quietly
+	const retryLine = (r: { tries: number; wait_s: number; by: 'rig' | 'page' }) =>
+		`${$i18n.t('her voice is trying that line again')}${r.wait_s >= 3 ? ` · ${$i18n.t('in')} ${Math.round(r.wait_s)} s` : ''} · ${r.tries + 1}`;
 
 	let showRateComment = false;
 
@@ -1999,6 +2002,14 @@
 						{/if}
 					</div>
 
+					{#if voiceMine && $voiceThread.retry}
+						<!-- 🧵 A54 · her voice is trying a line again: one quiet line while it tries (it never gives up mid-message) -->
+						<div class="petal-voice-retry" data-petal-voice-retry={message.id} role="status">
+							<span aria-hidden="true">↻</span>
+							<span>{retryLine($voiceThread.retry)}</span>
+						</div>
+					{/if}
+
 					{#if message.done && showRateComment}
 						{#key noteMessage?.annotation?.rating}
 							<RateComment
@@ -2032,6 +2043,17 @@
 {/key}
 
 <style>
+	/* 🧵 A54 · her voice tries a line again: one still line in the chat's quiet tones, under the reply's buttons (it
+	   leaves the moment her voice reaches the line, or she stops it) */
+	.petal-voice-retry {
+		display: flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		margin: 0.1rem 0 0.15rem 0.25rem;
+		font-size: 0.72rem;
+		line-height: 1.3;
+		color: var(--mist, #9a8f98);
+	}
 	/* 👍🏻 A23 · the thumb's quiet mark. saving: a gradient dot that only appears if the save takes longer than
 	   a blink (most land before it shows). failed: a hollow ring; tapping the thumb tries again */
 	.petal-thumb-mark {

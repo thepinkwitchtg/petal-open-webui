@@ -17,6 +17,9 @@
 	// decides when anything moves; a click reveals it and lets her voice say just that line.
 	// 👁 A35: off her screen (or in a hidden tab) the loop holds mid-pass and glides on from there; every star of a
 	// reveal, and every faint star of the gloss, leaves the page the moment its own twinkle ends.
+	// 💗 A54: hush's whisper wears this same quote (`whisper`): the class, the gradient, the glow, the gloss, the face
+	// and the door are these very ones, only set at her field's size and line height (bold, no room around it, no
+	// hairline). hush.js mounts it in its glass through window.petalQuote (utils/petal-whisper-quote.ts)
 	import { onDestroy, setContext } from 'svelte';
 	import { PLAY_MS, enroll, replay, touch } from '$lib/utils/petal-quote-fx';
 	import { speakQuote } from '$lib/utils/petal-voice';
@@ -26,6 +29,8 @@
 	// the quote's words as written, and whether its message is done streaming
 	export let raw = '';
 	export let done = true;
+	// 💗 A54 · a whisper in her chat field (hush's glass): the same quote, in the field's type
+	export let whisper = false;
 
 	setContext('petal-quote', display);
 
@@ -365,6 +370,7 @@
 		bind:this={el}
 		dir="auto"
 		class="petal-quote"
+		class:pq-whisper={whisper}
 		class:pq-reveal={revealing}
 		class:pq-selecting={selecting}
 		style:--pq-play={`${PLAY_MS}ms`}
@@ -814,6 +820,38 @@
 			opacity: 0;
 			transform: scale(0.3) rotate(calc(var(--rot) + 28deg));
 		}
+	}
+
+	/* ── 💗 A54 · a whisper: the same quote at her chat field's size and line height (hush's glass gives it the field's
+	   own) · no room above or below and no hairline, so her words sit where her placeholder sits · bold · at
+	   most the rows her field grows to (the glass's --p-hush-rows), clipped a little wide so the glow and the stars
+	   still show around the words ──────────────────────────────────────────────────────────────────────────────── */
+	.petal-quote.pq-whisper {
+		margin: 0;
+		padding: 0;
+		font-size: inherit;
+		font-weight: 700;
+		line-height: inherit;
+		max-height: calc(var(--p-hush-rows, 4) * 1lh);
+		overflow: clip;
+		overflow-clip-margin: 0.8em;
+	}
+	.petal-quote.pq-whisper::before {
+		content: none;
+	}
+	.petal-quote.pq-whisper .pq-words > :global(p),
+	.petal-quote.pq-whisper .pq-words > :global(p:first-of-type) {
+		margin: 0;
+		font-size: inherit;
+		font-weight: 700;
+		line-height: inherit;
+		text-wrap: pretty;
+	}
+	.petal-quote.pq-whisper .pq-words :global(strong) {
+		font-weight: 800;
+	}
+	.petal-quote.pq-whisper .pq-words :global(.pq-mark) {
+		font-size: 1.12em;
 	}
 
 	/* reduced motion: the resting look, always (the door won't start a reveal or a gloss either) */

@@ -17,6 +17,10 @@
 // until its reply is done and its words have settled · everything moves on the compositor only (transform,
 // opacity) · the gloss steps aside during the quote's reveal and while its words are being selected · reduced
 // motion keeps everything still · each star leaves the page when its twinkle ends
+//
+// A54 · a quote can be on her screen and still unseen: hush's whisper quote rests under the words she's writing (its
+// glass hidden until her field is empty again). `veil(el, true)` holds it exactly as off her screen does (no first
+// reveal, the loop holding mid-pass, its css held), and `veil(el, false)` lets it carry on from there
 import { get } from 'svelte/store';
 import { settings } from '$lib/stores';
 import { battery, batteryLow, watchBattery } from '$lib/utils/petal-battery';
@@ -51,6 +55,7 @@ type Quote = {
 	framed: boolean; // enough of it on screen to reveal
 	onScreen: boolean; // any of it on screen
 	near: boolean; // on screen, or about to scroll in (the gloss's own edge)
+	veiled: boolean; // A54 · on her screen but unseen (a whisper under her own words): it holds as if off screen
 	seen: boolean; // its first reveal has started
 	revealing: boolean;
 	selecting: boolean;
@@ -103,10 +108,10 @@ export function glossLevel(): GlossLevel {
 
 /** the gloss may live on it: settled, not revealing, not being selected */
 const glossy = (q: Quote) => q.settled && !q.revealing && !q.selecting;
-/** she can see its gloss's ground: near her screen, the tab visible */
-const nearSight = (q: Quote) => q.near && !hidden();
-/** she can see it: on her screen, the tab visible */
-const inSight = (q: Quote) => q.onScreen && !hidden();
+/** she can see its gloss's ground: near her screen, the tab visible (A54: and nothing veils it) */
+const nearSight = (q: Quote) => q.near && !q.veiled && !hidden();
+/** she can see it: on her screen, the tab visible (A54: and nothing veils it) */
+const inSight = (q: Quote) => q.onScreen && !q.veiled && !hidden();
 
 const revealingCount = () => {
 	let n = 0;
@@ -260,7 +265,7 @@ const motionAllowed = () => !hidden() && !reducedMotion() && fxMode() !== 'still
 function pump() {
 	if (motionAllowed()) {
 		for (const q of quotes.values()) {
-			if (!q.settled || !q.framed || q.seen || q.revealing) continue;
+			if (!q.settled || !q.framed || q.veiled || q.seen || q.revealing) continue;
 			startReveal(q);
 		}
 	}
@@ -274,7 +279,7 @@ export function holdAwake(_key: string, _on: boolean) {}
 /** her sight of one quote changed (on screen, near, the tab): its css holds or plays on, its reveal's clock waits
  *  or runs, its loop holds or glides */
 function look(q: Quote) {
-	q.el.toggleAttribute('data-petal-offscreen', !q.onScreen);
+	q.el.toggleAttribute('data-petal-offscreen', !q.onScreen || q.veiled);
 	clock(q);
 }
 
@@ -405,6 +410,7 @@ export function enroll(el: HTMLElement, hooks: QuoteHooks): () => void {
 		framed: false,
 		onScreen: false,
 		near: false,
+		veiled: false,
 		seen: false,
 		revealing: false,
 		selecting: false,
@@ -452,11 +458,21 @@ export function touch(el: HTMLElement, raw: string, done: boolean) {
 	}
 }
 
+/** A54 · on her screen, yet unseen (or seen again): a veiled quote holds exactly as one off her screen does, and
+ *  carries on from where it was when the veil lifts (a first reveal that waited plays then) */
+export function veil(el: HTMLElement, veiled: boolean) {
+	const q = quotes.get(el);
+	if (!q || q.veiled === veiled) return;
+	q.veiled = veiled;
+	look(q);
+	pump();
+}
+
 /** a hover, a click or her voice: the reveal once more, if it's settled, on screen and allowed to move.
  *  a hover waits a moment after the last reveal; a click or her voice plays it at once */
 export function replay(el: HTMLElement, insist = false): boolean {
 	const q = quotes.get(el);
-	if (!q || !q.settled || !q.onScreen || !motionAllowed()) return false;
+	if (!q || !q.settled || !q.onScreen || q.veiled || !motionAllowed()) return false;
 	if (q.revealing) return true;
 	if (!insist && Date.now() - q.endedAt < REPLAY_REST_MS) return false;
 	startReveal(q);

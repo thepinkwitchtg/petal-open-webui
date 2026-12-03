@@ -140,6 +140,7 @@
 	import PetalVoiceBubble from './MessageInput/PetalVoiceBubble.svelte'; // 🎙️ her voice, always at hand (slice A19)
 	import PetalEarChip from './MessageInput/PetalEarChip.svelte'; // 🎧 earphones in · ⏹ stop her voice (A37)
 	import PetalHeart from './MessageInput/PetalHeart.svelte'; // 💗 every Petal control under one heart (A39)
+	import { typed as petalTyped } from '$lib/utils/petal-homecoming'; // 💗 A54 · the slider comes home after a pause
 	import { heartPins } from '$lib/utils/petal-heart';
 	import { getChatContext } from '$lib/components/chat/context';
 	import { machineIdOf } from '$lib/utils/machines';
@@ -167,6 +168,7 @@
 	const handleTypingInput = (event: Event) => {
 		const input = event.target as HTMLElement;
 		if (input.isContentEditable) dispatch('typing', Boolean(input.textContent?.trim()));
+		void petalTyped(event); // 💗 A54 · she's here: the rig hears it (once a minute at most); after a pause her slider comes home
 	};
 	export let onWebSearchToggle: Function = () => {};
 

@@ -23,13 +23,23 @@ the stream:  GET /api/v1/audio/petal-stream/{id}/events      text/event-stream
                                                                   length is known (its `sentence` follows
                                                                   with the same start once the take is over;
                                                                   a whole take is told as `sentence` at once)
-  skip      {type, seq, message_id, idx, text, at, why}           🧵 A46 · a part given up (the voice failed it
-                                                                  twice, or welfare spent every take): the
+  skip      {type, seq, message_id, idx, text, at, why}           🧵 A46 · a part given up (welfare spent every
+                                                                  take, or the gate refused it outright): the
                                                                   page says so in the trail, at `at`
+  retry     {type, seq, message_id, idx, try, wait_s, why}        🧵 A54 · a take the voice broke (an error, a
+                                                                  cut, nothing at all) is asked again after
+                                                                  wait_s: growing waits, a few quick tries,
+                                                                  then a slower keep-trying while the stream
+                                                                  plays (quiet holds the line meanwhile)
   end       {type, seq, message_id, at}                           all of her is in the stream, its audio
                                                                   ends at `at`
   stop      {type, seq, message_id, at, reason}                   the stream was cut short at `at`
                                                                   (reason: gone · broken · unplayed)
+            + {gave_up: true, idx, tries}                         🧵 A54 · every try of one part failed (the
+                                                                  retry window ran out): the stream stops at
+                                                                  that part (reason "gave up · <why>",
+                                                                  message_id is that part's reply) and the
+                                                                  page's play picks up from it
 
   🔓 A48 · sentence and saying carry "floor": "open" | "closed" when the gate named it (X-Petal-Floor on that
   take's own answer, V2): open means the veil was up for that sentence, and the page marks it.
@@ -110,6 +120,30 @@ class Skipped:
     text: str
     message_id: str | None = None
     ix: int | None = None
+    why: str = "broken"
+
+
+@dataclass
+class Retry:
+    """🧵 A54 · a take the voice broke is asked again after `wait_s` (her player hears quiet meanwhile)"""
+
+    idx: int
+    message_id: str | None = None
+    ix: int | None = None
+    tries: int = 1  # the tries that broke so far (the next one is tries + 1)
+    wait_s: float = 0.0
+    why: str = "broken"
+
+
+@dataclass
+class GaveUp:
+    """🧵 A54 · every try of one part failed (the retry window ran out): the stream stops at that part, naming it"""
+
+    idx: int
+    text: str
+    message_id: str | None = None
+    ix: int | None = None
+    tries: int = 0
     why: str = "broken"
 
 

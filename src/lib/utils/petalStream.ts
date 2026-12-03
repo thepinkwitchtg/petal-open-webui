@@ -11,9 +11,14 @@
 //    playing, seeked and ratechange, and only in the last 300 ms before an edge on animation frames: never a timer),
 //    forward only (a sentence told again, re-fed or rebuffered never moves it back). its idx is its place in its own
 //    reply (A45), the same index the page cuts, so the trail and the rig agree
-//  · never a silent stop: a stream that breaks after her first sound picks up once where it broke (the rig reads on
-//    from the sentence she was on); a part the rig gave up arrives as a `skip` and is said in the trail; a clip that
-//    fails is asked once more, then skipped and said; a second break ends her with a note (state error)
+//  · never a silent stop: a stream that breaks after her first sound picks up where it broke (the rig reads on from
+//    the sentence she was on); a part the rig gave up arrives as a `skip` and is said in the trail
+//  · 🧵 A54 · read-aloud never gives up mid-message: a break heals again and again, after growing waits (at once, then
+//    1 · 2 · 5 · 10 · 20 · 30 s, the last repeating), always from the piece that failed, never from the top; the rig
+//    asks a broken take again the same way (its `retry` events); a clip that fails is asked again the same way. a quiet
+//    note says it while it tries (voiceThread.retry). her pause holds the trying (it goes on when she resumes), her stop
+//    ends it, nothing else does: only after HEAL_WINDOW_MS of failing (or the rig's own give-up, `stop` · gave_up) does
+//    she stop, and her play button picks up from that same piece (resumeOf)
 //  · her controls read mirrors written in the same breath (voiceUI for the ✕, the play button and the bubble;
 //    voiceNow for autoplay's view of the stream), so nothing on the page can disagree with what's sounding
 //  · the stream (petal_stream.py): POST …/petal-stream → a one-time ticket; the <audio> plays …/petal-stream/{id};
@@ -74,9 +79,21 @@ export type VoiceThread = {
 	why: VoiceWhy | null; // why she ended (ended · error)
 	note: string | null; // what she should know: a line the voice gave up, a break that couldn't heal
 	skipped: number; // lines given up in this ask (each said in the trail)
-	resumed: number; // breaks healed in this ask (at most one)
+	resumed: number; // breaks healed in this ask (🧵 A54: as many as her window holds, each after its wait)
 	floor?: 'open' | 'closed' | null; // 🔓 A48 · the floor the sounding sentence was spoken with (the gate said it)
 	voice?: string | null; // 🎙️ A51 · the voice the sounding sentence is spoken in (a voice tag's, or her home voice)
+	retry?: VoiceRetry | null; // 🧵 A54 · a piece being tried again right now (its quiet note), else null
+};
+/** 🧵 A54 · a piece being tried again: whose, which, how many tries broke so far, the wait before the next, why, and
+ *  who is trying (the rig asks her voice again inside the stream · the page asks the stream again) */
+export type VoiceRetry = {
+	message_id: string | null;
+	idx: number | null;
+	tries: number;
+	wait_s: number;
+	why: string;
+	by: 'rig' | 'page';
+	at: number;
 };
 const IDLE: VoiceThread = {
 	state: 'idle',
@@ -91,9 +108,48 @@ const IDLE: VoiceThread = {
 	skipped: 0,
 	resumed: 0,
 	floor: null,
-	voice: null
+	voice: null,
+	retry: null
 };
 export const voiceThread = writable<VoiceThread>({ ...IDLE });
+
+// ── 🧵 A54 · the trying: growing waits, a window, and where a reply picks up when every try failed ──────────────────
+/** the waits before each new try of a broken piece (the first at once), the last repeating */
+export const HEAL_WAITS_MS = [0, 1000, 2000, 5000, 10000, 20000, 30000];
+/** how long a piece may keep failing before she stops at it (her play button picks up from there) */
+export const HEAL_WINDOW_MS = 600_000;
+/** the window in force: HEAL_WINDOW_MS, or shorter for a page test (localStorage petal-voice-heal-window-ms, ≥ 1 s) */
+export const healWindow = (): number => {
+	try {
+		const v = Number(localStorage.getItem('petal-voice-heal-window-ms'));
+		return Number.isFinite(v) && v >= 1000 && v < HEAL_WINDOW_MS ? v : HEAL_WINDOW_MS;
+	} catch {
+		return HEAL_WINDOW_MS;
+	}
+};
+/** the wait before the next try, after `tries` breaks of one piece (1: the first broke) */
+export const healWait = (tries: number) => HEAL_WAITS_MS[Math.max(1, Math.min(tries, HEAL_WAITS_MS.length)) - 1];
+export type VoiceResume = { message_id: string; idx: number; at: number; why: string };
+const resumes = writable<Map<string, VoiceResume>>(new Map());
+/** where each reply picks up when every try failed (memory only, this visit): its play button starts there, once */
+export const voiceResumes = { subscribe: resumes.subscribe };
+export const resumeOf = (id: string | null | undefined): VoiceResume | null =>
+	id ? (get(resumes).get(id) ?? null) : null;
+/** a reply's resume point, taken by the play that uses it (a new give-up keeps a new one) */
+export function takeResume(id: string | null | undefined): VoiceResume | null {
+	const r = resumeOf(id);
+	if (r && id)
+		resumes.update((m) => {
+			const n = new Map(m);
+			n.delete(id);
+			return n;
+		});
+	return r;
+}
+function keepResume(message_id: string | null, idx: number | null, why: string) {
+	if (!message_id || idx === null || !Number.isFinite(idx) || idx < 0) return;
+	resumes.update((m) => new Map(m).set(message_id, { message_id, idx: Math.floor(idx), at: Date.now(), why: why.slice(0, 160) }));
+}
 
 // 🧵 A47 · why did she stop: the thread keeps its last 20 transitions in memory (never stored; a 🚩 carries them): her
 // state, why it ended, the note, the way she spoke, the reply and its sentence, when, her clock, and what moved it.
@@ -382,7 +438,7 @@ type Ask = VoiceAsk & {
 	resumed: number;
 	skipped: number;
 	frame: number;
-	clip: { i: number; next: Map<number, Promise<Clip | null>>; urls: string[] } | null;
+	clip: { i: number; next: Map<number, Promise<Clip | null>>; urls: string[]; trying?: Map<number, VoiceRetry> } | null;
 	replacedStream: VoiceNow['replaced'] | null;
 	utterance?: SpeechSynthesisUtterance | null;
 	pace: { chars: number; secs: number }; // 🧵 A47 · her voice's measured pace in this ask (an estimate's guide)
@@ -392,6 +448,13 @@ type Ask = VoiceAsk & {
 	seeks: number; // 🛰️ A50 · the player's seeks in this ask (hers, or a rewind to a sentence's start)
 	askedAt: number; // 🧵 A47 · when she was asked (her first sound is told against it)
 	stallAt: number; // 🧵 A47 · since when her player has waited for the stream (0: it isn't)
+	tries: number; // 🧵 A54 · breaks of the piece now being tried (0: nothing is failing)
+	failingSince: number; // 🧵 A54 · when it began failing (the window counts from it · 0: nothing is)
+	healTimer: ReturnType<typeof setTimeout> | null; // 🧵 A54 · the next try, waiting its turn
+	healHeld: boolean; // 🧵 A54 · her pause between two tries (or while one opens): the trying holds
+	opening: boolean; // 🧵 A54 · a stream is being opened for this ask right now
+	gaveUp: { message_id: string | null; idx: number; tries: number } | null; // 🧵 A54 · the rig gave up on this piece
+	wake: (() => void) | null; // 🧵 A54 · a clip's try waiting for her to resume
 };
 
 let el: HTMLAudioElement | null = null; // the one <audio>
@@ -639,6 +702,10 @@ function teardown(a: Ask) {
 	try {
 		a.abort.abort();
 	} catch {}
+	if (a.healTimer) clearTimeout(a.healTimer); // 🧵 A54 · a try waiting its turn never comes
+	a.healTimer = null;
+	a.wake?.(); // a clip's try waiting for her resume lets go (it sees the ask is gone)
+	a.wake = null;
 	closeDoor(a);
 	if (a.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(a.frame);
 	a.frame = 0;
@@ -668,7 +735,7 @@ function end(a: Ask, why: VoiceWhy, cause: string, note: string | null = null) {
 		};
 	teardown(a);
 	active = null;
-	emit({ state: why === 'broken' ? 'error' : 'ended', why, note: note ?? get(voiceThread).note, part: null }, cause);
+	emit({ state: why === 'broken' ? 'error' : 'ended', why, note: note ?? get(voiceThread).note, part: null, retry: null }, cause);
 	if (a.kind === 'stream') streamEnded(a, why);
 	sound(a, { ended: why, row: null });
 	try {
@@ -814,7 +881,14 @@ export function speakVoice(o: VoiceAsk): Promise<boolean> {
 		rewind: 0,
 		seeks: 0,
 		askedAt: Date.now(),
-		stallAt: 0
+		stallAt: 0,
+		tries: 0,
+		failingSince: 0,
+		healTimer: null,
+		healHeld: false,
+		opening: false,
+		gaveUp: null,
+		wake: null
 	};
 	const origin = wayIn(o);
 	if (prev) {
@@ -847,7 +921,8 @@ export function speakVoice(o: VoiceAsk): Promise<boolean> {
 		why: null,
 		note: null,
 		skipped: 0,
-		resumed: 0
+		resumed: 0,
+		retry: null
 	}, `asked: ${origin}`);
 	if (a.kind === 'stream') sayStream(a, 'loading');
 	else if (prev?.kind === 'stream') streamEnded(prev, 'stopped');
@@ -896,6 +971,16 @@ export const pauseVoice = () => {
 		emit({ state: 'paused' }, 'her pause');
 		return;
 	}
+	if (!a.attached && (a.healTimer || a.opening || a.tries || a.wake || a.kind === 'clips')) {
+		// 🧵 A54 · between two tries (or while one opens, or a clip is fetched again): her pause holds the trying, and it
+		// goes on from the same piece when she resumes
+		if (a.healTimer) clearTimeout(a.healTimer);
+		a.healTimer = null;
+		a.healHeld = true;
+		emit({ state: 'paused' }, 'her pause (the trying holds)');
+		if (a.began === 'stream' && a.kind === 'stream') sayStream(a, 'paused');
+		return;
+	}
 	if (a.attached && el && !el.paused) {
 		a.herPause = true; // 🧵 A47 · hers: she resumes where she left off
 		el.pause();
@@ -909,6 +994,25 @@ export const resumeVoice = () => {
 			speechSynthesis.resume();
 		} catch {}
 		emit({ state: 'playing' }, 'she resumed');
+		return;
+	}
+	if (a.healHeld) {
+		// 🧵 A54 · her pause held the trying: it goes on now, from the same piece
+		a.healHeld = false;
+		emit({ state: 'loading' }, 'she resumed: the trying goes on');
+		if (a.began === 'stream' && a.kind === 'stream') sayStream(a, 'loading');
+		if (a.wake) {
+			const go = a.wake;
+			a.wake = null;
+			return go();
+		}
+		if (a.attached && el?.paused) {
+			el.play().catch(() => {
+				if (active === a) broke(a, 'she could not be resumed');
+			});
+			return;
+		}
+		if (a.kind === 'stream' && !a.opening && !a.attached) void openStream(a);
 		return;
 	}
 	if (a.attached && el?.paused)
@@ -964,6 +1068,7 @@ async function openStream(a: Ask): Promise<boolean> {
 		...(a.plain ? { plain: true } : {}) // 🎙️ A51 · all in her voice (a heal keeps it: the same ask)
 	};
 	let res: Response | null = null;
+	a.opening = true; // 🧵 A54 · her pause while it opens holds it (it opens, and waits for her)
 	try {
 		res = await fetch(`${AUDIO_API_BASE_URL}/petal-stream`, {
 			method: 'POST',
@@ -976,6 +1081,7 @@ async function openStream(a: Ask): Promise<boolean> {
 	}
 	if (active !== a) return false; // a newer ask took her voice meanwhile: this one never plays
 	const opened = res && res.ok ? await res.json().catch(() => null) : null;
+	a.opening = false;
 	if (active !== a) return false;
 	if (!opened?.id) return cantOpen(a);
 	a.ticket = opened.id;
@@ -984,6 +1090,8 @@ async function openStream(a: Ask): Promise<boolean> {
 	a.endSeen = false;
 	a.endWhy = null;
 	a.stopSeen = null;
+	a.gaveUp = null; // 🧵 A54 · a fresh stream: the rig hasn't given up on anything in it
+	a.doorTries = 0; // its own door, its own few tries
 	if (a.message_id && a.trace) {
 		const mid = a.message_id;
 		spokenMessages.update((s) => (s.has(mid) ? s : new Set(s).add(mid)));
@@ -993,10 +1101,24 @@ async function openStream(a: Ask): Promise<boolean> {
 	sayStream(a, a.started ? 'playing' : 'loading');
 	attach(a, `${AUDIO_API_BASE_URL}/petal-stream/${encodeURIComponent(a.ticket!)}`);
 	openDoor(a); // 🎙️ right after the src (contract 11.6)
+	if (a.healHeld) {
+		// 🧵 A54 · she paused while it opened: it waits for her (her resume plays it)
+		a.healHeld = false;
+		a.herPause = true;
+		a.pausedOnce = true;
+		emit({ state: 'paused' }, 'her pause (it opened, and waits for her)');
+		sayStream(a, 'paused');
+		return true;
+	}
 	try {
 		await el!.play();
-	} catch {
+	} catch (err) {
+		const name = (err as { name?: string } | null)?.name ?? '';
 		if (active === a && !a.started) broke(a, 'the stream could not start');
+		// 🧵 A54 · a stream opened again that can't play its source is one more try (her pause, or a page not allowed to
+		// play yet, is never a break)
+		else if (active === a && a.tries && name !== 'AbortError' && name !== 'NotAllowedError')
+			broke(a, 'the stream could not start again');
 	}
 	return true;
 }
@@ -1004,6 +1126,11 @@ async function openStream(a: Ask): Promise<boolean> {
 /** the stream couldn't open (the rig out of reach, lameenc missing): a whole reply speaks as sentence clips */
 function cantOpen(a: Ask): boolean | Promise<boolean> {
 	if (a.fallback && a.parts?.length && !a.resumed) return toClips(a, 0);
+	if (a.resumed && a.started) {
+		// 🧵 A54 · it couldn't be opened again: one more try after its wait (the window decides when she stops)
+		heal(a, 'her stream could not be opened again');
+		return false;
+	}
 	end(
 		a,
 		'broken',
@@ -1032,6 +1159,7 @@ function broke(a: Ask, why: string) {
 	if (active !== a) return;
 	if (a.kind === 'clips' || a.kind === 'line') return clipBroke(a);
 	if (a.kind !== 'stream') return end(a, 'broken', why);
+	if (a.gaveUp) return rigGaveUp(a, why); // 🧵 A54 · the rig tried a piece for its whole window: she stops at it
 	if (!a.started) {
 		if (a.fallback && a.parts?.length && !a.resumed) {
 			teardownStream(a);
@@ -1073,26 +1201,34 @@ function ended(a: Ask) {
 	heal(a, a.stopSeen ? `the stream was cut (${a.stopSeen})` : 'the stream ended early (no end from the rig)');
 }
 
-/** 🧵 A46 · a stream that broke after her first sound picks up once, where it broke: from the sentence she was on
- *  (said again from its start) or, if she had heard it through, the next · a second break ends her with a note */
+/** 🧵 A46 · a stream that broke after her first sound picks up where it broke: from the sentence she was on (said
+ *  again from its start) or, if she had heard it through, the next · 🧵 A54 · and again, as often as it breaks, after
+ *  growing waits (healWait), while the message is still meant to play: her pause holds the trying, her stop ends it.
+ *  only once the piece has failed for HEAL_WINDOW_MS (or the rig gave up on it) does she stop, at that piece */
 function heal(a: Ask, why: string, counts = true) {
 	if (active !== a) return;
-	const from = resumeFrom(a, counts);
+	if (a.gaveUp) return rigGaveUp(a, why); // 🧵 A54 · the rig tried that piece for its whole window: she stops at it
+	if (a.healTimer || a.opening) return; // 🧵 A54 · a try already waits its turn (or opens): the same failure
+	// a stream that never sounded since the last try still holds the piece that failed (her clock can't say more)
+	const from = !a.attached && a.tries ? slicesNow(a) : resumeFrom(a, counts);
 	if (from === 'done') {
 		pageEvent(a, 'end');
 		return end(a, 'natural', `she had said all of it when the stream let go (${why})`);
 	}
-	if ((counts && a.resumed >= 1) || !from) {
+	if (!from) {
 		pageEvent(a, 'stop');
-		return end(
-			a,
-			'broken',
-			from ? `a second break (${why})` : `a break with nowhere to pick up from (${why})`,
-			`her voice broke off twice (${why}): it stopped here`
-		);
+		return end(a, 'broken', `a break with nowhere to pick up from (${why})`, `her voice broke off (${why}): it stopped here`);
 	}
-	if (counts) a.resumed += 1; // 🧵 A47 · an outside pause asks again without spending her one heal
-	console.info(`🧵 her voice broke (${why}): picking up where it broke`);
+	let wait = 0;
+	if (counts) {
+		// 🧵 A47 · an outside pause asks again at once, never counted as a break
+		a.resumed += 1;
+		a.tries += 1;
+		a.failingSince ||= Date.now();
+		wait = healWait(a.tries);
+		if (Date.now() - a.failingSince + wait > healWindow()) return giveUp(a, from, why);
+	}
+	console.info(`🧵 her voice broke (${why}): picking up where it broke${wait ? ` in ${secs(wait)} s` : ''}`);
 	teardownStream(a);
 	for (const r of a.rows.values()) r.stale = true; // their clock was the broken stream's
 	a.skips = a.skips.filter((s) => s.told);
@@ -1100,9 +1236,67 @@ function heal(a: Ask, why: string, counts = true) {
 	a.parts = from.parts ?? a.parts;
 	a.first = from.first ?? a.first;
 	a.follow = from.follow ?? a.follow;
-	emit({ state: 'loading', resumed: a.resumed, ticket: null }, `picking up where it broke (${why})`);
-	sayStream(a, 'loading');
-	void openStream(a);
+	const at = pieceOf(a, from);
+	const retry: VoiceRetry | null = counts
+		? { message_id: at.message_id, idx: at.idx, tries: a.tries, wait_s: wait / 1000, why: why.slice(0, 160), by: 'page', at: Date.now() }
+		: null;
+	const held = a.healHeld;
+	emit(
+		{ state: held ? 'paused' : 'loading', resumed: a.resumed, ticket: null, ...(retry ? { retry } : {}) },
+		counts
+			? `picking up where it broke (${why})${wait ? `, in ${secs(wait)} s` : ''} · try ${a.tries + 1}`
+			: `picking up where it broke (${why})`
+	);
+	sayStream(a, held ? 'paused' : 'loading');
+	if (held) return; // her pause holds the trying: her resume opens it
+	if (!wait) return void openStream(a);
+	a.healTimer = setTimeout(() => {
+		a.healTimer = null;
+		if (active === a && !a.healHeld && !a.attached && !a.opening) void openStream(a);
+	}, wait);
+}
+
+/** 🧵 A54 · the piece a break holds now: what the ask would ask the stream for, as it stands */
+function slicesNow(a: Ask): { parts?: PetalPart[]; first?: number; follow?: FollowSegment[] } {
+	return a.follow?.length ? { follow: a.follow } : { parts: a.parts ?? [], first: a.first ?? 0 };
+}
+/** 🧵 A54 · the piece a pick-up starts from: its reply, and its place in it */
+function pieceOf(a: Ask, from: { parts?: PetalPart[]; first?: number; follow?: FollowSegment[] }): { message_id: string | null; idx: number | null } {
+	if (from.follow?.length) return { message_id: from.follow[0].message_id, idx: from.follow[0].given ?? 0 };
+	return { message_id: a.message_id, idx: from.first ?? a.first ?? 0 };
+}
+/** 🧵 A54 · every try failed for the whole window: she stops at the piece, and her play button picks up from it */
+function giveUp(a: Ask, from: { parts?: PetalPart[]; first?: number; follow?: FollowSegment[] }, why: string) {
+	const at = pieceOf(a, from);
+	keepResume(at.message_id, at.idx, why);
+	pageEvent(a, 'stop');
+	const took = Date.now() - a.failingSince;
+	const span = took >= 60000 ? `${Math.round(took / 60000)} min` : `${Math.round(took / 1000)} s`;
+	end(
+		a,
+		'broken',
+		`every try failed for ${span} (${a.tries} tries · ${why})`,
+		`her voice couldn't reach that line after ${a.tries} tries: ▶ picks up from it`
+	);
+}
+/** 🧵 A54 · the rig tried one piece for its whole window and stopped her stream there (`stop` · gave_up) */
+function rigGaveUp(a: Ask, why: string) {
+	const g = a.gaveUp!;
+	keepResume(g.message_id ?? a.message_id, g.idx, a.stopSeen ?? why);
+	pageEvent(a, 'stop');
+	end(
+		a,
+		'broken',
+		`the rig tried a line until its window ran out (${a.stopSeen ?? why})`,
+		`her voice couldn't reach that line after ${g.tries || 'many'} tries: ▶ picks up from it`
+	);
+}
+/** 🧵 A54 · audio for a piece flows again: nothing is failing any more (the next break starts its waits anew) */
+function flowsAgain(a: Ask) {
+	if (!a.tries && !get(voiceThread).retry) return;
+	a.tries = 0;
+	a.failingSince = 0;
+	emit({ retry: null });
 }
 
 /** 🧵 A47 · an alarm, a call (anything but her) paused the player mid-sentence: she comes back from that sentence's
@@ -1201,9 +1395,15 @@ function openDoor(a: Ask, after = 0) {
 		}
 		if (t === 'stop') {
 			a.stopSeen = typeof raw?.reason === 'string' ? raw.reason : 'cut';
+			if (raw?.gave_up === true && num(raw.idx) !== null) {
+				// 🧵 A54 · the rig tried one piece for its whole window: she stops at it, her play picks up from it
+				const mid = typeof raw.message_id === 'string' ? raw.message_id : a.message_id;
+				a.gaveUp = { message_id: mid ?? null, idx: num(raw.idx)!, tries: num(raw.tries) ?? 0 };
+			}
 			step(`the rig stopped her stream (${a.stopSeen})`);
 			return closeDoor(a);
 		}
+		if (t === 'retry') return addRetry(a, raw); // 🧵 A54 · the rig asks her voice for a piece again, after a wait
 		if (t === 'skip') return addSkip(a, raw);
 		if (t === 'saying') return addSaying(a, raw); // 🧵 A47 · where a take begins, ahead of its length
 		if (t === 'voices') return tookVoices(raw); // 🎙️ A51 · a reply's voices, the rig's own numbers
@@ -1212,6 +1412,7 @@ function openDoor(a: Ask, after = 0) {
 	es.addEventListener('saying', (ev) => take(ev, 'saying'));
 	es.addEventListener('sentence', (ev) => take(ev, 'sentence'));
 	es.addEventListener('skip', (ev) => take(ev, 'skip'));
+	es.addEventListener('retry', (ev) => take(ev, 'retry')); // 🧵 A54
 	es.addEventListener('voices', (ev) => take(ev, 'voices'));
 	es.addEventListener('end', (ev) => take(ev, 'end'));
 	es.addEventListener('stop', (ev) => take(ev, 'stop'));
@@ -1219,13 +1420,16 @@ function openDoor(a: Ask, after = 0) {
 	es.onerror = () => {
 		if (a.door !== es || es.readyState !== (EventSource as any).CLOSED) return; // it comes back by itself (Last-Event-ID)
 		a.door = null;
-		// 🧵 A46 · a door shut while she still speaks: asked again once, from the last event it gave
-		if (active === a && a.ticket === ticket && !a.endSeen && !a.stopSeen && a.doorTries < 1) {
-			step('her events door shut: asked again once');
+		// 🧵 A46 · a door shut while she still speaks: asked again from the last event it gave · 🧵 A54 · a few times,
+		// each wait longer (1 · 2 · 5 s): her voice plays on meanwhile, the door only tells where she is
+		const DOOR_WAITS = [1000, 2000, 5000];
+		if (active === a && a.ticket === ticket && !a.endSeen && !a.stopSeen && a.doorTries < DOOR_WAITS.length) {
+			const wait = DOOR_WAITS[a.doorTries];
+			step(`her events door shut: asked again in ${secs(wait)} s`);
 			a.doorTries += 1;
 			setTimeout(() => {
 				if (active === a && a.ticket === ticket && !a.door) openDoor(a, a.lastSeq);
-			}, 1000);
+			}, wait);
 		}
 	};
 }
@@ -1438,6 +1642,24 @@ function addSaying(a: Ask, raw: unknown) {
 	look(a);
 }
 
+/** 🧵 A54 · the rig asks her voice for a piece again (a take broke), after `wait_s`: its quiet note, while it tries */
+function addRetry(a: Ask, raw: Record<string, unknown> | null) {
+	if (!raw) return;
+	const mid = typeof raw.message_id === 'string' ? raw.message_id : a.message_id;
+	if (a.keep && mid && mid !== a.keep) return;
+	const retry: VoiceRetry = {
+		message_id: mid ?? null,
+		idx: num(raw.idx),
+		tries: num(raw.try) ?? 1,
+		wait_s: num(raw.wait_s) ?? 0,
+		why: typeof raw.why === 'string' ? raw.why.slice(0, 80) : 'broken',
+		by: 'rig',
+		at: Date.now()
+	};
+	emit({ retry });
+	step(`the rig asks her voice for a line again in ${retry.wait_s} s (try ${retry.tries + 1} · ${retry.why})`);
+}
+
 function addSkip(a: Ask, raw: Record<string, unknown> | null) {
 	if (!raw) return;
 	const idx = num(raw.idx);
@@ -1472,6 +1694,8 @@ function look(a: Ask) {
 		if (!r.stale && r.start <= t && (r.estimated || t < r.start + r.duration) && (!cur || r.order > cur.order)) cur = r;
 	if (cur && a.sounding && cur.order < a.sounding.order) cur = null; // forward only: never back to an earlier sentence
 	if (cur && cur !== a.sounding) a.sounding = cur;
+	// 🧵 A54 · her player is inside a piece again (never only told of one): nothing is failing any more
+	if (cur && !el.paused && (a.tries || get(voiceThread).retry)) flowsAgain(a);
 	let reached: VoiceSkip | undefined;
 	for (const s of a.skips)
 		if (!s.told && t >= s.at - 0.02) {
@@ -1552,18 +1776,39 @@ async function speechClip(a: Ask, i: number, signal: AbortSignal): Promise<Clip 
 	return { url: URL.createObjectURL(blob), seg, skip };
 }
 
-/** one clip, asked once more if it fails (a short wait between) · null: it failed twice */
+/** 🧵 A54 · the wait before a clip's next try (never quicker than A46's 0.7 s) */
+const clipWait = (tries: number) => Math.max(700, healWait(tries));
+/** 🧵 A54 · her pause holds a clip's trying: on when she resumes (or as soon as the ask lets go) */
+const heldFor = (a: Ask) =>
+	a.healHeld && active === a ? new Promise<void>((r) => (a.wake = r)) : Promise.resolve();
+/** one clip, asked again with growing waits while it fails (🧵 A54: A46 asked once more) · her pause holds the trying,
+ *  her stop ends it · null: every try failed for HEAL_WINDOW_MS (or the ask let go) */
 function clipFor(a: Ask, i: number): Promise<Clip | null> {
 	const c = a.clip!;
 	const had = c.next.get(i);
 	if (had) return had;
 	const make = a.clips?.make ?? ((j: number, s: AbortSignal) => speechClip(a, j, s));
 	const once = () => make(i, a.abort.signal).catch(() => null);
-	const p = once().then(async (got) => {
-		if (got || a.abort.signal.aborted) return got;
-		await new Promise((r) => setTimeout(r, 700));
-		return a.abort.signal.aborted ? null : once();
-	});
+	const p = (async () => {
+		let got = await once();
+		let tries = 0;
+		const since = Date.now();
+		while (!got && !a.abort.signal.aborted && active === a) {
+			tries += 1;
+			const wait = clipWait(tries);
+			if (Date.now() - since + wait > healWindow()) return null;
+			const idx = a.clips?.idx ? a.clips.idx(i) : (a.first ?? 0) + i;
+			const retry: VoiceRetry = { message_id: a.message_id, idx, tries, wait_s: wait / 1000, why: 'the clip could not be made', by: 'page', at: Date.now() };
+			(c.trying ??= new Map()).set(i, retry); // she reaches it while it's tried: playClip says so then
+			if (c.i === i) emit({ retry }, `a sentence clip could not be made: asked again in ${secs(wait)} s (try ${tries + 1})`); // she waits on this one (not a clip fetched ahead): its quiet note
+			await new Promise((r) => setTimeout(r, wait));
+			await heldFor(a);
+			if (a.abort.signal.aborted || active !== a) return null;
+			got = await once();
+		}
+		c.trying?.delete(i);
+		return got;
+	})();
 	c.next.set(i, p);
 	return p;
 }
@@ -1581,13 +1826,29 @@ async function playClip(a: Ask, i: number): Promise<boolean> {
 		return true;
 	}
 	a.clip.i = i;
-	const got = await clipFor(a, i);
+	const pending = clipFor(a, i);
+	const trying = a.clip.trying?.get(i); // 🧵 A54 · she reached a line that's being tried again (fetched ahead): its note now
+	if (trying) emit({ retry: trying }, 'she reached a sentence clip that is being made again');
+	const got = await pending;
 	if (active !== a) return false;
+	await heldFor(a); // 🧵 A54 · paused between two clips: this one plays when she resumes
+	if (active !== a || !a.clip || !a.clips) return false;
 	if (i + 1 < count) void clipFor(a, i + 1); // the next one gets ready while this one plays
 	const idx = a.clips.idx ? a.clips.idx(i) : (a.first ?? 0) + i;
-	if (!got || got.skip) {
-		// 🧵 A46 · given up (twice failed, or welfare spent every take): said in the trail, and on she goes
-		const why = got?.skip ?? 'the voice failed it twice';
+	if (!got) {
+		// 🧵 A54 · every try failed for the whole window: she stops at this line, and her play picks up from it
+		const why = 'the clip could not be made';
+		if (a.kind === 'line') {
+			end(a, 'broken', `every try failed (${why})`, 'her voice could not say this line');
+			return false;
+		}
+		keepResume(a.message_id, idx, why);
+		end(a, 'broken', `every try of a sentence clip failed for ${Math.max(1, Math.round(healWindow() / 60000))} min (${why})`, "her voice couldn't reach that line after its tries: ▶ picks up from it");
+		return false;
+	}
+	if (got.skip) {
+		// 🧵 A46 · given up (welfare spent every take): said in the trail, and on she goes
+		const why = got.skip;
 		a.skips.push({ mid: a.message_id, idx, text: a.clips.text(i), at: 0, why, told: true });
 		a.skipped += 1;
 		emit({ skipped: a.skipped, note: `her voice skipped a line it could not say (${why})` }, 'a sentence clip was given up');
@@ -1626,18 +1887,36 @@ function clipEnded(a: Ask) {
 	teardownClip(a);
 	void playClip(a, i + 1);
 }
+/** 🧵 A54 · a clip the player couldn't play is made and played again, after growing waits (A46 skipped it): from
+ *  that very line, never the top · her pause holds the trying, her stop ends it · only after HEAL_WINDOW_MS of failing
+ *  does she stop at it (her play picks up from it) */
 function clipBroke(a: Ask) {
 	if (!a.clip) return end(a, 'broken', 'the clip could not play');
 	const i = a.clip.i;
 	const idx = a.clips?.idx ? a.clips.idx(i) : (a.first ?? 0) + i;
-	const text = a.clips?.text(i) ?? '';
-	a.skips.push({ mid: a.message_id, idx, text, at: 0, why: 'the clip would not play', told: true });
-	a.skipped += 1;
-	emit({ skipped: a.skipped, note: 'her voice skipped a line it could not play' }, 'a sentence clip would not play');
-	sound(a, { skip: { mid: a.message_id, idx, text, at: 0, why: 'the clip would not play', told: true }, row: null });
 	teardownClip(a);
-	if (!a.started && a.kind === 'line') return end(a, 'broken', 'the line could not play', 'her voice could not say this line');
-	void playClip(a, i + 1);
+	const url = a.clip.urls.pop(); // its audio is let go: the line is made again
+	if (url)
+		try {
+			URL.revokeObjectURL(url);
+		} catch {}
+	a.clip.next.delete(i);
+	a.tries += 1;
+	a.failingSince ||= Date.now();
+	const wait = clipWait(a.tries);
+	if (Date.now() - a.failingSince + wait > healWindow()) {
+		if (a.kind === 'line') return end(a, 'broken', 'every try of the line failed', 'her voice could not say this line');
+		keepResume(a.message_id, idx, 'the clip would not play');
+		return end(a, 'broken', `every try of a sentence clip failed (${a.tries} tries)`, "her voice couldn't reach that line after its tries: ▶ picks up from it");
+	}
+	const retry: VoiceRetry = { message_id: a.message_id, idx, tries: a.tries, wait_s: wait / 1000, why: 'the clip would not play', by: 'page', at: Date.now() };
+	emit({ retry }, `a sentence clip would not play: made again in ${secs(wait)} s (try ${a.tries + 1})`);
+	a.healTimer = setTimeout(() => {
+		a.healTimer = null;
+		if (active !== a) return;
+		if (a.healHeld) a.wake = () => void playClip(a, i);
+		else void playClip(a, i);
+	}, wait);
 }
 function teardownClip(a: Ask) {
 	if (a.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(a.frame);

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · chat  ·  v0.8
+   🌸 petal · chat  ·  v0.9
    pinning the mockup's signature moves onto real elements.
    grows as we look at more of the interface together.
    v0.4 (A47) · her words arrive legible: the per-word fade is a
@@ -13,6 +13,8 @@
    v0.8 (A53) · hush's glass (beside the whisper rule): a whisper
    that runs past the row grows the field, her markdown styled, her
    quote in the display quotes' gradient, bold (the pink let go).
+   v0.9 (A54) · hush's quote is her reply quotes' own (PetalQuote in
+   the glass, its look in the component, never here): only its place.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -283,8 +285,14 @@ html.petal .petal-hush-glass .ph-ink {
 		transition: none;
 	}
 }
-/* her quote: the gradient of her display quotes (A17), bold instead of italic · the words in their solid ink below,
-   a gilded copy on top cut to the letters, its emoji hidden (the words below show them in their own colours) */
+/* her quote (A54 · hush v0.21): her reply quotes' own display quote, the app's PetalQuote mounted in the glass. its
+   look (class, gradient, glow, gloss) lives in the component, shared: here only its place in the glass's one cell.
+   a page without the quote door keeps A53's gilded copy below (the gradient of her display quotes, bold instead of
+   italic · the words in their solid ink below, a gilded copy on top cut to the letters, its emoji hidden) */
+html.petal .petal-hush-glass .ph-pq {
+	grid-area: 1 / 1;
+	min-width: 0;
+}
 html.petal .petal-hush-glass {
 	--ph-ink: linear-gradient(80deg, #c2337f 0%, #ad3a96 23%, #7b4fc4 50%, #ad3a96 77%, #c2337f 100%);
 	--ph-solid: #ad3a96;

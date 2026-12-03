@@ -87,7 +87,7 @@ from open_webui.models.chats import ChatResponse, Chats
 from open_webui.models.feedbacks import Feedback, FeedbackForm, Feedbacks
 from open_webui.routers.chats import get_chat_by_id as read_chat_as_the_page_did
 from open_webui.routers.tasks import generate_chat_tags
-from open_webui.utils import petal_arms, petal_fusion, petal_pick, petal_thanks
+from open_webui.utils import petal_arms, petal_fusion, petal_homecoming, petal_pick, petal_thanks
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.chat_id import is_saved_chat_id
 from open_webui.utils.misc import get_message_list
@@ -140,6 +140,8 @@ async def land_thumb(
     user=Depends(get_verified_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    # 💗 A54 · she's here (a pick, a thumb, a moon): after a pause, the 💗 slider goes home first
+    await petal_homecoming.touch(request, user, 'pick' if (form.annotation or {}).get('petal_pick') is True else 'thumb')
     if form.fusion is not None:  # 🌕 A34 · a moon, not a thumb: its own row, quietly
         return await _land_fusion(request, form, user, db)
     if not is_saved_chat_id(form.chat_id):
@@ -165,6 +167,10 @@ async def land_thumb(
             'model_id': form.model_id,
             **({'sibling_model_ids': form.sibling_model_ids} if form.sibling_model_ids else {}),
         }
+        # 🍒 A54 · a pick's row carries the baseline that side actually played, beside its arm (the server's own record)
+        record = stored.get('petal_pick') if isinstance(stored.get('petal_pick'), dict) else None
+        if annotation.get('petal_pick') is True and record and isinstance(record.get('baseline'), dict):
+            data['baseline'] = record['baseline']
 
         row = await _row_for(user, form, db)
         tags_only = set(form.annotation) <= {'tags'}

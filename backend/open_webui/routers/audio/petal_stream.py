@@ -38,6 +38,13 @@ random bits, for the same signed-in user only):
   until the voice names the incident, then go to its clip door (voice_trace.deliver_clip) · a trace never flagged
   refuses them · each sentence's floor (X-Petal-Floor, the gate's answer) rides on its `sentence` event
 
+🧵 A54 · read-aloud never gives up mid-message: a take the voice broke (an error, a cut, nothing at all, a 5xx, the
+  voice out of reach once its restart wait is spent) is asked again with growing waits: a few quick tries (0.4 · 1 ·
+  2 s), then a slower keep-trying (5 · 10 · 20 · 30 s, then every 30 s) for as long as the stream plays, each wait
+  told (`retry`) and held with the station's quiet. only after PETAL_STREAM_RETRY_WINDOW_S (600) of failing does the
+  stream stop, at that very part (`stop` · gave_up · its idx), so the page's play picks up from it. a refusal (4xx)
+  is never waited on: a line the gate won't say is skipped as before
+
 🎙️ A51 · her voice by tag: a part may carry "voice" (the name of the tag it sits in, utils/petal_voice_tags.py, the
   page's twin): it is asked in that voice, resolved by voice_book (the gate's names + aliases, her own aliases; a tag
   naming the home voice is a no-op; unknown · refused · not hers → the current voice continues; the shadow only while
@@ -112,6 +119,7 @@ except ImportError:  # honest seam: the stream says it can't, the client falls b
     lameenc = None
 
 BOUNDARY = object()  # between two sentences: the only place quiet may ever be added
+HOLD = object()  # 🧵 A54 · between two takes of one sentence (a broken one, asked again): quiet may hold the line
 RATE = 24000  # the omni voice speaks 24 kHz mono int16; anything else is resampled to this
 OMNI_URL = os.environ.get("PETAL_STREAM_TTS_URL", "http://127.0.0.1:8100/v1").rstrip("/")
 OMNI_MODEL = os.environ.get("PETAL_STREAM_TTS_MODEL", "petal")
@@ -316,6 +324,21 @@ RUSH_S = 0.35  # near-free: below this much audio ahead of her ears, she's waiti
 # 🧵 A46 · a failed take is asked once more (welfare asleep; awake, welfare re-asks on its own), then given up and
 # the page is told (a `skip` event): her voice never stops in silence over one broken sentence
 RETRY_S = 0.4
+# 🧵 A54 · read-aloud never gives up mid-message: a broken take is asked again after each of these waits in turn (a
+# few quick tries, then a slower keep-trying, the last wait repeating), for as long as the stream plays, within the
+# window; only then does the stream stop at that part (the page picks up from it)
+RETRY_WAITS = (RETRY_S, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0)
+RETRY_WINDOW_S = float(os.environ.get("PETAL_STREAM_RETRY_WINDOW_S", "600"))
+
+
+def retry_wait(tries: int) -> float:
+    """🧵 A54 · the wait before asking again, after `tries` broken takes of one part (1: the first broke)"""
+    return RETRY_WAITS[max(1, min(tries, len(RETRY_WAITS))) - 1]
+
+
+def transient(status: int | None) -> bool:
+    """🧵 A54 · a breakage time may heal (no answer, a cut, nothing at all, a 5xx, 408 · 429); a refusal never does"""
+    return not (isinstance(status, int) and 400 <= status < 500 and status not in (408, 429))
 # 🧵 A46 · while the launcher restarts her voice (its gentle stop) or the voice is out of reach, the stream waits for
 # it (the station's quiet holds the line), at most this long per stream
 VOICE_WAIT_S = float(os.environ.get("PETAL_STREAM_VOICE_WAIT_S", "90"))
@@ -396,6 +419,19 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
         flow.queued += len(b)
         await q.put(b)
 
+    async def turn(i: int, part: dict, tries: int, since: float, why_: str, released_: int) -> bool:
+        """🧵 A54 · a broken take of part i: True once its wait is over (ask again), False when the window is spent.
+        quiet holds the line while she waits (a take that broke mid-way is closed first, so the station may fill)"""
+        wait = retry_wait(tries)
+        if time.monotonic() - since + wait > RETRY_WINDOW_S:
+            return False
+        if released_:
+            await q.put(HOLD)
+        await q.put(voice_events.Retry(i, part.get("mid"), part.get("ix"), tries, wait, why_))
+        log.info("petal stream: part %d broke (%s), asking again in %.1f s (try %d)", i, why_, wait, tries + 1)
+        await asyncio.sleep(wait)
+        return True
+
     try:
         async for i, part in each_part(parts):  # 🌱 a growing reply is waited for, part by part
             # 🎙️ A51 · which voice this part is asked in: home outside a tag (each reply starts there), the tag's own
@@ -439,6 +475,10 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
             asked = chosen
             retried = fell_back = silenced = False  # 🧵 A46 · one more take for a broken one · her own voice once · the floor
             given_up = None  # 🧵 A46 · why this part was given up (the page is told)
+            tries = 0  # 🧵 A54 · broken takes of this part so far (each asked again after its wait)
+            failing_since = None  # 🧵 A54 · when this part's first broken take ended (the window counts from it)
+            broken_kills = 0  # 🧵 A54 · welfare's kills that were breakages (they never spend her ear's tries)
+            gave_up = False  # 🧵 A54 · every try failed: the stream stops at this part
             spoke_as = asked  # 🎙️ A51 · the voice that really spoke (the gate's X-Petal-Voice)
             while True:  # one pass per take. welfare asks again on its own; asleep, a broken take is asked once more
                 payload = {"model": OMNI_MODEL, "input": text, "voice": asked,
@@ -571,7 +611,16 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                         take.kills.append(why)
                     if released:  # 📡 what went out early was heard: the page learns how long it lasted
                         await q.put(voice_events.Said(i, released / (2 * RATE)))
-                    if not sent.spent:
+                    if broke and transient(status):
+                        # 🧵 A54 · a breakage, not her ear's verdict: asked again with growing waits, never skipped
+                        broken_kills += 1
+                        tries += 1
+                        failing_since = failing_since or time.monotonic()
+                        if await turn(i, part, tries, failing_since, broke, released):
+                            continue
+                        gave_up, given_up = True, broke
+                        break
+                    if len(sent.kills) - broken_kills < sent.max_tries:
                         continue  # a fresh take of the very same sentence
                     given_up = why  # 🧵 A46 · the page is told, right where its clean silence sits
                     await q.put(voice_events.Skipped(i, part["text"], part.get("mid"), part.get("ix"), why))
@@ -579,17 +628,21 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                     spoke = True
                     break
                 if w is None and (broke or not buf):
-                    # 🧵 A46 · welfare asleep: a take the voice broke (or left empty) is asked once more, then given up
+                    # 🧵 A54 · welfare asleep: a take the voice broke (or left empty) is asked again with growing waits
+                    # while she listens (A46 asked once more, then skipped it); a refusal (4xx) is skipped as before
                     broke = broke or "empty"
                     if released:  # what went out live was heard: the page learns how long it lasted
                         await q.put(voice_events.Said(i, released / (2 * RATE)))
                     if take and buf and tr.room():
                         take.pcm += buf
-                    if not retried and not (status and 400 <= status < 500):
+                    if transient(status):
                         retried = True
-                        log.info("petal stream: part %d broke (%s), asking once more", i, broke)
-                        await asyncio.sleep(RETRY_S)
-                        continue
+                        tries += 1
+                        failing_since = failing_since or time.monotonic()
+                        if await turn(i, part, tries, failing_since, broke, released):
+                            continue
+                        gave_up, given_up = True, broke
+                        break
                     given_up = broke
                     log.warning("petal stream: part %d given up (%s)", i, broke)
                     await q.put(voice_events.Skipped(i, part["text"], part.get("mid"), part.get("ix"), broke))
@@ -606,7 +659,7 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
             if take:
                 take.t_done = tr.rel()
                 take.voice = voice_book.shown(spoke_as)  # 🎙️ A51 · the black box knows which voice said it
-                take.tries = (len(sent.kills) + (1 if sent.kept else 0)) if sent else (2 if retried else 1)
+                take.tries = (len(sent.kills) + (1 if sent.kept else 0)) if sent else (tries + (0 if gave_up else 1))
                 if given_up:
                     take.error = take.error or given_up
             if sent:
@@ -616,6 +669,13 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                     tally["skipped"] += int(sent.skipped)
                     tally["heard_s"] += sum(k["heard_s"] for k in sent.kills)
                 await asyncio.to_thread(sent.close)
+            if gave_up:
+                # 🧵 A54 · every try failed within the window: the stream stops at this part, naming it (never skipped
+                # past: the page's play picks up from here)
+                log.warning("petal stream: part %d · every try failed for %.0f s (%d tries · %s): stopping here",
+                            i, time.monotonic() - (failing_since or time.monotonic()), tries, given_up)
+                await q.put(voice_events.GaveUp(i, part["text"], part.get("mid"), part.get("ix"), tries, given_up or "broken"))
+                break
             if shaped and (spoke or last):
                 await put(silence(gap_ms(text, part.get("para_end", False), last, c)))
             await q.put(BOUNDARY)
@@ -697,6 +757,7 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
     guard = c["underrun_guard_ms"] / 1000
     pi, completed = 0, False  # 🚩 which sentence is on air, and whether she got to the end
     saying, reason = None, "gone"  # 📡 the take about to be heard · why a stream ended early
+    gave: dict = {}  # 🧵 A54 · the part every try failed for (its idx, its reply): the stop names it
     if events is not None:
         events.started = True
 
@@ -780,6 +841,23 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
                 between = True
                 pi += 1
                 continue
+            if pcm is HOLD:  # 🧵 A54 · a broken take closed mid-way: quiet may hold the line while it's asked again
+                between = True
+                continue
+            if isinstance(pcm, voice_events.Retry):  # 🧵 A54 · asked again after a wait: the page says it quietly
+                keep = getattr(parts, "keep", None)
+                if keep is not None and pcm.message_id and pcm.message_id not in keep:
+                    continue
+                if events is not None:
+                    mine = {"message_id": pcm.message_id} if pcm.message_id else {}
+                    events.publish("retry", idx=pcm.idx if pcm.ix is None else pcm.ix, wait_s=round(pcm.wait_s, 1),
+                                   why=str(pcm.why)[:80], **{"try": int(pcm.tries)}, **mine)
+                continue
+            if isinstance(pcm, voice_events.GaveUp):  # 🧵 A54 · every try of one part failed: she stops at it
+                reason = f"gave up · {str(pcm.why)[:80]}"
+                gave = {"gave_up": True, "idx": pcm.idx if pcm.ix is None else pcm.ix, "tries": int(pcm.tries),
+                        **({"message_id": pcm.message_id} if pcm.message_id else {})}
+                break
             if isinstance(pcm, voice_events.Saying):  # 📡 her next samples are this take's first
                 keep = getattr(parts, "keep", None)
                 if keep is not None and pcm.message_id and pcm.message_id not in keep:
@@ -852,7 +930,7 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
         lines = kept_lines if voices_told else tell_voices()
         if events is not None:
             if not completed:
-                events.publish("stop", at=voice_events.clock(sent), reason=reason)
+                events.publish("stop", at=voice_events.clock(sent), reason=reason, **gave)
             events.close()
         meta = tr.meta if tr else {}
         if lines and voice_trace.is_saved_chat_id(meta.get("chat_id")):  # 🎙️ a temporary chat keeps nothing

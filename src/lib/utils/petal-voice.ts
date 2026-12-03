@@ -49,6 +49,8 @@ import {
 	revoice,
 	speakVoice,
 	stopVoice,
+	takeResume, // 🧵 A54 · where a reply picks up when every try failed
+	voiceResumes,
 	toggleVoice,
 	voiceRows,
 	voiceSpeaking,
@@ -504,16 +506,24 @@ export function speakReply(r: ReplyVoice): Promise<boolean> {
 				if (get(voiceThread).why === 'natural') r.onNatural?.();
 			}
 		});
-	const parts = petalStreamParts(r.content, getMessageContentParts);
-	if (!parts.length) return Promise.resolve(false);
+	const all = petalStreamParts(r.content, getMessageContentParts);
+	if (!all.length) return Promise.resolve(false);
+	// 🧵 A54 · every try of a line failed last time: her play picks up from that same line (once), never the top
+	const resume = takeResume(r.id);
+	const first = resume && resume.idx > 0 && resume.idx < all.length ? resume.idx : 0;
+	const parts = first ? all.slice(first) : all;
+	if (first) base.origin = `${base.origin} · from the line every try failed at (${first + 1} of ${all.length})`;
 	const text = (i: number) => parts[i]?.text ?? '';
+	const at = (i: number) => first + i; // its place in the reply
 	if (s.engine === 'browser-kokoro' && r.kokoro) {
 		const make = r.kokoro;
 		return speakVoice({
 			...base,
 			kind: 'clips',
+			first,
 			clips: {
 				count: parts.length,
+				idx: at,
 				text,
 				make: async (i) => {
 					const url = await make(text(i), voice);
@@ -528,11 +538,12 @@ export function speakReply(r: ReplyVoice): Promise<boolean> {
 			...base,
 			kind: 'stream',
 			parts,
+			...(first ? { first } : {}),
 			fallback: true,
 			...(r.plain ? { plain: true, origin: 'all in her voice' } : {}),
 			meta: { chat_id: r.chat_id ?? undefined, message_id: r.id, model: r.model, source: r.content }
 		});
-	return speakVoice({ ...base, kind: 'clips', clips: { count: parts.length, text } });
+	return speakVoice({ ...base, kind: 'clips', first, clips: { count: parts.length, idx: at, text } });
 }
 
 /** the reply the bubble plays: the one most in view (her eyes, above), or the newest with none in view */
@@ -1590,6 +1601,10 @@ function wire() {
 				taps: get(plainTaps),
 				marks: [...markRanges].map(([id, slots]) => ({ id, ranges: slots.reduce((n, s) => n + s.length, 0) }))
 			};
+		},
+		/** 🧵 A54 · where each reply picks up when every try failed (ids and numbers only; a play takes its own) */
+		get resumes() {
+			return [...get(voiceResumes).values()].map((r) => ({ message_id: r.message_id, idx: r.idx, at: r.at }));
 		},
 		/** 🧵 A46 · the one thread, ids and numbers only: what plays, its part, why it last ended, and its rows */
 		get thread() {

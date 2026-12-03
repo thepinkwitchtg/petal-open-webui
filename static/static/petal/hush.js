@@ -1,9 +1,17 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.20 · open + reply + linger + pin + pulse + reflex · she writes it in
+   🌸 petal · hush  ·  v0.21 · open + reply + linger + pin + pulse + reflex · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.21 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks and the facts by slot; the server's startup check reads this line
    and names an older block)
+
+   v0.21 · her quote wears the honeyfeed (A54): a whisper quote (> "…") is her reply quotes' own display quote,
+          the app's PetalQuote mounted in the glass through window.petalQuote: the same class, gradient range,
+          glow, gloss and display face, and the same door (shared, never copied, so the two never drift apart),
+          at her field's size and line height, bold. its light waits until her line is whole, then plays as a
+          reply quote's does, and moves only while she can see it: still off screen, in a hidden tab, and under
+          the words she's writing (the glass hides, the quote is veiled, and carries on from there once her
+          field is empty). a page without the door keeps v0.20's gilded copy
 
    v0.20 · hush grows and speaks markdown (A53): a whisper is never pressed into a box. when her line runs
           past the field's row, the field grows to hold it (a smooth height, at most grow_rows rows, then the
@@ -399,8 +407,8 @@
 		for (const run of runsOf(text, marks, from, to)) for (const n of runNodes(run, quote)) box.appendChild(n);
 		return box;
 	};
-	let glass = null; // { el, field, words: [Element], text, quote, marks, ro } · the glass by the field she can see
-	let glassLine = null; // { text, marks, quote } · what the glass holds
+	let glass = null; // { el, field, words: [Element], text, quote, marks, ro, pq, pqMo, pqOn } · the glass by the field she can see
+	let glassLine = null; // { text, marks, quote, done } · what the glass holds
 	let glassFrame = 0;
 	const glassUp = () => 'pHushGlass' in root.dataset;
 	const glassLayer = (quote) => {
@@ -421,6 +429,76 @@
 		} else layer.appendChild(words);
 		return [layer, words];
 	};
+	/* v0.21 · her quote wears her reply quotes' own honeyfeed (A54): the app's PetalQuote, mounted here through its
+	   door (window.petalQuote), never a copy of its look. its words grow in place as she writes; the door waits for
+	   the line to be whole before its light plays, and it moves only while she can see it (the glass hidden under her
+	   own words veils it) · without the door (an older page), v0.20's gilded copy below */
+	const quoteDoor = () => {
+		const d = window.petalQuote;
+		return d && d.v === 1 && typeof d.mount === 'function' ? d : null;
+	};
+	const pqDrop = (g) => {
+		if (!g?.pq) return;
+		g.pqMo?.disconnect();
+		g.pqMo = null;
+		try {
+			g.pq.destroy();
+		} catch (_) {}
+		g.pq = null;
+		g.pqOn = undefined;
+	};
+	/* seen = the glass shows (her field empty): the quote's own computed visibility says it, whatever hid the glass */
+	let pqFrame = 0;
+	const pqSeen = () => {
+		pqFrame = 0;
+		const g = glass;
+		if (!g?.pq) return;
+		const el = g.pq.el;
+		let on = false;
+		try {
+			on = !!el && el.isConnected && getComputedStyle(el).visibility === 'visible';
+		} catch (_) {}
+		if (on === g.pqOn) return;
+		g.pqOn = on;
+		try {
+			g.pq.seen(on);
+		} catch (_) {}
+	};
+	const pqSeenSoon = () => {
+		if (!pqFrame) pqFrame = requestAnimationFrame(pqSeen);
+	};
+	const glassQuote = (g, door, text, marks, done) => {
+		const line = { runs: runsOf(text, marks, 0, text.length), raw: text, done };
+		try {
+			if (g.pq) g.pq.set(line);
+			else {
+				const host = document.createElement('div');
+				host.className = 'ph-pq';
+				g.el.replaceChildren(host);
+				g.words = [];
+				g.pq = door.mount(host, line);
+				// her first letter (or her field emptied again) toggles the editor's empty class: seen again, once a frame
+				g.pqMo = new MutationObserver(pqSeenSoon);
+				g.pqMo.observe(g.field, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+			}
+		} catch (e) {
+			pqDrop(g);
+			note('the quote door failed: the gilded copy draws it', { error: String(e?.message ?? e).slice(0, 120) });
+			return false;
+		}
+		g.text = text;
+		g.quote = true;
+		g.marks = marks;
+		root.dataset.pHushGlass = 'quote';
+		glassPlace();
+		pqSeen();
+		return true;
+	};
+	/* the door arrived after her quote was drawn (the page still waking): drawn again through it */
+	addEventListener('petal:quote', () => {
+		if (glass && glassLine?.quote && !glass.pq) glassDraw(glassLine);
+	});
+
 	/* the glass for this field: made once in the editor's wrapper, beside the editor (its own words are ProseMirror's) */
 	const glassFor = (f) => {
 		const host = f?.parentElement;
@@ -441,7 +519,7 @@
 		el.setAttribute('aria-hidden', 'true');
 		el.dataset.petalHushGlass = '';
 		host.appendChild(el);
-		glass = { el, field: f, host, frame, words: [], text: '', quote: null, marks: [], ro: null };
+		glass = { el, field: f, host, frame, words: [], text: '', quote: null, marks: [], ro: null, pq: null, pqMo: null, pqOn: undefined };
 		try {
 			// the field or its wrapper changed size (a window, a sidebar, the keyboard): placed again, once per frame
 			glass.ro = new ResizeObserver(() => glassSoon());
@@ -452,6 +530,7 @@
 	};
 	const glassDrop = () => {
 		if (!glass) return;
+		pqDrop(glass);
 		glass.ro?.disconnect();
 		glass.el.remove();
 		delete glass.host.dataset.petalHushHost;
@@ -468,6 +547,7 @@
 		if (glassUp()) delete root.dataset.pHushGlass;
 		dialSet('--p-hush-h', '0px');
 		if (glass) {
+			pqDrop(glass);
 			glass.el.replaceChildren();
 			glass.words = [];
 			glass.text = '';
@@ -553,7 +633,8 @@
 		if (!text) return glassClear();
 		const marks = marksOf(line.marks, text.length);
 		const quote = line.quote === true;
-		glassLine = { text, marks, quote };
+		const done = line.done !== false; // v0.21 · a live line isn't whole yet (its quote's light waits)
+		glassLine = { text, marks, quote, done };
 		const f = field();
 		if (!f || unmeasured(f)) {
 			// no field yet (or one without its width): the dial holds her words, the glass takes them the frame her
@@ -565,6 +646,13 @@
 		if (!quote && !marks.length && fitsOneRow(text)) return glassRest(); // the placeholder holds it, as before
 		const g = glassFor(f);
 		if (!g) return glassRest();
+		const door = quote ? quoteDoor() : null;
+		if (door && glassQuote(g, door, text, marks, done)) return true; // v0.21 · her reply quotes' own honeyfeed
+		if (g.pq) {
+			// a quote the door drew gives way to a plain line (or a style that changed): drawn again whole below
+			pqDrop(g);
+			g.text = '';
+		}
 		const grows = g.text && text.startsWith(g.text) && g.quote === quote &&
 			JSON.stringify(clipMarks(marks, g.text.length)) === JSON.stringify(clipMarks(g.marks, g.text.length));
 		if (grows) {
@@ -683,7 +771,7 @@
 		field()?.style.setProperty('--p-hush', toCss(f.text)); // the field she can see: the line so far
 		// v0.20 · her marks, her quote or a second row: the glass draws it (its newest letters fade in); else the
 		// placeholder does and the light follows (A48)
-		if (glassDraw({ text: f.text, marks: f.marks, quote: f.quote }, true, glassUp() ? null : f.lit)) inkStop();
+		if (glassDraw({ text: f.text, marks: f.marks, quote: f.quote, done: false }, true, glassUp() ? null : f.lit)) inkStop();
 		else inkTo(f.text);
 		f.lit = f.text.length;
 	};
@@ -741,7 +829,7 @@
 		if (given) remember(line ?? '', look);
 		quoteAs(look.quote); // v0.19 · her quote while it glows (v0.20: in the glass, her display quotes' gradient)
 		whole(line ?? ''); // written already: shown whole, at once (v0.16 · nothing replays at a typing pace)
-		const inGlass = line ? glassDraw({ text: line, ...look }, !!o.ink) : false; // v0.20 · marks, a quote, rows
+		const inGlass = line ? glassDraw({ text: line, ...look, done: true }, !!o.ink) : false; // v0.20 · marks, a quote, rows
 		if (o.ink && !inGlass) inkDone(line ?? ''); // a live line's light runs to its end (A48)
 		else {
 			inkStop(); // a line written earlier is lit at once (in the glass, its newest letters fade in on their own)
@@ -1497,7 +1585,7 @@
 				stopFlow(true);
 				if (f.text) {
 					whole(f.text);
-					glassDraw({ text: f.text, marks: f.marks, quote: f.quote }); // v0.20 · her look kept (it rests unseen while you write)
+					glassDraw({ text: f.text, marks: f.marks, quote: f.quote, done: true }); // v0.20 · her look kept (it rests unseen while you write)
 				}
 				note('you began over her live line', { chars: f.text.length });
 			}
@@ -1984,6 +2072,19 @@
 	window.petalHush = {
 		/** her thank-you (A27), whole at once over whatever was showing or streaming (A47) · true when the field shows it */
 		reflex,
+		/** v0.21 · what the glass holds: rows · marks · quote, and how a quote is drawn (honeyfeed: her reply quotes'
+		 *  own, through the door · gilded: v0.20's copy) · numbers and words of the page only */
+		glass() {
+			const g = glass;
+			return {
+				up: glassUp(),
+				as: root.dataset.pHushGlass ?? null,
+				quote: g?.pq ? 'honeyfeed' : g?.quote ? 'gilded' : null,
+				seen: g?.pq ? g.pqOn === true : null,
+				done: glassLine?.done ?? null,
+				chars: glassLine?.text?.length ?? 0
+			};
+		},
 		status() {
 			const f = facts();
 			const v = verdict(f);

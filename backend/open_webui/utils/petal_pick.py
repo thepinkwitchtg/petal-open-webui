@@ -14,7 +14,7 @@ says whether the turn may be a pick, and serves it.
   differ: A30 makes them differ in `vllm_xargs.petal_steer` with one line (its `steer=`)
 - **the second reply never acts.** its tool calls stay unrun (no memory, note, subagent or question twice);
   the page offers no pick when either reply reached for a tool
-- each reply carries its pick record `petal_pick: {pair, slot, seed, pull, frame_sha[, arm]}` (pull = the
+- each reply carries its pick record `petal_pick: {pair, slot, seed, pull, frame_sha, baseline[, arm]}` (pull = the
   `petal_steer` it was sent with, or null), on the message and in the 👁 record; downstream filters can read
   it in `__metadata__` (`slot` 0 is the first reply)
 - **equal frames (A29b).** the frame is the first reply's *final* request, the bytes about to leave for vLLM
@@ -46,6 +46,12 @@ says whether the turn may be a pick, and serves it.
   each side was sent (petal-eyes): the dead side's own, or its sibling's with the dead side's seed and pull.
   `again()` says yes (and builds that frame) or why not; the side written again never acts (`holds_tools`) and its
   record says `again: true`. when nothing can rebuild its frame, she keeps the other side instead (no pair recorded)
+- **the baseline each side played (A54)** rides beside its arm, on both sides: `baseline {blend|string, strength}`
+  (a string's strength as played, s × k; `{strength: 0}` when nothing pulls). a plain pick plays its frame's pull,
+  the same on both sides; an arm replaces it, so both read 0 and the pull it replaced rides as `replaced`. stamped at
+  the dress from what every inlet built, then again at the send from the real request (`baseline_of`,
+  `played_baseline`); the feedback row of each side carries the same object. records keep objects; the wire keeps
+  `petal_steer` a JSON string (`wire_steer`)
 """
 
 import asyncio
@@ -421,6 +427,98 @@ def _pull(payload: dict) -> Any:
     return xargs['petal_steer'] if isinstance(xargs, dict) and 'petal_steer' in xargs else _KEEP
 
 
+def _num(v: Any) -> float | None:
+    """a strength as vLLM would read it (a number, or a number written as text) · None when it isn't one"""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        n = float(v)
+    elif isinstance(v, str) and v.strip():
+        try:
+            n = float(v)
+        except ValueError:
+            return None
+    else:
+        return None
+    return round(n, 4) + 0.0 if n == n and abs(n) != float('inf') else None
+
+
+def baseline_of(xargs: Any) -> dict:
+    """🍒 A54 · the pull a request carries, read the way vLLM plays it: its `petal_steer` (an object, or the JSON
+    string the wire carries) with the short way's keys merged over it (`petal_blend` · `petal_strength`).
+      a blend           → {"blend": <slug>, "strength": s}
+      one ♡ string      → {"string": <id>, "strength": s × k}        (a string's real strength is s × k)
+      several strings   → {"string": "<a>+<b>", "strength": the largest by size, "strings": {<id>: s × k, …}}
+      nothing pulls     → {"strength": 0}
+      can't be read     → {"strength": null, "unread": "petal_steer" | "strength"}
+    numbers to 4 places · a pull named at 0 keeps its name (it pulls nothing)."""
+    if not isinstance(xargs, dict):
+        return {'strength': 0}
+    steer: dict = {}
+    raw = xargs.get('petal_steer')
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {'strength': None, 'unread': 'petal_steer'}
+    if isinstance(raw, dict):
+        steer = dict(raw)
+    elif raw is not None:
+        return {'strength': None, 'unread': 'petal_steer'}
+    if 'petal_blend' in xargs:
+        steer['blend'] = xargs['petal_blend']
+    if 'petal_strength' in xargs:
+        steer['strength'] = xargs['petal_strength']
+    strings = steer.get('strings')
+    if isinstance(strings, dict) and strings:
+        k = _num(steer.get('strength', 1))
+        if k is None:
+            return {'strength': None, 'unread': 'strength'}
+        played = {}
+        for sid, s in strings.items():
+            n = _num(s)
+            if n is None:
+                return {'strength': None, 'unread': 'strength'}
+            played[str(sid)] = round(n * k, 4) + 0.0
+        if len(played) == 1:
+            ((sid, n),) = played.items()
+            return {'string': sid, 'strength': n}
+        top = max(played.values(), key=abs)
+        return {'string': '+'.join(played), 'strength': top, 'strings': played}
+    blend = steer.get('blend')
+    if isinstance(blend, str) and blend.strip():
+        if 'strength' not in steer:  # the blend's own strength: the request alone can't say it
+            return {'blend': blend, 'strength': None, 'unread': 'strength'}
+        n = _num(steer.get('strength'))
+        if n is None:
+            return {'blend': blend, 'strength': None, 'unread': 'strength'}
+        return {'blend': blend, 'strength': n}
+    return {'strength': 0}
+
+
+def _under_arm(frame_pull: dict) -> dict:
+    """an arm replaces any pull a filter set (A30): chat's baseline under it is 0 on both sides, and what it replaced
+    rides beside it"""
+    out: dict = {'strength': 0}
+    if isinstance(frame_pull, dict) and frame_pull.get('strength') != 0:
+        out['replaced'] = copy.deepcopy(frame_pull)
+    return out
+
+
+def played_baseline(pick: dict, payload: dict) -> dict:
+    """🍒 A54 · the baseline a side really sent, read from its final request: what it pulls, unless that pull is its
+    arm's (a steered side's pull is the arm's own, never chat's). what an arm replaced (known at the dress) stays."""
+    arm = pick.get('arm') if isinstance(pick.get('arm'), dict) else None
+    xargs = payload.get('vllm_xargs') if isinstance(payload, dict) else None
+    if arm is None:
+        return baseline_of(xargs)
+    out = {'strength': 0} if arm.get('steered') else baseline_of(xargs)
+    dressed = pick.get('baseline') if isinstance(pick.get('baseline'), dict) else None
+    if dressed and 'replaced' in dressed:
+        out['replaced'] = copy.deepcopy(dressed['replaced'])
+    return out
+
+
 def frame_sha(payload: dict) -> str:
     """a request's sha256 minus what a sibling owns (its seed, its pull): one frame, one sha."""
     body = {k: v for k, v in payload.items() if k != 'seed'}
@@ -472,6 +570,7 @@ async def serve(metadata: dict | None, payload: dict) -> dict:
                 'seed': seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
                 'pull': None if pull is _KEEP else copy.deepcopy(pull),
                 'frame_sha': frame_sha(payload),
+                'baseline': played_baseline(pick, payload),  # 🍒 A54 · chat's baseline as it really went
             }
         )
     except Exception as e:
@@ -777,6 +876,7 @@ def dress(form_data: dict, metadata: dict, steer: Any = _KEEP) -> dict:
 
 
 def _dress(form_data: dict, metadata: dict, pick: dict, steer: Any) -> dict:
+    frame_pull = baseline_of(form_data.get('vllm_xargs'))  # 🍒 A54 · chat's baseline, as every inlet built it
     if pick.get('slot') == 1:
         seed = form_data.get('seed')
         hers = isinstance(seed, int) and not isinstance(seed, bool)
@@ -800,6 +900,9 @@ def _dress(form_data: dict, metadata: dict, pick: dict, steer: Any) -> dict:
         **pick,
         'seed': seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
         'pull': copy.deepcopy(pull),
+        # 🍒 A54 · the baseline this side plays, beside its arm: a plain pick keeps its frame's pull on both sides;
+        # an arm replaces it (0 on both, and what it replaced). the send (serve) stamps it again from the real request
+        'baseline': frame_pull if steer is _KEEP else _under_arm(frame_pull),
     }
     form_data['metadata'] = metadata
     return form_data

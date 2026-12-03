@@ -5,7 +5,8 @@
 // exact served stamp, nothing downstream fires twice, and the second never acts.
 //
 //  · the pick writes through the thumbs queue (A23): 👍🏻 on the chosen one, 👎🏻 on its sibling, both marked
-//    `petal_pick: true` with `pick_of` (the sibling's id) and `pull` (the steer that reply was sent with), so
+//    `petal_pick: true` with `pick_of` (the sibling's id), `pull` (the steer that reply was sent with) and, A54,
+//    `baseline` (chat's baseline that side played: `{blend|string, strength}`, beside its `arm`), so
 //    the ledger's sibling pairing makes the pair with no new pipe. no words, no thank-you, no hush: a quiet
 //    glow on the chosen reply is all she sees (a failure still says so, after its tries)
 //  · no pick (she just goes on): no rows, the first reply stays active, nothing nags
@@ -133,6 +134,7 @@ type Msg = {
 		pull?: unknown;
 		frame_sha?: unknown; // A29b · the request it was sent, minus its seed and pull (sha256)
 		arm?: unknown; // A30 · {name, kind, id, strength, steered[, tag, asked]} on both replies of an arm
+		baseline?: unknown; // A54 · chat's baseline this side played: {blend|string, strength} ({strength: 0}: none)
 		cut?: boolean; // A52 · its stream ended before its end (the rig saw no [DONE], no finish reason)
 		again?: boolean; // A52 · written again from its own frame
 	} | null;
@@ -423,7 +425,9 @@ export function pickVerdicts(
 				petal_pick: true, // less preferred, not bad: a pair (DPO), never a lone negative
 				pick_of: sibling,
 				pull: (m.petal_pick?.pull as unknown) ?? null,
-				...(m.petal_pick?.arm ? { arm: m.petal_pick.arm } : {}) // A30 · an arm: its pull, this side's strength
+				...(m.petal_pick?.arm ? { arm: m.petal_pick.arm } : {}), // A30 · an arm: its pull, this side's strength
+				// A54 · the baseline this side played, beside its arm (the rig writes its own record over it in the row)
+				...(m.petal_pick?.baseline ? { baseline: m.petal_pick.baseline } : {})
 			},
 			model_id,
 			sibling_model_ids,

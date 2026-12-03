@@ -46,7 +46,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from open_webui.utils import petal_arms, petal_pick
+from open_webui.utils import petal_arms, petal_homecoming, petal_pick
 from open_webui.utils import petal_shelf as shelf
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.chat_id import is_saved_chat_id
@@ -91,6 +91,7 @@ class PickEndForm(BaseModel):
 
 @router.post('/pick/end')
 async def pick_end(request: Request, form: PickEndForm, user=Depends(get_verified_user)):
+    await petal_homecoming.touch(request, user, 'pick')  # 💗 A54 · she's here: after a pause, the 💗 slider goes home first
     if not is_saved_chat_id(form.chat_id):
         return {'ok': False, 'stamped': 0, 'why': 'temporary chats keep nothing'}
     if form.how not in HOWS or len(form.pair) != 2 or len(set(form.pair)) != 2:
