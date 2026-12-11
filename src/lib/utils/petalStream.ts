@@ -244,7 +244,9 @@ export type VoiceSentence = {
 };
 export type VoiceEvent =
 	| ({ type: 'sentence' } & VoiceSentence)
-	| ({ type: 'saying' } & Omit<VoiceSentence, 'duration'>) // 🧵 A47 · where a take begins, its length still unknown
+	// 🧵 A47 · where a take begins, its length still unknown · 🛰️ A55 · pace: the rig's measure of that voice (letters a
+	// second, from the takes it made whole), so its length is guessed in its own voice's pace
+	| ({ type: 'saying'; pace?: number } & Omit<VoiceSentence, 'duration'>)
 	| { type: 'pause' | 'resume' | 'end' | 'stop'; message_id: string | null; at: number | null };
 type VoiceListener = (e: VoiceEvent, stream: string) => void;
 const voiceListeners = new Set<VoiceListener>();
@@ -275,6 +277,7 @@ export function voiceEvent(raw: unknown, type?: string): VoiceEvent | null {
 			start: at,
 			...(o.cue === true ? { cue: true } : {}),
 			...(o.floor === 'open' || o.floor === 'closed' ? { floor: o.floor } : {}),
+			...(plausible(num(o.pace)) ? { pace: num(o.pace) as number } : {}), // 🛰️ A55
 			...voicedOf(o)
 		};
 	}
@@ -393,7 +396,7 @@ export type VoiceAsk = {
 	meta?: PetalMeta;
 	fallback?: boolean; // a whole reply falls back to its sentence clips when the stream can't open
 	plain?: boolean; // 🎙️ A51 · her one tap "all in her voice": this reading ignores every voice tag (once)
-	onFeed?: (feed: string) => void;
+	onFeed?: (feed: string, ticket: string | null) => void; // 🍒 A55 · and the stream's id (a heal opens a new one)
 	onPlaying?: () => void;
 	onEnded?: () => void; // she finished, or someone stopped her
 	onError?: () => void; // the stream broke before her first sound (and had no fallback)
@@ -442,6 +445,7 @@ type Ask = VoiceAsk & {
 	replacedStream: VoiceNow['replaced'] | null;
 	utterance?: SpeechSynthesisUtterance | null;
 	pace: { chars: number; secs: number }; // 🧵 A47 · her voice's measured pace in this ask (an estimate's guide)
+	paces: Map<string, Pace>; // 🛰️ A55 · and each voice's own, in this ask (a voice tag speaks in another pace)
 	herPause: boolean; // 🧵 A47 · the pause about to come is hers (anything else pausing the player is an outside pause)
 	outside: { row: VoiceRow | null; at: number } | null; // 🧵 A47 · where an outside pause (an alarm, a call) caught her
 	rewind: number;
@@ -876,6 +880,7 @@ export function speakVoice(o: VoiceAsk): Promise<boolean> {
 		clip: null,
 		replacedStream: null,
 		pace: { chars: 0, secs: 0 },
+		paces: new Map(),
 		herPause: false,
 		outside: null,
 		rewind: 0,
@@ -1096,7 +1101,7 @@ async function openStream(a: Ask): Promise<boolean> {
 		const mid = a.message_id;
 		spokenMessages.update((s) => (s.has(mid) ? s : new Set(s).add(mid)));
 	}
-	if ((a.growing || a.follow) && a.feed) a.onFeed?.(a.feed); // after a heal too: her 💗 reaches the stream that plays now
+	if ((a.growing || a.follow) && a.feed) a.onFeed?.(a.feed, a.ticket); // after a heal too: her 💗 reaches the stream that plays now
 	emit({ ticket: a.ticket });
 	sayStream(a, a.started ? 'playing' : 'loading');
 	attach(a, `${AUDIO_API_BASE_URL}/petal-stream/${encodeURIComponent(a.ticket!)}`);
@@ -1594,15 +1599,62 @@ function addRow(a: Ask, raw: unknown, type: string) {
 	if (!e.cue && e.duration > 0.3 && e.text) {
 		a.pace.chars += e.text.length; // her voice's own pace, for the next estimate
 		a.pace.secs += e.duration;
+		learnPace(a.paces, e.voice ?? a.voice, e.text.length, e.duration); // 🛰️ A55 · each voice its own
+		learnPace(voicePaces, e.voice ?? a.voice, e.text.length, e.duration);
 	}
 	tell(a, e);
 	look(a);
 }
 
 const PACE_GUESS = 14; // characters a second, until this ask has heard her (her voice runs about 13–16)
-/** how long a sentence will take, before its take is over: its letters at her pace so far (an estimate, open-ended) */
-const estimate = (a: Ask, text: string) =>
-	Math.max(0.4, text.length / (a.pace.secs > 1.5 ? a.pace.chars / a.pace.secs : PACE_GUESS));
+// 🛰️ A55 · each voice speaks in its own pace (a voice tag's voice may run far slower or quicker than hers): a sentence's
+// length is guessed in the pace of the voice saying it. the trail followed one pace for every voice, so under a voice
+// tag the lead raced to the end of its words and waited there (a slower voice) or lagged, then hopped (a quicker one)
+export type Pace = { chars: number; secs: number };
+const PACE_MIN_S = 1.5; // seconds of a voice heard before its pace guides a guess
+const PACE_KEEP_S = 60; // the newest minute or so of each voice weighs most (older seconds halve away)
+/** a pace a voice could speak in (letters a second): a take cut short, or a stray number, never guides a guess */
+const plausible = (v: number | null | undefined): v is number => typeof v === 'number' && v >= 3 && v <= 60;
+const voicePaces = new Map<string, Pace>(); // this visit, every ask: each voice's pace (names and numbers only, memory only)
+const rigPaces = new Map<string, number>(); // the rig's last word on each voice's pace (its `saying` events)
+const paceKey = (voice: string | null | undefined) => (voice ?? '').trim().toLowerCase();
+/** a take heard whole: its letters and seconds join its voice's pace */
+export function learnPace(map: Map<string, Pace>, voice: string | null | undefined, chars: number, secs: number) {
+	if (!(secs > 0.3) || !plausible(chars / secs)) return;
+	const k = paceKey(voice);
+	const p = map.get(k) ?? { chars: 0, secs: 0 };
+	p.chars += chars;
+	p.secs += secs;
+	if (p.secs > PACE_KEEP_S) {
+		p.chars /= 2;
+		p.secs /= 2;
+	}
+	map.set(k, p);
+	if (map.size > 64) map.delete(map.keys().next().value as string);
+}
+/** 🛰️ A55 · the pace a sentence in `voice` is guessed in: this reply's own takes of that voice (the freshest) · the
+ *  rig's measure of it (every stream, and the gate's own profile for a voice it hasn't heard) · this visit's · then her
+ *  usual pace (a voice never heard yet) */
+export function paceOf(
+	ask: { pace: Pace; paces: Map<string, Pace> },
+	voice: string | null | undefined,
+	hint: number | null | undefined,
+	seen: Map<string, Pace> = voicePaces
+): number {
+	const k = paceKey(voice);
+	const own = ask.paces.get(k);
+	if (own && own.secs >= PACE_MIN_S) return own.chars / own.secs;
+	if (plausible(hint)) return hint;
+	const rig = rigPaces.get(k);
+	if (plausible(rig)) return rig;
+	const was = seen.get(k);
+	if (was && was.secs >= PACE_MIN_S) return was.chars / was.secs;
+	if (!k && ask.pace.secs >= PACE_MIN_S) return ask.pace.chars / ask.pace.secs; // a voice never named (A47, as before)
+	return PACE_GUESS;
+}
+/** how long a sentence will take, before its take is over: its letters at its voice's pace (an estimate, open-ended) */
+const estimate = (a: Ask, text: string, voice?: string | null, hint?: number | null) =>
+	Math.max(0.4, text.length / paceOf(a, voice, hint));
 
 /** 🧵 A47 · a take's first sample is in the stream: the sentence begins here on her clock (its exact length follows) */
 function addSaying(a: Ask, raw: unknown) {
@@ -1613,7 +1665,8 @@ function addSaying(a: Ask, raw: unknown) {
 	const mid = e.message_id ?? a.message_id;
 	const k = rowKey(mid, e.idx);
 	const had = a.rows.get(k);
-	const duration = estimate(a, e.text);
+	if (plausible(e.pace)) rigPaces.set(paceKey(e.voice ?? a.voice), e.pace); // 🛰️ A55 · the rig's word on this voice
+	const duration = estimate(a, e.text, e.voice ?? a.voice, e.pace);
 	if (had) {
 		if (!had.stale && e.start <= had.start) return; // known already (its sentence came first, or this again)
 		had.start = e.start;
@@ -1683,7 +1736,8 @@ function look(a: Ask) {
 			pageEvent(a, 'end');
 			return end(a, 'natural', 'her 💗 kept this reply: she ends where the next one begins');
 		}
-		if (a.marks.length > 1) {
+		if (a.marks.length) {
+			// 🍒 A55 · one mark is enough: a stream healed past the first side holds only the second (her ears are in it)
 			let at = a.marks[0].message_id;
 			for (const x of a.marks) if (x.start <= t + 0.05) at = x.message_id;
 			a.hearing = at;
@@ -2137,7 +2191,7 @@ type Play = {
 	onError?: () => void;
 	onSuperseded?: () => void;
 	growing?: boolean; // 🌱 A37 · her voice as she writes
-	onFeed?: (feed: string) => void; // 🌱 the growing stream's feed capability, once it's open
+	onFeed?: (feed: string, ticket: string | null) => void; // 🌱 the growing stream's feed capability, once it's open (🍒 A55 · and its id)
 	follow?: FollowSegment[]; // 🧵 A45 · the rig feeds it from these replies, the page never does
 	revoice?: () => string | undefined;
 	fallback?: boolean;

@@ -38,6 +38,7 @@
 import { get, writable } from 'svelte/store';
 import { config, settings } from '$lib/stores';
 import { getMessageContentParts } from '$lib/utils';
+import { AUDIO_API_BASE_URL } from '$lib/constants';
 import { countIn, inertAt, onScreens, screenIdOf } from '$lib/utils/petal-screen';
 import {
 	onSounding,
@@ -739,7 +740,7 @@ function rec(s: Sounding | null, what: TrailWhat, why: TrailWhy, from: number | 
 		const a = petalStreamAudio();
 		const row = shown?.row ?? null;
 		const w = trail.where?.() ?? { at: null, p: null, on: false, ms: 0 };
-		const drawn = what === 'place' || what === 'catch' || what === 'slip';
+		const drawn = what === 'place' || what === 'catch' || what === 'slip' || what === 'time'; // 🛰️ A55 · time too
 		const seq = s?.seq ?? shown?.seq ?? 0;
 		const same = !!row && !!prior && prior.seq === seq && prior.mid === row.mid && prior.row === row.idx && prior.take === (row.take ?? 1);
 		trailMove({
@@ -930,6 +931,8 @@ function follow(s: Sounding) {
 		// 🧵 A47 · the take is over: its true length times the road again, the lead staying where it is (never back)
 		trail.retime(ms);
 		shown.ms = ms;
+		// 🛰️ A55 · where the lead stood on the true length, against her voice: a drift is recorded (and why)
+		if (!row.estimated) rec(s, 'time', pend.has('seek') ? 'seek' : 'sounding'); // (what moved it stays for the next move)
 	}
 	if (s.paused || s.waiting) {
 		const b = leadP();
@@ -1037,18 +1040,8 @@ function trailSection(): HTMLElement {
 	send.onclick = async () => {
 		send.disabled = true;
 		said.textContent = 'sending…';
-		const c = trailCounts();
-		try {
-			const r = await flagPetalVoice({ via: 'trail', note: `the trail · ${c.odd} odd moves (${c.back} back · ${c.jump} jumps)` });
-			if (!r.ok) said.textContent = r.error ?? 'the rig refused it';
-			else if (!r.playback) said.textContent = 'flagged, but her playback ring is empty: nothing carried the trail (copy it)';
-			else {
-				const sent = await r.playback.sent;
-				said.textContent = sent.ok ? `sent 💗 ${r.incident ?? sent.incident ?? ''}`.trim() : (sent.error ?? 'the trail stayed here');
-			}
-		} catch {
-			said.textContent = 'the rig is out of reach';
-		}
+		const r = await sendTrail(); // 🛰️ A55 · kept on the rig whether or not her playback ring could ride
+		said.textContent = r.ok ? `sent 💗 ${r.name ?? ''}${r.incident ? ` · 🚩 ${r.incident}` : ''}`.trim() : (r.error ?? 'the trail stayed here');
 		send.disabled = false;
 	};
 	head.append(title, count, copy, send, said);
@@ -1063,6 +1056,77 @@ function trailSection(): HTMLElement {
 	sec.append(head, list, autos);
 	return sec;
 }
+// ── 🛰️ A55 · "send the trail" in one tap, wherever she is (the 🛰️ beside her ⏹, the panel's button) ─────────────────
+// the recorder, her voice's last steps and the rows it ran on go to the rig at once and stay in her app data (numbers and
+// ids only), whether or not her playback ring could ride; a 🚩 goes beside it when her voice can be flagged (her
+// playback and the gate's takes join that incident, as A50's send did)
+export type TrailSent = { ok: boolean; name?: string | null; incident?: string | null; error?: string };
+const TRAIL_CHIP_KEY = 'petal-trail-chip';
+/** the 🛰️ beside her ⏹ while she speaks (this device's choice: on until she turns it off) */
+export const trailChip = writable<boolean>(
+	(() => {
+		try {
+			return localStorage.getItem(TRAIL_CHIP_KEY) !== 'off';
+		} catch {
+			return true;
+		}
+	})()
+);
+export const setTrailChip = (on: boolean) => {
+	trailChip.set(on);
+	try {
+		localStorage.setItem(TRAIL_CHIP_KEY, on ? 'on' : 'off');
+	} catch {}
+};
+export async function sendTrail(): Promise<TrailSent> {
+	const c = trailCounts();
+	const note = `the trail · ${c.odd} odd moves (${c.back} back · ${c.jump} jumps · ${c.drift} drifts)`;
+	let token = '';
+	try {
+		token = localStorage.getItem('token') ?? '';
+	} catch {}
+	const flagged = await flagPetalVoice({ via: 'trail', note, ...(token ? { token } : {}) }).catch(() => null);
+	const incident = flagged?.ok ? (flagged.incident ?? null) : null;
+	const th = get(voiceThread);
+	let phone = false;
+	try {
+		phone = matchMedia('(pointer: coarse)').matches && !matchMedia('(hover: hover)').matches;
+	} catch {}
+	const body = {
+		trail: trailSnapshot(),
+		thread: voiceSteps(),
+		rows: voiceRows().map((r) => ({
+			mid: r.mid, idx: r.idx, start: r.start, duration: r.duration, cue: r.cue, order: r.order,
+			estimated: !!r.estimated, take: r.take ?? 1, ...(r.voice ? { voice: r.voice } : {})
+		})),
+		page: {
+			phone,
+			visible: typeof document !== 'undefined' ? document.visibilityState : null,
+			w: typeof innerWidth === 'number' ? innerWidth : null,
+			h: typeof innerHeight === 'number' ? innerHeight : null,
+			fx: fxMode(),
+			low: batteryLow(),
+			state: th.state,
+			seq: th.seq,
+			trail: trail.state
+		},
+		note,
+		...(incident ? { incident } : {})
+	};
+	try {
+		const r = await fetch(`${AUDIO_API_BASE_URL}/petal-stream/trail`, {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+		const j = await r.json().catch(() => ({}));
+		if (!r.ok) return { ok: false, incident, error: j?.detail ?? `the rig refused the trail (${r.status})` };
+		return { ok: true, name: j?.name ?? null, incident };
+	} catch {
+		return { ok: false, incident, error: 'the rig is out of reach (the trail stays here: copy it from Ctrl+Alt+V)' };
+	}
+}
+
 function autoDraw(rows: AutoFiled[]) {
 	const box = tracePanel?.querySelector('[data-pvt-auto]');
 	if (!box) return;
@@ -1103,7 +1167,7 @@ function trailDraw() {
 	const c = trailCounts();
 	const count = sec.querySelector('[data-pvt-trail-count]');
 	if (count)
-		count.textContent = `${c.kept} moves kept · ${c.odd ? `${c.odd} odd (${c.back} back · ${c.jump} jumps)` : 'no odd move'}`;
+		count.textContent = `${c.kept} moves kept · ${c.odd ? `${c.odd} odd (${c.back} back · ${c.jump} jumps · ${c.drift} drifts)` : 'no odd move'}`;
 	if (c.odd === trailShownOdd) return;
 	trailShownOdd = c.odd;
 	const list = sec.querySelector('[data-pvt-odd]');
@@ -1121,7 +1185,7 @@ function trailDraw() {
 			li.dataset.odd = e.move.odd ?? '';
 			const cells: [string, string][] = [
 				[clock(base + e.move.t), 'pvt-at'],
-				[e.move.odd === 'back' ? '↩ back' : '⤳ jump', 'pvt-state'],
+				[e.move.odd === 'back' ? '↩ back' : e.move.odd === 'drift' ? '↔ drift' : '⤳ jump', 'pvt-state'],
 				[`s${prev?.row ?? '?'} → s${e.move.row}`, 'pvt-where'],
 				[e.move.why, 'pvt-cause'],
 				[e.move.cause ?? '', 'pvt-note']

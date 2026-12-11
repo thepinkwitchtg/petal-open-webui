@@ -12,8 +12,12 @@
 //    back, her reply drawn again under the lead, a sentence event that came late or out of order, a sentence shorter
 //    than a look at her clock, a second copy of the reply)
 //  · numbers and ids only, never her words. nothing leaves the page unless she flags or sends it
+//  · 🛰️ A55 · a third odd move, the drift: when a sentence's true length comes (its take is over) the lead's place is
+//    held against her voice on that length; more than DRIFT_S apart, it drifted (it ran ahead and waited for her, or
+//    lagged and hopped to her) · the recorder saw no back nor jump in those, so a drift went unrecorded before
 export type TrailWhy = 'sounding' | 'clock' | 'heal' | 'skip' | 'seek' | 'visibility' | 'remount';
-export type TrailWhat = 'lay' | 'place' | 'catch' | 'slip' | 'rest' | 'clear';
+export type TrailWhat = 'lay' | 'place' | 'catch' | 'slip' | 'rest' | 'clear' | 'time';
+export type TrailOddKind = 'back' | 'jump' | 'drift';
 export type TrailMove = {
 	n: number; // its number since the page opened
 	t: number; // ms on the page's clock (performance.now)
@@ -35,8 +39,9 @@ export type TrailMove = {
 	screen: string | null; // the copy of her reply it's drawn in (its screen id)
 	why: TrailWhy;
 	what: TrailWhat; // lay: a road under a sentence · place: the lead set on her clock · catch: a pin that moved it ·
-	// slip: the lead found behind where it was last seen on its road, with no move of ours (the page's engine moved it)
-	odd?: 'back' | 'jump';
+	// slip: the lead found behind where it was last seen on its road, with no move of ours (the page's engine moved it) ·
+	// 🛰️ A55 · time: the road timed again with its sentence's true length (the lead keeps its share of the road)
+	odd?: TrailOddKind;
 	cause?: string;
 	voice?: string | null; // 🎙️ A51 · the voice its sentence is spoken in (a voice tag's, or her home voice)
 };
@@ -48,8 +53,8 @@ export type TrailSnapshot = {
 	since: number; // page ms when the first move was kept
 	keys: readonly string[]; // each move is a row of these, in this order
 	moves: unknown[][]; // the ring, and the moves around each odd one (once each, by n)
-	odd: { n: number; odd: 'back' | 'jump' | undefined; cause: string | undefined; from: number; to: number }[];
-	counts: { moves: number; odd: number; back: number; jump: number; refused: number };
+	odd: { n: number; odd: TrailOddKind | undefined; cause: string | undefined; from: number; to: number }[];
+	counts: { moves: number; odd: number; back: number; jump: number; drift: number; refused: number };
 };
 const KEYS = ['n', 't', 'seq', 'kind', 'mid', 'cur', 'part', 'start', 'duration', 'estimated', 'order', 'row', 'lead',
 	'road', 'p', 'from', 'take', 'screen', 'why', 'what', 'odd', 'cause', 'voice'] as const; // 🎙️ A51 · voice last
@@ -59,13 +64,14 @@ const BEFORE = 40; // moves kept before an odd move
 const AFTER = 20; // and after it
 const EPISODES = 12; // odd moves kept at most (the newest)
 const BACK_MS = 15; // a lead this much behind where it was drawn, in the same sentence: a step back
+export const DRIFT_S = 0.25; // 🛰️ A55 · a lead this far from her voice on its sentence's true length: it drifted
 
 const ring: TrailMove[] = [];
 const episodes: TrailOdd[] = [];
 const open: TrailOdd[] = []; // episodes still filling their "after"
 let n = 0;
 let since = 0;
-let counts = { moves: 0, odd: 0, back: 0, jump: 0, refused: 0 };
+let counts = { moves: 0, odd: 0, back: 0, jump: 0, drift: 0, refused: 0 };
 const watchers = new Set<() => void>();
 // the last drawn place, per ask (the lead's position the next move is held against)
 let drawn: TrailMove | null = null;
@@ -106,6 +112,19 @@ function guess(m: TrailMove, prev: TrailMove, odd: 'back' | 'jump'): string {
 	if (m.order !== null && prev.order !== null && m.order < prev.order) return 'a sentence event out of order';
 	if (m.screen !== prev.screen) return 'a second copy of her reply (found again in another screen)';
 	return 'sentences between them never sounded on the trail (their events missing or stale)';
+}
+
+/** 🛰️ A55 · why the lead stood away from her voice when its sentence's true length came: the guess it ran on */
+function guessDrift(m: TrailMove, off: number): string {
+	const s = (ms: number) => (ms / 1000).toFixed(2);
+	const said = off > 0 ? `ahead of her voice by ${off.toFixed(2)} s (it waited for her)` : `behind her voice by ${(-off).toFixed(2)} s (it hopped to her)`;
+	const was = [...ring]
+		.reverse()
+		.find((x) => x.seq === m.seq && x.mid === m.mid && x.row === m.row && x.take === m.take && x.estimated && x.road);
+	const voice = m.voice ? ` in ${m.voice}` : '';
+	if (was?.road && m.road && Math.abs(was.road - m.road) / m.road > 0.12)
+		return `its length was guessed while she heard it${voice} (${s(was.road)} s guessed, ${s(m.road)} s true): the lead ran ${said}`;
+	return `the lead stood ${said} when its true length came${voice}`;
 }
 
 function keep(m: TrailMove) {
@@ -150,6 +169,11 @@ export function trailMove(o: Omit<TrailMove, 'n' | 't' | 'odd' | 'cause'>): Trai
 	}
 	gap.push(m.why);
 	if (m.what === 'lay') laid.push(m);
+	// 🛰️ A55 · the road timed with its true length: the lead's place on it, held against her voice
+	if (m.what === 'time' && m.row !== null && m.lead !== null && m.cur !== null && m.start !== null && !gap.includes('seek')) {
+		const off = m.lead / 1000 - (m.cur - m.start);
+		if (Math.abs(off) > DRIFT_S) mark(m, 'drift', guessDrift(m, off));
+	}
 	const placed = (m.what === 'place' || m.what === 'catch' || m.what === 'slip') && m.row !== null && m.p !== null;
 	if (placed && drawn && drawn.mid === m.mid && drawn.row !== null && m.row !== null) {
 		const seek = gap.includes('seek');
@@ -167,18 +191,7 @@ export function trailMove(o: Omit<TrailMove, 'n' | 't' | 'odd' | 'cause'>): Trai
 			// view (the trail held while she couldn't see it, and meets her where she is now)
 			else if (m.row > drawn.row + 1 && !gap.includes('skip') && !gap.includes('visibility')) odd = 'jump';
 		}
-		if (odd) {
-			m.odd = odd;
-			m.cause = guess(m, drawn, odd);
-			counts.odd += 1;
-			counts[odd] += 1;
-			const ep: TrailOdd = { n: m.n, move: m, before: ring.slice(-BEFORE), after: [] };
-			episodes.push(ep);
-			if (episodes.length > EPISODES) episodes.splice(0, episodes.length - EPISODES);
-			open.push(ep);
-			if (typeof console !== 'undefined')
-				console.info(`🛰️ the trail: an odd move (${odd}) · s${drawn.row} → s${m.row} · ${m.cause}`);
-		}
+		if (odd) mark(m, odd, guess(m, drawn, odd), drawn.row);
 	}
 	keep(m);
 	if (placed) {
@@ -188,6 +201,19 @@ export function trailMove(o: Omit<TrailMove, 'n' | 't' | 'odd' | 'cause'>): Trai
 	}
 	tellAll();
 	return m;
+}
+
+/** an odd move: counted, and its episode kept (the moves before it now, the few after it as they come) */
+function mark(m: TrailMove, odd: TrailOddKind, cause: string, fromRow: number | null = m.row) {
+	m.odd = odd;
+	m.cause = cause;
+	counts.odd += 1;
+	counts[odd] += 1;
+	const ep: TrailOdd = { n: m.n, move: m, before: ring.slice(-BEFORE), after: [] };
+	episodes.push(ep);
+	if (episodes.length > EPISODES) episodes.splice(0, episodes.length - EPISODES);
+	open.push(ep);
+	if (typeof console !== 'undefined') console.info(`🛰️ the trail: an odd move (${odd}) · s${fromRow} → s${m.row} · ${cause}`);
 }
 
 /** a second follower asked to draw her voice and was refused (the door keeps one): counted */
@@ -247,7 +273,7 @@ export function trailLogReset() {
 	open.length = 0;
 	n = 0;
 	since = 0;
-	counts = { moves: 0, odd: 0, back: 0, jump: 0, refused: 0 };
+	counts = { moves: 0, odd: 0, back: 0, jump: 0, drift: 0, refused: 0 };
 	drawn = null;
 	gap = [];
 	laid = [];

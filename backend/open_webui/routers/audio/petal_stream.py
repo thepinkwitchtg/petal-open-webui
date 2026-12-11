@@ -54,6 +54,12 @@ random bits, for the same signed-in user only):
   tag once (her "all in her voice" tap) · when the stream ends, one `voices` event per reply (numbers only) and, for a
   saved chat, one line per reply in Petal-App-Data/petal-open-webui/voice-usage.jsonl (600)
 
+🛰️ A55 · each voice in its own pace: the rig keeps each voice's pace (letters a second, from the takes it made whole,
+  the newest minute weighing most, memory only) and a `saying` carries its voice's pace, so the page guesses a take's
+  length in the pace of the voice saying it until the take is over · POST …/petal-stream/trail keeps "send the trail"
+  (the page's flight recorder, numbers and ids only) in Petal-App-Data/petal-open-webui/trails/<day>/ (700/600), with
+  or without her playback ring
+
 the voice asks each sentence as soon as it's fed; while the next one isn't written yet she simply waits
 between sentences, and the station's little quiet holds the line (the same care as a late voice). done
 (or GROW_IDLE_S with nothing fed) lets her finish. the events door tells each sentence as always.
@@ -329,6 +335,58 @@ RETRY_S = 0.4
 # window; only then does the stream stop at that part (the page picks up from it)
 RETRY_WAITS = (RETRY_S, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0)
 RETRY_WINDOW_S = float(os.environ.get("PETAL_STREAM_RETRY_WINDOW_S", "600"))
+
+
+# 🛰️ A55 · each voice's own pace (letters a second of what it said), from the takes it made whole: a `saying` carries
+# its voice's pace, so the page guesses the take's length in that voice's pace until the take is over (A47's estimate).
+# one pace for every voice sent the trail racing ahead under a slower voice tag (and lagging under a quicker one) ·
+# memory only, names and numbers only, the newest minute or so of each voice weighs most
+PACE_MIN_S = 1.5  # seconds of a voice heard whole before its pace is told
+PACE_KEEP_S = 60.0
+_paces: dict[str, list[float]] = {}
+
+
+def pace_learn(voice: str | None, letters: int, seconds: float) -> None:
+    """a take made whole: its letters and seconds join its voice's pace (a stray number never does)"""
+    key = voice_book.key(voice or "")
+    if not key or letters <= 0 or seconds < 0.3 or not 3.0 <= letters / seconds <= 60.0:
+        return
+    p = _paces.setdefault(key, [0.0, 0.0])
+    p[0] += letters
+    p[1] += seconds
+    if p[1] > PACE_KEEP_S:
+        p[0], p[1] = p[0] / 2, p[1] / 2
+    while len(_paces) > 64:
+        _paces.pop(next(iter(_paces)))
+
+
+def _gate_pace(key: str) -> float | None:
+    """the gate's own measure of a voice's pace (V-PROFILE: syllables a second), from the list it last gave"""
+    for it in voice_book._listed.get("voices") or []:
+        if not isinstance(it, dict):
+            continue
+        names = [it.get("id"), it.get("voice_id"), it.get("name"), *(it.get("aliases") or [])]
+        if any(isinstance(n, str) and voice_book.key(n) == key for n in names):
+            syl = ((it.get("profile") or {}).get("pace") or {}).get("syllables_per_s")
+            ok = isinstance(syl, (int, float)) and not isinstance(syl, bool) and 1.0 <= syl <= 12.0
+            return float(syl) if ok else None
+    return None
+
+
+def pace_of(voice: str | None) -> float | None:
+    """a voice's pace in letters a second, once it said enough whole · a voice not heard whole yet: the gate's own
+    measure of its pace (syllables a second), in letters by a voice it did hear (None when neither is known)"""
+    key = voice_book.key(voice or "")
+    p = _paces.get(key)
+    if p and p[1] >= PACE_MIN_S:
+        return round(p[0] / p[1], 2)
+    syl = _gate_pace(key) if key else None
+    if syl:
+        per = [q[0] / q[1] / g for k, q in _paces.items() if q[1] >= PACE_MIN_S and (g := _gate_pace(k))]
+        if per:
+            v = syl * sum(per) / len(per)
+            return round(v, 2) if 3.0 <= v <= 60.0 else None
+    return None
 
 
 def retry_wait(tries: int) -> float:
@@ -610,7 +668,7 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                     if take:
                         take.kills.append(why)
                     if released:  # 📡 what went out early was heard: the page learns how long it lasted
-                        await q.put(voice_events.Said(i, released / (2 * RATE)))
+                        await q.put(voice_events.Said(i, released / (2 * RATE), whole=False))
                     if broke and transient(status):
                         # 🧵 A54 · a breakage, not her ear's verdict: asked again with growing waits, never skipped
                         broken_kills += 1
@@ -632,7 +690,7 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                     # while she listens (A46 asked once more, then skipped it); a refusal (4xx) is skipped as before
                     broke = broke or "empty"
                     if released:  # what went out live was heard: the page learns how long it lasted
-                        await q.put(voice_events.Said(i, released / (2 * RATE)))
+                        await q.put(voice_events.Said(i, released / (2 * RATE), whole=False))
                     if take and buf and tr.room():
                         take.pcm += buf
                     if transient(status):
@@ -792,6 +850,9 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
                 mine["cue"] = True
             if getattr(m, "floor", None):
                 mine["floor"] = m.floor  # 🔓 A48
+            pace = pace_of(m.voice or OMNI_MODEL) if not m.cue else None  # 🛰️ A55 · its voice's own pace
+            if pace:
+                mine["pace"] = pace
             events.publish("saying", idx=m.idx if m.ix is None else m.ix, text=m.text,
                            start=voice_events.clock(s["start"]), **mine, **voiced(m))
 
@@ -868,6 +929,8 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
             if isinstance(pcm, voice_events.Said):  # 📡 the take is over: its exact length is known now
                 if saying and not saying["told"] and saying["start"] is not None:
                     tell(saying, pcm.seconds)
+                if saying and pcm.whole and not saying["m"].cue:  # 🛰️ A55 · a whole take: its voice's pace
+                    pace_learn(saying["m"].voice or OMNI_MODEL, len(saying["m"].text), pcm.seconds)
                 if saying and saying["start"] is not None and not saying["m"].cue:  # 🎙️ A51 · what reached her ears
                     m = saying["m"]
                     tally.spoke(m.message_id or own_mid, m.voice or OMNI_MODEL, pcm.seconds,
@@ -945,6 +1008,42 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
             voice_trace.finish(tr, cut_short=not completed)
         if isinstance(parts, Growing):
             parts.end()  # 🌱 cut short or finished: the feed has nowhere to go any more
+
+
+# ── 🛰️ A55 · "send the trail": the page's flight recorder, kept the moment she taps it ─────────────────────────
+TRAIL_MAX = 400_000  # bytes: the recorder (≤ 160 KB) with her voice's last steps, its rows and a few numbers
+TRAILS_KEEP = 200  # the newest sent trails stay (the oldest leave first)
+
+
+def keep_trail(doc: dict, app: Path | None = None) -> str:
+    """one sent trail → Petal-App-Data/petal-open-webui/trails/<day>/<hhmmss>-<ms>-<4 hex>.json (folders 700, file 600) ·
+    numbers and ids only (the page's recorder never holds her words) · → its name, '<day>/<file>'"""
+    root = (app or APP) / "petal-open-webui" / "trails"
+    day = time.strftime("%Y-%m-%d")
+    folder = root / day
+    folder.mkdir(parents=True, exist_ok=True)
+    for d in (root, folder):
+        os.chmod(d, 0o700)
+    name = f"{time.strftime('%H%M%S')}-{int(time.time() * 1000) % 1000:03d}-{secrets.token_hex(2)}.json"
+    fd = os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False)
+
+    def when(p: Path) -> tuple:
+        try:
+            return (p.stat().st_mtime_ns, p.parent.name, p.name)
+        except OSError:
+            return (0, p.parent.name, p.name)
+
+    kept = sorted(root.glob("*/*.json"), key=when)  # oldest first, by when each was kept
+    for old in kept[: max(0, len(kept) - TRAILS_KEEP)]:
+        try:
+            old.unlink()
+            if not any(old.parent.iterdir()):
+                old.parent.rmdir()
+        except OSError:
+            pass
+    return f"{day}/{name}"
 
 
 def clean_parts(raw) -> list[dict]:
@@ -1185,6 +1284,27 @@ if __name__ != "__main__":
         voice_trace.hold_timeline(tr, timeline)
         out = await asyncio.to_thread(voice_trace.deliver_clip, tr)
         return {"ok": True, **out}
+
+    @router.post("/petal-stream/trail")
+    async def petal_stream_trail(request: Request, user=Depends(get_verified_user)):
+        """🛰️ A55 · "send the trail" (her tap the moment the trail drifts): the page's flight recorder, her voice's last
+        steps and its rows, kept beside her app data whether or not her playback ring could ride (a 🚩 goes beside it
+        when it can) · numbers and ids only"""
+        raw = await request.body()
+        if len(raw) > TRAIL_MAX:
+            raise HTTPException(413, "the trail is too long (400 KB)")
+        try:
+            body = json.loads(raw or b"null")
+        except ValueError:
+            raise HTTPException(400, "invalid json") from None
+        trail = body.get("trail") if isinstance(body, dict) else None
+        if not isinstance(trail, dict) or trail.get("kind") != "petal-trail":
+            raise HTTPException(400, "a sent trail is {trail: {kind: 'petal-trail', …}, …}")
+        doc = {"v": 1, "kind": "petal-trail-sent", "at": int(time.time()), "user": user.id,
+               **{k: body[k] for k in ("trail", "thread", "rows", "page", "note", "incident") if k in body}}
+        name = await asyncio.to_thread(keep_trail, doc)
+        log.info("🛰️ the trail was sent: %s", name)
+        return {"ok": True, "name": name}
 
     @router.get("/petal-stream/{ticket}")
     async def petal_stream_play(ticket: str):

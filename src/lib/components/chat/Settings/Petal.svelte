@@ -53,6 +53,7 @@
 		setEarphones,
 		setFollowRoute
 	} from '$lib/utils/petal-autoplay';
+	import { setTrailChip, trailChip } from '$lib/utils/petal-voice'; // 🛰️ A55 · the trail's send, beside her ⏹
 
 	import PetalSelect from './PetalSelect.svelte';
 	import UserSettingRow from './UserSettingRow.svelte';
@@ -514,7 +515,7 @@
 		</UserSettingRow>
 		<UserSettingRow
 			description={$i18n.t(
-				'While a pick is open she reads both in turn, each after its cue. Your 💗 on the one she’s reading changes nothing; on the other, it plays from its start. Empty: no cue.'
+				'While a pick is open she reads both in turn, each after its cue. Your 💗 on the one she’s reading changes nothing; on the other, it plays from its start, unless you already heard it to its end: then she simply stops. Empty: no cue.'
 			)}
 			let:labelId
 		>
@@ -552,6 +553,20 @@
 				ariaLabel={$i18n.t('🎙️ Her voices · a soft mark')}
 				state={voiceMark}
 				on:change={(e) => saveVoiceMark(!!e.detail)}
+			/>
+		</UserSettingRow>
+		<UserSettingRow
+			description={$i18n.t(
+				'While she speaks, a 🛰️ sits beside the ⏹: the moment the trail lags, jumps or steps back, one tap sends its flight recorder to the rig (numbers only). Its edge turns pink once the recorder caught something. Chosen for this device only.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('🛰️ The trail · send it in one tap')}</span>
+			<Switch
+				ariaLabelledbyId={labelId}
+				ariaLabel={$i18n.t('🛰️ The trail · send it in one tap')}
+				state={$trailChip}
+				on:change={(e) => setTrailChip(!!e.detail)}
 			/>
 		</UserSettingRow>
 		{#if phone}

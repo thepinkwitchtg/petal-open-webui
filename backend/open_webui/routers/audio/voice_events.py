@@ -160,6 +160,7 @@ class Said:
 
     idx: int
     seconds: float
+    whole: bool = True  # 🛰️ A55 · False: a take cut short (dropped by welfare, broken): its seconds are no pace
 
 
 def clock(sent_s: float) -> float:

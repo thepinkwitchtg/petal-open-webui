@@ -22,6 +22,8 @@
 //    her 💗 on the reply she's hearing changes nothing (no restart, no gap; the other is simply never read) ·
 //    on the other: it stops at once and the chosen one plays from its start · after both were read through,
 //    nothing replays · a new send, her ⏹, another tab or scrolling away ends the reading
+//  · 🍒 A55 · her 💗 on a side she already heard to its end while the other speaks: the other stops, nothing replays
+//    ("heard to its end" is the voice thread's own record, per side and per pick: never a guess from time)
 import { derived, get, writable } from 'svelte/store';
 import { config, settings } from '$lib/stores';
 import { AUDIO_API_BASE_URL } from '$lib/constants';
@@ -405,8 +407,11 @@ async function open(w: Writing, ready: ReturnType<typeof wholeParts>) {
 		artwork: m.artwork,
 		playbackRate: m.playbackRate,
 		growing: true,
-		onFeed: (f) => {
+		onFeed: (f, ticket) => {
 			w.feed = f;
+			// 🍒 A55 · a heal opened a new stream for the same reading: the pick's record follows the one that plays now (her
+			// voice reaching the other side still marks the first heard to its end)
+			if (w.stream && ticket) w.stream = ticket;
 		},
 		onSuperseded: () => {
 			superseded = true;
@@ -507,9 +512,11 @@ function nextTurn(p: PickRead) {
 /** her 💗 (Chat, the moment she picks): did her voice take care of it? (after-she-finishes plays it when not)
  *  · the one she's hearing (its cue included): nothing changes · the other speaking, opening or waiting: it stops
  *    at once and the chosen one plays from its start · both read through already: nothing replays
+ *  · 🍒 A55 · while the other side speaks, one she already heard to its end: the other stops, nothing replays
  *  · 🍒 A53 · once nothing reads: one she already heard to its end (the pick's stream moved past it, her own tap, the
  *    bubble) is kept, never replayed · one she hasn't heard yet plays from its start (after-she-finishes) · while
- *    the other side speaks, her 💗 still switches to the chosen one from its start (A38) */
+ *    the other side speaks, her 💗 still switches to the chosen one from its start (A38), unless she heard it to its
+ *    end (A55, above) */
 export function picked(id: string): boolean {
 	const p = reading;
 	if (p && (id === p.a || id === p.b)) {
@@ -525,6 +532,15 @@ export function picked(id: string): boolean {
 		}
 		reading = null;
 		if (writing) letGo(writing, true);
+		if (heardToEnd(id)) {
+			// 🍒 A55 · a side she already heard to its end (the stream moved past it, its own turn ended by itself): kept,
+			// never replayed · whatever is playing (the other side) stops, and nothing more plays
+			p.chosen = id;
+			handled.add(id);
+			if (ui.state !== 'idle') stopAllVoice('she kept a side she already heard to its end: nothing more plays');
+			why('kept one heard to its end: the other stops, nothing replays', id);
+			return true;
+		}
 		if (ui.state !== 'idle') stopAllVoice('she picked the other reply (it reads from its start)');
 		const content = replyOf(id)?.content() ?? p.shows[id]?.content ?? '';
 		why('picked the other: from its start', id);
