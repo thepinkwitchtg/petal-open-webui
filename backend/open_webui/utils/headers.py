@@ -241,7 +241,7 @@ async def get_headers_and_cookies(
     return headers, cookies
 
 
-_PETAL_CALLER = re.compile(r'petal-open-webui/[a-z][a-z0-9-]{0,31}')
+_PETAL_CALLER = re.compile(r'petal-[a-z][a-z0-9-]{0,31}/[a-z][a-z0-9-]{0,31}')  # A26 · A56: every Petal app
 
 
 def get_microsoft_entra_id_access_token():

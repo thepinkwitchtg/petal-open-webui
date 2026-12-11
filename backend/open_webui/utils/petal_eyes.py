@@ -44,6 +44,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 from open_webui.utils import petal_markers_core as core
+from open_webui.utils import petal_ask  # 🚪 A56 · the ask door's seam at the model
 from open_webui.utils.chat_id import is_saved_chat_id
 
 log = logging.getLogger(__name__)
@@ -108,7 +109,8 @@ def _spawn(coro) -> None:
 
 def see(metadata: Optional[dict], body: bytes, model: Optional[str] = None, url: Optional[str] = None) -> Optional[str]:
     """the outlet's one call, right before the send · → req_sha (None when this isn't a reply).
-    never raises: her eyes never cost her a message."""
+    never raises: her eyes never cost her a message (🚪 A56 · a dry ask at the ask door stops here, on purpose)."""
+    petal_ask.at_the_door(metadata, body)  # 🚪 A56 · an ask's request is kept for its ground's hash · a dry one stops here
     try:
         if not isinstance(metadata, dict) or metadata.get('task'):
             return None

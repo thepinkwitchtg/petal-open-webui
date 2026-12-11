@@ -8,18 +8,23 @@ knows a header for that (W-INFLIGHT: chat · whisper · stream · task · worker
   hush      a whisper she'll find in her empty chat field (tasks.py's hush block: task "petal_hush")  →  whisper
   Stream    Petal speaking first in a chat opened to it (routers/petal_lounge.py: metadata petal_stream)  →  stream
   titles    Petal naming one of her chats (utils/petal_titles.py: task "petal_titles", A53)  →  task
+  an ask    a Petal app at the ask door (utils/petal_ask.py, A56): the kind it names (whisper · task · stream)
 
 every other turn goes as it always did (no header: the wellspring reads it as hers, the safe side). the header is
 stamped on every call that reaches the model through routers/openai.py's one door, so nothing else needs to know.
 """
 
 HEADER = 'X-Petal-Kind'
+ASK_KINDS = ('whisper', 'task', 'stream')  # the kinds a caller of the ask door may name (A56)
 
 
 def kind_of(metadata) -> str | None:
-    """whisper (hush) · stream (her Stream) · task (her titles) · None: a turn of hers, as before"""
+    """an ask's own kind (A56) · whisper (hush) · stream (her Stream) · task (her titles) · None: a turn of hers"""
     if not isinstance(metadata, dict):
         return None
+    ask = metadata.get('petal_ask')  # 🚪 A56 · a Petal app at the ask door names its own kind
+    if isinstance(ask, dict) and ask.get('kind') in ASK_KINDS:
+        return ask['kind']
     if metadata.get('task') == 'petal_hush':
         return 'whisper'
     if metadata.get('task') == 'petal_titles':  # 📜 A53

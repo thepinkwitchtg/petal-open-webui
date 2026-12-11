@@ -367,12 +367,12 @@ def take_note(user_id: str) -> str | None:
 
 def hers(metadata: dict | None) -> bool:
     """a turn of hers (her send), never Petal speaking on her own, a subagent's answer, an automation, an inside turn,
-    a task, the second side of a pick, or a Petal worker reaching OWUI with her key"""
+    a task, the second side of a pick, a Petal app at the ask door, or a Petal worker reaching OWUI with her key"""
     m = metadata if isinstance(metadata, dict) else {}
     if m.get('internal') is True or m.get('subagent') or m.get('automation_id') or m.get('task'):
         return False
-    if m.get('petal_stream') or m.get('petal_turn') == 'subagent_result':
-        return False
+    if m.get('petal_stream') or m.get('petal_turn') == 'subagent_result' or m.get('petal_ask'):
+        return False  # her Stream, a subagent's answer, a Petal app at the ask door (A56)
     pick = m.get('petal_pick')
     if isinstance(pick, dict) and pick.get('slot') == 1:
         return False  # one pair, one turn: the frame's own

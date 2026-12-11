@@ -1,0 +1,41 @@
+# 🧪 petal-regression
+
+the fork's whole regression run, kept inside the fork so it is never lost with a sandbox again.
+
+```bash
+python3 petal-regression/run.py                      # every layer: py · api · unit · page (desktop + phone)
+python3 petal-regression/run.py --layers py,api,unit  # no browser
+python3 petal-regression/run.py --only lounge         # suites whose file name holds a word
+```
+
+`--py <python>` names the python that runs the backend (default: `$PETAL_REGRESSION_PY`, then
+`~/.venvs/openwebui/bin/python`, then `backend/.venv`). the page layer needs a built page (`./petal-build.sh`)
+and playwright with chromium in the python running `run.py` (`--page-py` to name another).
+
+## what it never touches
+
+every suite runs on stand-ins. the replica (`replica/up.py`) starts this fork's backend in a throwaway folder
+(its own HOME, DATA_DIR and Petal-App-Data), on high ports (OWUI 18080 · voice 18100 · model 18200), beside a
+stand-in model (`replica/stub_model.py`) and a stand-in voice gate (`replica/fake_voice.py`). every door to a rig
+service points at a dead port or a stand-in, every key path is taken out of the environment (so a key exported in
+your shell is never followed), and the admin is a stand-in with a random password. her chats, her keys, her voice
+and her model are never read and never called. the throwaway folder is removed when the run ends.
+
+## layers
+
+| layer | where | what |
+|---|---|---|
+| py | `py/*.py` | the fork's pieces on their own: kinds, chat ids, picks, fusion, arms, home, hush, voice tags, her words, the gentle stop, state, eyes, follow, homecoming, the voice book, pace, the station, trails, and the fork's own self-tests (markers core, diary) |
+| api | `api/*.py` | the replica's doors over HTTP: every Petal door locked (read from the routers themselves), her chat turn at the model, hush, the garden, thumbs and picks, the lounge, titles and homecoming, her voice and the veil, the audio stream, the ask door |
+| unit | `unit/*.test.ts` | the page's pieces under vitest: autoplay's pick rules, the trail log, voice tags (with the python twin), quotes, twins, typing, modes |
+| page | `page/*.py` | the built page in headless chromium, desktop and phone: her chat end to end, picks read aloud, the trail chip |
+
+each suite prints one `@@petal-suite {json}` line; `run.py` sums them, prints the table and writes
+`out/last.json` (`out/` is never committed).
+
+## adding to it
+
+a slice that adds a door, a piece or a page adds its suite here in the same commit. a python suite calls
+`isolate()` (lib/env.py) before importing anything of OWUI's; an api suite reads the replica through `lib/api.py`
+(and `lib/standins.py` for a stand-in filter pair and card); a page suite runs scenarios through `lib/page.py`.
+tests use synthetic stand-ins only: no private words, no real voice names, never her files.
