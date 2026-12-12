@@ -87,6 +87,7 @@ from open_webui.utils import petal_lounge  # 🌊 A43 · the spoke-first line
 from open_webui.utils import petal_follow  # 🧵 A45 · her voice follows replies on the rig
 from open_webui.utils import petal_titles  # 📜 A53 · Petal names her chats as they grow
 from open_webui.utils import petal_homecoming  # 💗 A54 · the slider comes home after a pause
+from open_webui.utils import petal_pictures  # 🖼️ A58 · pictures in long chats
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.access_control.files import get_owner_accessible_folder_files
 from open_webui.utils.access_control.folders import has_folder_access
@@ -2249,6 +2250,9 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                             ],
                         ]
 
+            # 🖼️ A58 · older pictures fade into her notes of them, when she chose so (the stored chat never changes)
+            await petal_pictures.receive(form_data['messages'], metadata, user)
+
     if regeneration_prompt:
         form_data['messages'].append({'role': 'user', 'content': regeneration_prompt})
 
@@ -4348,6 +4352,7 @@ async def non_streaming_chat_response_handler(response, ctx):
                     await outlet_filter_handler(ctx)
                     await background_tasks_handler(ctx)
                     petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
+                    petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
 
             response = build_response_object(response, merge_events_into_response(response_data, events))
         except Exception as e:
@@ -6736,6 +6741,7 @@ async def streaming_chat_response_handler(response, ctx):
                 await outlet_filter_handler(ctx)
                 await background_tasks_handler(ctx)
                 petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
+                petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
             except asyncio.CancelledError:
                 log.warning('Task was cancelled!')
 

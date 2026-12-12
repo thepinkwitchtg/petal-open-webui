@@ -32,9 +32,11 @@
 		START_CHOICES,
 		fusionRate,
 		fusionRules,
+		readLine,
 		type FusionRate,
 		type FusionRules
 	} from '$lib/utils/petal-fusion';
+	import { AFTER_CHOICES, picturesPrefs, type PicturesPrefs } from '$lib/utils/petal-pictures'; // 🖼️ A58
 	import Switch from '$lib/components/common/Switch.svelte';
 	import ValveText from '$lib/components/common/Valves/ValveText.svelte';
 	import { getTitleAsk, letGoTitleAsk, putTitleAsk, type TitleAsk } from '$lib/apis/petal-titles';
@@ -171,6 +173,14 @@
 			]
 		}
 	];
+	// 🖼️ A58 · pictures in long chats: the steady start, and pictures fading into her notes after N of her replies
+	let pics: PicturesPrefs = picturesPrefs($settings);
+	const savePics = () => {
+		pics = picturesPrefs({ petalPictures: pics }); // kept inside its ranges before it leaves
+		saveSettings({ petalPictures: pics });
+	};
+	$: afterGroups = [{ items: choices(AFTER_CHOICES, pics.after) }];
+
 	// A34 · the fusion check: her two numbers, and where its rate stands now (numbers only, from the rig)
 	let fusion: FusionRules = fusionRules($settings);
 	let fusionNow: FusionRate | null = null;
@@ -191,6 +201,7 @@
 	const moonsLine = (r: FusionRate) =>
 		[
 			`${$i18n.t('Now 1 in')} ${r.every}`,
+			readLine(r.learner) || $i18n.t('no read proven yet'),
 			`${r.answers} ${r.answers === 1 ? $i18n.t('moon so far') : $i18n.t('moons so far')} (🌕 ${r.counts.flowing ?? 0} · 🌑 ${r.counts.off ?? 0})`,
 			`🌗 ${r.counts.mixed ?? 0} ${(r.counts.mixed ?? 0) === 1 ? $i18n.t('pass') : $i18n.t('passes')}`
 		].join(' · ');
@@ -773,6 +784,48 @@
 		</p>
 	</UserSettingSection>
 
+	<UserSettingSection title={$i18n.t('🖼️ Pictures in long chats')}>
+		<UserSettingRow
+			description={$i18n.t(
+				'What changes from turn to turn rides after the history, never at the start: the part of your card after a line holding {{marker}}, the state trail with it, and the notes set after your words go after your pictures. vLLM then keeps the start of the conversation and reads each picture once.',
+				{ marker: '{{petal_now}}' }
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Steady start')}</span>
+			<Switch ariaLabelledbyId={labelId} ariaLabel={$i18n.t('Steady start')} bind:state={pics.steady} on:change={savePics} />
+		</UserSettingRow>
+
+		<UserSettingRow
+			description={$i18n.t(
+				'Once enough of her replies follow a picture, Petal receives her own note of what she saw in its place, written while she still had it and kept with your message. Your chat keeps every picture; the 💗 heart keeps them all in a chat you pin.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Pictures fade into her notes')}</span>
+			<div class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-600">
+				<Switch ariaLabelledbyId={labelId} ariaLabel={$i18n.t('Pictures fade into her notes')} bind:state={pics.expire} on:change={savePics} />
+				{$i18n.t('after')}
+				<PetalSelect
+					id="petal-pictures-after"
+					ariaLabel={$i18n.t('after how many of her replies')}
+					value={String(pics.after)}
+					groups={afterGroups}
+					disabled={!pics.expire}
+					onChange={(v) => {
+						pics = { ...pics, after: Number(v) };
+						savePics();
+					}}
+				/>
+				{$i18n.t('of her replies')}
+			</div>
+		</UserSettingRow>
+
+		<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-pictures-line>
+			{$i18n.t('How much vLLM keeps from turn to turn, and where your prompt first changes: ./petal-prefix.sh on the rig.')}
+		</p>
+	</UserSettingSection>
+
 	<UserSettingSection title={$i18n.t('🌕 The fusion check · three moons, now and then')}>
 		<UserSettingRow
 			description={$i18n.t(
@@ -791,7 +844,7 @@
 
 		<UserSettingRow
 			description={$i18n.t(
-				'Often while it learns, calmer as your moons accumulate (🌕 and 🌑 teach it; 🌗 is a pass), never silent.'
+				'When it asks, Petal reads the stretch herself first (never shown to you). Often while her read misses you, calmer as it proves right: a hit asks less, a miss asks sooner (🌕 and 🌑 teach it; 🌗 is a pass), never silent.'
 			)}
 			let:labelId
 		>

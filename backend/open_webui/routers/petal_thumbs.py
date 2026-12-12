@@ -63,7 +63,9 @@ door too, quietly, beside her thumbs:
   nothing. the reply's stamp learns the score. only under a reply that was asked; temporary chats keep no moons.
   never a thank-you, a tag step or a lesson for the arms, and her annotation (what petal_state reads) is never touched
 
-    GET  /api/v1/petal/fusion/rate?on&start&floor  → { on, every, rate, answers, counts, start, floor, half }
+    GET  /api/v1/petal/fusion/rate?on&start&floor  → { on, every, rate, answers, counts, start, floor, reads,
+                                                       learner: {hits, misses, hit_rate, weighted, trust},
+                                                       half_days, weight_floor } (A58: learns from results)
 
 - numbers only: how often a finished reply asks now, and her moons so far (Settings → 🌸 Petal)
 """
@@ -330,25 +332,62 @@ async def fusion_ask(
         )
         if not saved:
             return {'ask': False, 'why': 'the ask could not be kept'}
+        # 🌕 A58 · Petal reads the stretch now, in the background: kept beside the ask, never shown before her moon
+        task = asyncio.create_task(_read_and_keep(request.app, user, form.chat_id, form.message_id, stamp.get('stretch_replies')))
+        _READS.add(task)
+        task.add_done_callback(_READS.discard)
         return {'ask': True, 'why': why, 'stamp': stamp}
+
+
+_READS: set = set()
+
+
+async def _read_and_keep(app, user, chat_id: str, message_id: str, replies) -> None:
+    """🌕 A58 · Petal's read, kept on the ask's stamp; when her moon landed first, its row learns the hit too"""
+    got = await petal_fusion.read(app, user, chat_id, message_id, replies)
+    try:
+        async with _locks[(user.id, f'fusion:{message_id}')]:  # one writer of the stamp at a time (her moon too)
+            reply = await Chats.get_message_by_id_and_message_id(chat_id, message_id)
+            stamp = (reply or {}).get('petal_fusion')
+            if not isinstance(stamp, dict) or isinstance(stamp.get('read'), dict):
+                return
+            await Chats.upsert_message_to_chat_by_id_and_message_id(
+                chat_id, message_id, {'petal_fusion': {**stamp, 'read': got}}, touch=False
+            )
+            row = await petal_fusion.row_for(user.id, message_id)
+            if row and isinstance(row.data, dict):
+                data = {**row.data, 'read': got, 'hit': petal_fusion.hit_of(got, row.data.get('score'))}
+                await Feedbacks.update_feedback_by_id_and_user_id(
+                    id=row.id,
+                    user_id=user.id,
+                    form_data=FeedbackForm(type=petal_fusion.TYPE, data=data, meta=row.meta, snapshot=None),
+                )
+        log.info('🌕 petal fusion: her read kept (%s)', got.get('score') or f"none · {got.get('failed')}")
+    except Exception as e:
+        log.warning('🌕 petal fusion: her read was not kept (%s)', type(e).__name__)
 
 
 @router.get('/fusion/rate')
 async def fusion_rate(on: bool = True, start: int = petal_fusion.START, floor: int = petal_fusion.FLOOR, user=Depends(get_verified_user)):
     """🌕 A34 · numbers only: how often a finished reply asks now, and her moons so far"""
     r = petal_fusion.rules({'on': on, 'start': start, 'floor': floor})
-    counts = await petal_fusion.answers(user.id)
-    answered = counts['flowing'] + counts['off']
-    p = petal_fusion.rate(answered, r['start'], r['floor'])
+    got = await petal_fusion.moons(user.id)
+    counts = got['counts']
+    learner = petal_fusion.learned(got['results'])
+    p = petal_fusion.rate(learner, r['start'], r['floor'])
     return {
         'on': r['on'],
         'every': petal_fusion.every(p),
         'rate': round(p, 4),
-        'answers': answered,
+        'answers': counts['flowing'] + counts['off'],
         'counts': counts,
         'start': r['start'],
         'floor': r['floor'],
-        'half': petal_fusion.HALF,
+        # 🌕 A58 · what her moons taught: Petal's reads against them (numbers only)
+        'reads': got['reads'],
+        'learner': learner,
+        'half_days': petal_fusion.HALF_DAYS,
+        'weight_floor': petal_fusion.W_FLOOR,
     }
 
 

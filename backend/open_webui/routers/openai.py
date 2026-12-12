@@ -51,6 +51,7 @@ from open_webui.utils.model_ids import strip_provider_model_prefix
 from open_webui.utils import petal_eyes  # 👁 slice A10
 from open_webui.utils import petal_pick  # 🍒 A29b · one frame, sent twice
 from open_webui.utils import petal_kind  # 🏷️ A51 · hush and her Stream name themselves at the wellspring
+from open_webui.utils import petal_steady  # 🧭 A58 · a steady start: what changes per turn rides after the history
 from open_webui.utils.payload import (
     apply_model_params_to_body_openai,
     apply_system_prompt_to_body,
@@ -1503,7 +1504,9 @@ async def generate_chat_completion(
 
             payload = apply_model_params_to_body_openai(params, payload)
             if not bypass_system_prompt:
+                system, petal_now = petal_steady.split_card(system, metadata, user)  # 🧭 A58 · her now-section aside
                 payload = await apply_system_prompt_to_body(system, payload, metadata, user)
+                await petal_steady.keep_now(petal_now, metadata, user)  # 🧭 A58 · filled as her card is, placed at the send
 
         await check_model_access(user, model_info, bypass_filter)
     elif tether_model is None:
@@ -1636,6 +1639,10 @@ async def generate_chat_completion(
     is_streaming_request = bool(payload.get('stream', False))
     if not is_streaming_request:
         payload.pop('stream_options', None)
+
+    # 🧭 A58 · a steady start: her now-section and the state trail after the history, her notes after her pictures
+    # (before a pick serves its frame, so both sides of a pick receive the same shape)
+    payload = petal_steady.at_send(payload, metadata, user)
 
     # 🍒 A29b · a pick's second reply sends the first one's exact request (its seed and pull its own),
     # and each reply's pick record learns what was sent (seed, pull, frame_sha)

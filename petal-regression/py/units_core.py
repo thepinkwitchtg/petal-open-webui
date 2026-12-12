@@ -20,7 +20,7 @@ from open_webui.utils import chat_id as C  # noqa: E402
 from open_webui.utils import petal_kind as K  # noqa: E402
 
 # ── 🏷️ A51 · the kind a call names at the wellspring ──
-for meta, want in [({'task': 'petal_hush'}, 'whisper'), ({'task': 'petal_titles'}, 'task'),
+for meta, want in [({'task': 'petal_hush'}, 'whisper'), ({'task': 'petal_titles'}, 'task'), ({'task': 'petal_seen'}, 'task'), ({'task': 'petal_fusion_read'}, 'task'),
                    ({'petal_stream': {'profile': 'x'}}, 'stream'), ({}, None), (None, None), ({'task': 'title_generation'}, None),
                    ({'petal_stream': 'not a dict'}, None)]:
     S.eq(f'kind · {meta!r} → {want}', K.kind_of(meta), want)
@@ -119,8 +119,31 @@ S.eq('fusion · rules default', F.rules(None), {'on': True, 'start': F.START, 'f
 S.eq('fusion · out-of-range settings fall back', F.rules({'start': 0, 'floor': 9999}), {'on': True, 'start': F.START, 'floor': F.FLOOR})
 S.eq('fusion · the floor never asks more often than the start', F.rules({'start': 50, 'floor': 10})['floor'], 50)
 S.eq('fusion · off is off', F.rules({'on': False})['on'], False)
-S.true('fusion · 1 in 5 at first', abs(F.rate(0) - 1 / F.START) < 1e-9)
-S.true('fusion · halving toward the floor, never below it', F.rate(10) < F.rate(0) and F.rate(10_000) >= 1 / F.FLOOR - 1e-12)
+# A58 · it learns from results (her moon against Petal's read), never from a count
+S.true('fusion · nothing learned yet: 1 in her start', abs(F.rate(F.learned([])) - 1 / F.START) < 1e-9)
+S.true('fusion · a count of answers alone moves nothing (no read, no result)', abs(F.rate(F.learned([{'at': 0}] * 50)) - 1 / F.START) < 1e-9)
+now = time.time()
+hits = [{'hit': True, 'at': now}] * 10
+S.true('fusion · hits ask less', F.rate(F.learned(hits, now)) < F.rate(F.learned(hits[:2], now)) < F.rate(F.learned([], now)))
+S.true('fusion · a miss asks sooner', F.rate(F.learned(hits + [{'hit': False, 'at': now}], now)) > F.rate(F.learned(hits, now)))
+S.true('fusion · never past her floor, never above her start',
+       F.spacing(5.0) == F.FLOOR and F.spacing(-1) == F.START and F.rate(F.learned([{'hit': True, 'at': now}] * 10_000, now)) >= 1 / F.FLOOR - 1e-12)
+S.eq('fusion · trust is earned, never assumed (a first hit, two unproven reads beside it)', F.learned([{'hit': True, 'at': now}], now)['trust'],
+     round(1 / 3, 4))
+S.eq('fusion · a result weighs 1 new, ½ at 30 days, never below 0.2', (F.weight(0), F.weight(30 * 86400), F.weight(10_000 * 86400)),
+     (1.0, 0.5, F.W_FLOOR))
+old_hit, new_miss = {'hit': True, 'at': now - 400 * 86400}, {'hit': False, 'at': now}
+S.true('fusion · an old result fades but still counts (the floor)', 0 < F.learned([old_hit, new_miss], now)['weighted'] < 0.5,
+       F.learned([old_hit, new_miss], now))
+S.eq('fusion · her moon against Petal\'s read', [F.hit_of({'score': a}, b) for a, b in
+                                                [('flowing', 'flowing'), ('off', 'flowing'), ('mixed', 'off'), ('flowing', 'mixed'), (None, 'off')]],
+     [True, False, False, None, None])
+S.eq('fusion · her read: the first moon word', F.parse_read('Off, I think.')['score'], 'off')
+S.eq('fusion · no moon word, no read', F.parse_read('it is lovely'), None)
+lp = {'content': [{'token': 'Flow', 'top_logprobs': [{'token': 'Flow', 'logprob': -0.1}, {'token': ' off', 'logprob': -2.5},
+                                                     {'token': 'Mixed', 'logprob': -3.0}, {'token': 'The', 'logprob': -4.0}]}]}
+pr = F.parse_read('Flowing', lp)['p']
+S.true('fusion · her read\'s chances from the first token', pr['flowing'] > 0.8 and pr['off'] > pr['mixed'] > 0 and abs(sum(pr.values()) - 1) < 1e-3, pr)
 S.eq('fusion · every(0.2) reads 1 in 5', F.every(0.2), 5)
 S.eq('fusion · a chance of zero reads 0', F.every(0), 0)
 young = {'saved': True, 'reply': {'role': 'assistant', 'done': True}, 'stretch': {'replies': 1}}
@@ -131,11 +154,13 @@ for ctx, part in [({'saved': False}, 'temporary'), ({'saved': True, 'internal': 
                   (young, 'young'),
                   ({**young, 'stretch': {'replies': 5}, 'asked_in_stretch': True}, 'already asked')]:
     S.true(f'fusion · rails: {part}', part in (F.rails(ctx) or ''), F.rails(ctx))
-ready = {**young, 'stretch': {'replies': 5}, 'answers': 0, 'rules': F.rules(None)}
+ready = {**young, 'stretch': {'replies': 5}, 'answers': 0, 'rules': F.rules(None), 'learner': F.learned([])}
 S.eq('fusion · inside the rails, a lucky draw asks', F.fusion_should_ask({**ready, 'rng': random.Random(1) if False else type('R', (), {'random': lambda s: 0.0})()})[0], True)
 S.eq('fusion · an unlucky draw waits', F.fusion_should_ask({**ready, 'rng': type('R', (), {'random': lambda s: 0.999})()})[0], False)
 S.eq('fusion · the check off never asks', F.fusion_should_ask({**ready, 'rules': {'on': False}}), (False, 'the fusion check is off'))
 S.eq('fusion · ask_fusion holds the rails over any decider', P.ask_fusion({'saved': False})[0], False)
+said = F.fusion_should_ask({**ready, 'learner': F.learned(hits, now), 'rng': type('R', (), {'random': lambda s: 0.0})()})[1]
+S.true('fusion · an ask says her read so far, never a count of turns', 'her read 10 of 10' in said, said)
 
 # ── 🍒 the arms' search (A30b) ──
 from open_webui.utils import petal_arms as A  # noqa: E402

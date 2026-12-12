@@ -114,6 +114,14 @@ class Api:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(k, ensure_ascii=False))
 
+    def ui(self, **k) -> dict:
+        """her ui settings, merged (A58: petalPictures, petalFusion…) · → what she has now"""
+        cur = (self.get('/api/v1/users/user/settings').json or {}).get('ui') or {}
+        cur.update(k)
+        r = self.post('/api/v1/users/user/settings/update', {'ui': cur})
+        assert r.status == 200, r
+        return cur
+
     def app(self) -> Path:
         """the replica's own Petal-App-Data (a stand-in)"""
         return Path(self.state['app'])

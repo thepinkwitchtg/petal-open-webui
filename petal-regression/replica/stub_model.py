@@ -8,16 +8,21 @@ with a 422 (ch. 11's wire truth). every ask is logged (headers + body) as one JS
 
 like vLLM, its stream carries raw UTF-8 (an emoji is four bytes on the wire, never escaped). knobs, read at every ask
 from $STUB_MODEL_KNOBS (a JSON file the suites write): `whisper` (hush's line, instead of the soft little one) ·
-`chunk_bytes` (each event written N bytes at a time, so a character arrives cut across network chunks)
+`chunk_bytes` (each event written N bytes at a time, so a character arrives cut across network chunks) ·
+`task` (A58: what a task asks hear back, instead of a small pink title) · `task_delay_s` (A58: a task answered late) · `prefix_cache` (A58: a prefix cache kept the way vLLM keeps one, blocks of 16 pseudo-tokens chained by hash, a
+picture 64 tokens of its url's hash; usage then says `prompt_tokens` and `prompt_tokens_details.cached_tokens`, as
+vLLM does with --enable-prompt-tokens-details)
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import os
 import re
+import struct
 import sys
 import time
 import uuid
@@ -27,6 +32,62 @@ from aiohttp import web
 
 LOG = Path(os.environ.get('STUB_MODEL_LOG', '/tmp/petal-regression-model.jsonl'))
 KNOBS = Path(os.environ.get('STUB_MODEL_KNOBS', '/tmp/petal-regression-model-knobs.json'))
+
+
+_BLOCKS: set = set()  # A58 · the stand-in prefix cache: every full block it has computed, by its chained hash
+
+
+def _pseudo_tokens(msgs: list) -> list:
+    """a request as a stand-in tokenizer sees it: a role mark per message, text in pieces of 4 characters, a
+    picture as 64 tokens of its url's hash"""
+    out = []
+    for m in msgs:
+        out.append(f"<|{m.get('role')}|>")
+        content = m.get('content')
+        parts = [{'type': 'text', 'text': content}] if isinstance(content, str) else content if isinstance(content, list) else []
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            if part.get('type') == 'image_url':
+                v = part.get('image_url')
+                url = v.get('url') if isinstance(v, dict) else str(v)
+                h = hashlib.sha256(str(url).encode()).hexdigest()[:12]
+                out.extend([f'<img:{h}>'] * _picture_tokens(str(url)))
+            elif isinstance(part.get('text'), str):
+                t = part['text']
+                out.extend(t[i:i + 4] for i in range(0, len(t), 4))
+        out.append('<|end|>')
+    return out
+
+
+def _picture_tokens(url: str) -> int:
+    """a PNG's tokens after a Qwen-VL-like vision tower (one per 32 × 32 pixels) · 64 when its size can't be read"""
+    try:
+        if url.startswith('data:image/png;base64,'):
+            head = base64.b64decode(url.split(',', 1)[1][:64])
+            w, h = struct.unpack('>II', head[16:24])
+            return max(4, (w // 32) * (h // 32))
+    except Exception:
+        pass
+    return 64
+
+
+def _prefix_usage(msgs: list) -> tuple[int, int]:
+    """(prompt tokens, cached tokens) through the stand-in prefix cache · every full block is kept afterwards"""
+    toks = _pseudo_tokens(msgs)
+    parent, hits, run, seen = '', 0, True, []
+    for i in range(0, len(toks) - len(toks) % 16, 16):
+        h = hashlib.sha256((parent + '\x00' + '\x00'.join(toks[i:i + 16])).encode('utf-8', 'surrogatepass')).hexdigest()
+        if run and h in _BLOCKS:
+            hits += 16
+        else:
+            run = False
+        seen.append(h)
+        parent = h
+    _BLOCKS.update(seen)
+    if len(_BLOCKS) > 500_000:
+        _BLOCKS.clear()
+    return len(toks), hits
 
 
 def knobs() -> dict:
@@ -134,13 +195,20 @@ async def completions(req: web.Request):
     k = knobs()
     if task:
         whisper = k.get('whisper') if isinstance(k.get('whisper'), str) and k.get('whisper') else 'a soft little whisper'
-        sentences, pace = ([whisper] if req.headers.get('X-Petal-Kind') == 'whisper' else ['A Small Pink Title']), 5.0
+        said = k.get('task') if isinstance(k.get('task'), str) and k.get('task') else 'A Small Pink Title'  # A58 · `task`
+        sentences, pace = ([whisper] if req.headers.get('X-Petal-Kind') == 'whisper' else [said]), 5.0
+        wait = k.get('task_delay_s')
+        if req.headers.get('X-Petal-Kind') == 'task' and isinstance(wait, (int, float)) and 0 < wait <= 30:
+            await asyncio.sleep(wait)  # A58 · `task_delay_s`: a background ask that answers late
     elif not body.get('stream') and 'Task' in last and '[[' not in last:  # OWUI's own tasks
         sentences, pace = ['{"title": "A Small Pink Title"}'], 1.0
     else:
         sentences, pace = script(last, body)
     text = ' '.join(sentences)
     usage = {'prompt_tokens': sum(len(text_of(m.get('content'))) // 4 for m in msgs), 'completion_tokens': len(text) // 4}
+    if k.get('prefix_cache'):  # A58 · as vLLM with --enable-prompt-tokens-details
+        prompt, cached = _prefix_usage(msgs)
+        usage = {'prompt_tokens': prompt, 'completion_tokens': len(text) // 4, 'prompt_tokens_details': {'cached_tokens': cached}}
     usage['total_tokens'] = usage['prompt_tokens'] + usage['completion_tokens']
     if not body.get('stream'):
         return web.json_response({'id': cid, 'object': 'chat.completion', 'created': int(time.time()), 'model': body.get('model'),

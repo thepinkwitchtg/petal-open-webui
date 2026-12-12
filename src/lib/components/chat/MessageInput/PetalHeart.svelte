@@ -25,6 +25,8 @@
 	import { settings, showSettings } from '$lib/stores';
 	import { audioRoute, autoMode, earphones, followRoute, isPhone, setAutoMode, setEarphones, type AutoMode } from '$lib/utils/petal-autoplay';
 	import { fusionRules } from '$lib/utils/petal-fusion';
+	import { pictureLine, pictureState, pinPictures, type PictureState } from '$lib/utils/petal-pictures'; // 🖼️ A58
+	import { isSavedChatId } from '$lib/utils/chatId';
 	import { heartOpen, heartPins, placeSheet, togglePin, type HeartPin, type Place } from '$lib/utils/petal-heart';
 	import { keepMode, leadOf, modeOf, modes, modeTick } from '$lib/utils/petal-mode';
 	import { askPick, pickAsked, pickAskWhy } from '$lib/utils/petal-pick';
@@ -171,6 +173,7 @@
 		replace();
 		heartOpen.set(me);
 		listen();
+		void loadPictures();
 		await tick();
 		rows()[0]?.focus({ preventScroll: true });
 	};
@@ -240,6 +243,31 @@
 		keepMode(chatId, key);
 		void go('main');
 	};
+	// 🖼️ A58 · this chat's pictures: keep every one (creative focus), or let them fade by her setting
+	let pics: PictureState | null = null;
+	let picsFor: string | null = null;
+	let picsBusy = false;
+	$: savedChat = !!chatId && isSavedChatId(chatId);
+	$: if (chatId !== picsFor) {
+		picsFor = chatId;
+		pics = null;
+	}
+	const loadPictures = async () => {
+		if (!chatId || !isSavedChatId(chatId)) return;
+		const at = chatId;
+		const got = await pictureState(localStorage.token, at);
+		if (chatId === at) pics = got;
+	};
+	const togglePictures = async () => {
+		if (!chatId || picsBusy) return;
+		picsBusy = true;
+		const want = !(pics?.keep ?? false);
+		const got = await pinPictures(localStorage.token, chatId, want);
+		picsBusy = false;
+		if (got) pics = got;
+		else toast.error($i18n.t('the pin could not be kept'));
+	};
+
 	const setFusion = async (on: boolean) => {
 		const rules = { ...fusionRules($settings), on };
 		settings.set({ ...$settings, petalFusion: rules } as unknown as typeof $settings);
@@ -457,6 +485,22 @@
 				</button>
 				<span class="phh-pin-gap" aria-hidden="true"></span>
 			</div>
+
+			{#if savedChat}
+				<!-- 🖼️ A58 · every picture of this chat stays (no bar button: the heart holds it) -->
+				<div class="phh-row" data-petal-heart-row="pictures">
+					<button type="button" class="phh-go" data-petal-heart-go data-petal-pictures-keep aria-pressed={!!pics?.keep}
+						disabled={picsBusy} on:click={togglePictures}>
+						<span class="phh-ico" aria-hidden="true">🖼️</span>
+						<span class="phh-main">
+							<span class="phh-name">{$i18n.t('keep every picture')}</span>
+							<span class="phh-sub" data-petal-pictures-line>{pictureLine(pics, $i18n.t)}</span>
+						</span>
+						<span class="phh-switch" class:on={!!pics?.keep} aria-hidden="true"></span>
+					</button>
+					<span class="phh-pin-gap" aria-hidden="true"></span>
+				</div>
+			{/if}
 
 			{#each filters as f (f.id)}
 				<div class="phh-row" data-petal-heart-row="filter:{f.id}">
