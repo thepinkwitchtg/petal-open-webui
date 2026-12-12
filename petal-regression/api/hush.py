@@ -16,6 +16,9 @@ A = Api()
 pool = A.get('/api/v1/tasks/petal_hush/pool')
 S.eq('hush pool · answers', pool.status, 200)
 S.true('hush pool · carries its knobs', all(k in (pool.json or {}) for k in ('live', 'queue', 'linger', 'max_chars', 'max_chars_phone')), pool.json)
+S.eq('hush pool · her field grows to 6 rows, then the glass scrolls (A57)', ((pool.json or {}).get('grow_rows'), (pool.json or {}).get('grow_rows_phone')), (6, 6))
+S.eq('hush pool · the rows of her line kept (A57: about 1,700 characters on either device)',
+     ((pool.json or {}).get('keep_rows'), (pool.json or {}).get('keep_rows_phone')), (24, 40))
 
 mark = A.model_mark()
 st, lines, h = A.lines('POST', '/api/v1/tasks/petal_hush/completions', {'mode': 'open', 'stream': True})
@@ -35,6 +38,29 @@ S.true('hush live · streamed from the model', seen[0]['body'].get('stream') is 
 
 r = A.post('/api/v1/tasks/petal_hush/completions', {'mode': 'open'})
 S.eq('hush json · one JSON answer', (r.status, (r.json or {}).get('whisper')), (200, 'a soft little whisper'))
+
+# 🌸 A57 · a long whisper is kept whole (up to keep_rows), no longer cut at the rows her field grows to
+LONG = ' '.join(f'line {i} of a long whisper that Petal writes in an important moment, every word of it hers.'
+                for i in range(1, 15)) + ' the very last words'
+A.model_knobs(whisper=LONG)
+try:
+    for device in ('computer', 'phone'):
+        lw = A.post('/api/v1/tasks/petal_hush/completions', {'mode': 'open', 'device': device})
+        S.eq(f'hush long · {device}: her whole line, never let go at the old four rows', (lw.json or {}).get('whisper'), LONG)
+        st, ll, _ = A.lines('POST', '/api/v1/tasks/petal_hush/completions', {'mode': 'open', 'device': device, 'stream': True})
+        S.eq(f'hush long · {device}: as she writes it too', (ll[-1].get('t'), ll[-1].get('whisper')) if ll else None, ('done', LONG))
+    A.model_knobs(whisper=LONG * 3)
+    cut = A.post('/api/v1/tasks/petal_hush/completions', {'mode': 'open'}).json or {}
+    S.true('hush long · past what is kept, let go at a word (never mid-word)', cut.get('whisper', '').endswith('…')
+           and len(cut['whisper']) <= 72 * 24 + 1 and len(cut['whisper']) > 1000, len(cut.get('whisper', '')))
+    # a character cut across network chunks (the model's stream as raw UTF-8, 3 bytes at a time): never a "�"
+    A.model_knobs(whisper='💗💗💗💗 *glow* softly 🌸', chunk_bytes=3)
+    st, cl, _ = A.lines('POST', '/api/v1/tasks/petal_hush/completions', {'mode': 'open', 'stream': True})
+    S.eq('hush cut stream · her line whole, every emoji whole', cl[-1].get('whisper') if cl else None, '💗💗💗💗 glow softly 🌸')
+    S.true('hush cut stream · never a "�" in any step', cl and not any('\ufffd' in (x.get('text') or '') for x in cl), [x.get('text') for x in cl][:4])
+    S.eq('hush cut stream · her italic, counted in characters', cl[-1].get('marks') if cl else None, [[5, 9, 'i']])
+finally:
+    A.model_knobs()
 
 pin = A.post('/api/v1/tasks/petal_hush/pin', {'whisper': ''})
 S.eq('hush pin · nothing glowing, nothing pinned', ((pin.json or {}).get('recorded'), (pin.json or {}).get('reason')), (False, 'no whisper was glowing'))

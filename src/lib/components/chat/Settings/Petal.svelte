@@ -53,7 +53,7 @@
 		setEarphones,
 		setFollowRoute
 	} from '$lib/utils/petal-autoplay';
-	import { setTrailChip, trailChip } from '$lib/utils/petal-voice'; // 🛰️ A55 · the trail's send, beside her ⏹
+	import { setTrailChip, trailChip } from '$lib/utils/petal-voice'; // 🛰️ A55 · the trail's send (A57: under the heart, on the bar where she pins it)
 
 	import PetalSelect from './PetalSelect.svelte';
 	import UserSettingRow from './UserSettingRow.svelte';
@@ -557,7 +557,7 @@
 		</UserSettingRow>
 		<UserSettingRow
 			description={$i18n.t(
-				'While she speaks, a 🛰️ sits beside the ⏹: the moment the trail lags, jumps or steps back, one tap sends its flight recorder to the rig (numbers only). Its edge turns pink once the recorder caught something. Chosen for this device only.'
+				'While she speaks, 🛰️ “send the trail” waits under the 💗 heart (📌 keeps it on the bar beside the ⏹): the moment the trail lags, jumps or steps back, one tap sends its flight recorder to the rig (numbers only). It turns pink once the recorder caught something, and the heart wears a dot while it waits unpinned. Chosen for this device only.'
 			)}
 			let:labelId
 		>

@@ -15,6 +15,9 @@
    quote in the display quotes' gradient, bold (the pink let go).
    v0.9 (A54) · hush's quote is her reply quotes' own (PetalQuote in
    the glass, its look in the component, never here): only its place.
+   v0.10 (A57) · hush's glass scrolls past the rows her field grows
+   to: a long whisper is read whole (her wheel, her thumb), a tap
+   still writes, a soft fade where more of her words wait.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -208,7 +211,8 @@ html.petal[data-p-hush-quote] :is(#chat-input, [id^='chat-tab-input-']) p.is-edi
    `code`, never a raw mark), her quote, or a line longer than one
    row. hush places it at the empty paragraph, in its font, in the
    editor's own wrapper ([data-petal-hush-host]) and sets the
-   height it needs on the dial (--p-hush-h, at most a few rows).
+   height it needs on the dial (--p-hush-h, at most a few rows;
+   A57: past them the glass scrolls, never a line cut off unseen).
    here: it shows, and the field keeps that height, only while the
    field is empty, so her first letter takes both away and the
    height eases back (to a hair under its own row, --p-hush-rest,
@@ -246,11 +250,36 @@ html.petal[data-p-hush-glass] [data-petal-hush-host]:has(> :is(#chat-input, [id^
 }
 html.petal .petal-hush-glass .ph-layer {
 	grid-area: 1 / 1;
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: var(--p-hush-rows, 4);
-	line-clamp: var(--p-hush-rows, 4);
+	display: block; /* A57 · never clamped: past her rows the glass scrolls (below) */
+	min-width: 0;
+}
+/* A57 (hush v0.22) · past the rows her field grows to (hush sets the glass's max-height to them), the glass scrolls:
+   her wheel or her thumb reads the rest of a long whisper, a tap still writes (hush hands her the field), and while
+   Petal writes her newest words stay in view unless she scrolled up to read. a soft fade where more of her words
+   wait (still, never a pulse). a glass that holds its line whole stays click-through, as before */
+html.petal .petal-hush-glass {
 	overflow: hidden;
+}
+html.petal .petal-hush-glass[data-ph-scroll] {
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	pointer-events: auto;
+	touch-action: pan-y;
+	cursor: text;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in oklab, var(--whisper, #d9a7c7) 45%, transparent) transparent;
+}
+html.petal .petal-hush-glass[data-ph-scroll][data-ph-below] {
+	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25em), transparent);
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25em), transparent);
+}
+html.petal .petal-hush-glass[data-ph-scroll][data-ph-above] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.25em);
+	mask-image: linear-gradient(to bottom, transparent, #000 1.25em);
+}
+html.petal .petal-hush-glass[data-ph-scroll][data-ph-above][data-ph-below] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.25em, #000 calc(100% - 1.25em), transparent);
+	mask-image: linear-gradient(to bottom, transparent, #000 1.25em, #000 calc(100% - 1.25em), transparent);
 }
 html.petal .petal-hush-glass .ph-b {
 	font-weight: 700;

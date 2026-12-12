@@ -1,6 +1,9 @@
 // 💗 the heart by send (slice A39) — her bar regrouped under one heart. one tap opens a picker where every Petal
-// control lives (the mode, the next reply's pick, her voice, the trip window, the fusion check, her pinned filters),
-// with deeper menus where a control has more to it. she keeps one or two of them pinned on the bar beside it.
+// control lives (the mode, the next reply's pick, her voice, the trail's send while she speaks, the trip window, the
+// fusion check, her pinned filters), with deeper menus where a control has more to it. she keeps one or two of them
+// pinned on the bar beside it.
+//  · 🎀 A57 · the bar holds only what she pinned (lily, dec 11): a new control lands here as a row first, and only
+//    her 📌 brings it to the bar (the 🛰️ trail's send was the first to move in, unpinned)
 //  · the pins are hers per device (this browser's own storage, never synced: the phone and the rig differ);
 //    defaults: 🎧 on the phone (beside the mic, where it was), nothing on the desktop · two at most: a third pin
 //    lets the oldest go
@@ -10,7 +13,7 @@
 //    width of the screen, held inside what she can see above the keyboard; on the desktop a panel above its button
 import { writable, get } from 'svelte/store';
 
-export type HeartPin = 'mode' | 'pick' | 'ear' | 'trip' | `filter:${string}`;
+export type HeartPin = 'mode' | 'pick' | 'ear' | 'trail' | 'trip' | `filter:${string}`;
 export const PIN_MAX = 2;
 const KEY = 'petal-heart-pins';
 
@@ -29,7 +32,8 @@ export const phoneLike = (): boolean => {
 export const pinDefaults = (phone = phoneLike()): HeartPin[] => (phone ? ['ear'] : []);
 
 const isPin = (v: unknown): v is HeartPin =>
-	typeof v === 'string' && (['mode', 'pick', 'ear', 'trip'].includes(v) || (v.startsWith('filter:') && v.length > 7));
+	typeof v === 'string' &&
+	(['mode', 'pick', 'ear', 'trail', 'trip'].includes(v) || (v.startsWith('filter:') && v.length > 7));
 
 /** her pins as kept on this device (a missing or broken entry takes the defaults; an empty list is hers) */
 export function pinsOf(raw: string | null, phone = phoneLike()): HeartPin[] {

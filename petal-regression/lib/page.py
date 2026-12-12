@@ -37,6 +37,13 @@ def knobs(**k) -> None:
     p.write_text(json.dumps(k))
 
 
+def model_knobs(**k) -> None:
+    """the stand-in model's knobs (whisper · chunk_bytes), read at every ask"""
+    p = Path(STATE['model_knobs'])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(k, ensure_ascii=False))
+
+
 def call(method: str, path: str, body=None):
     req = urllib.request.Request(B + path, method=method, data=json.dumps(body).encode() if body is not None else None,
                                  headers={'Content-Type': 'application/json', 'Authorization': f"Bearer {STATE['token']}"})
@@ -121,7 +128,7 @@ class Page:
             pass
 
 
-async def _run(suite, scenarios, device: str, fresh_chat: bool = True):
+async def _run(suite, scenarios, device: str, fresh_chat: bool = True, storage: dict | None = None):
     from playwright.async_api import async_playwright
 
     async with async_playwright() as pw:
@@ -131,7 +138,7 @@ async def _run(suite, scenarios, device: str, fresh_chat: bool = True):
             if suite.only and suite.only not in label:
                 continue
             ctx = await browser.new_context(**(PHONE if device == 'phone' else DESKTOP))
-            await ctx.add_init_script(init_script(device))
+            await ctx.add_init_script(init_script(device, storage))
             page = Page(await ctx.new_page(), device)
             note = {}
 
@@ -173,6 +180,7 @@ async def _failed(suite, page, label, device, name, e):
     await page.snap(f"fail-{device}-{name[:40].replace(' ', '_').replace('/', '_')}")
 
 
-def run(suite, scenarios, devices=('desktop', 'phone'), fresh_chat: bool = True) -> None:
+def run(suite, scenarios, devices=('desktop', 'phone'), fresh_chat: bool = True, storage: dict | None = None) -> None:
+    """storage: more of this browser's own keys (e.g. {'theme': 'petal'}: her skin, as on her rig)"""
     for d in devices:
-        asyncio.run(_run(suite, scenarios, d, fresh_chat))
+        asyncio.run(_run(suite, scenarios, d, fresh_chat, storage))

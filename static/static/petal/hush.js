@@ -1,9 +1,21 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.21 · open + reply + linger + pin + pulse + reflex · she writes it in
+   🌸 petal · hush  ·  v0.22 · open + reply + linger + pin + pulse + reflex · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.21 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks and the facts by slot; the server's startup check reads this line
    and names an older block)
+
+   v0.22 · a whisper is read whole, every emoji whole (A57, lily dec 11):
+          · her marks are read in characters (as the server counts them) and drawn in the page's own units:
+            an emoji before a bold or an italic no longer moves the mark's edge into a later emoji, whose two
+            halves each drew a "�" (the "��" she saw where a 💗 was). her stream itself was already read on whole
+            characters: the server's lines carry raw UTF-8 and the page decodes them with stream: true, so a
+            character cut between two network chunks waits for its other half
+          · past the rows her field grows to (6 now, the pool's grow_rows), the glass scrolls: her wheel or her
+            thumb reads the rest, a tap still writes (the field is hers at once), and while Petal writes, her
+            newest words stay in view unless she scrolled up to read. a soft fade where more of her words wait.
+            the server keeps about 1,700 characters of her line (keep_rows 24 · keep_rows_phone 40) before it
+            lets it go at a word
 
    v0.21 · her quote wears the honeyfeed (A54): a whisper quote (> "…") is her reply quotes' own display quote,
           the app's PetalQuote mounted in the glass through window.petalQuote: the same class, gradient range,
@@ -349,7 +361,8 @@
 	const EMOJI =
 		/\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic})(?:\p{Emoji_Modifier}|\uFE0F)*(?:\u200D\p{Extended_Pictographic}\uFE0F?(?:\p{Emoji_Modifier}|\uFE0F)*)*/gu;
 	const KINDS = ['b', 'i', 'code'];
-	let growRows = 4; // the rows her field grows to (the pool's grow_rows / grow_rows_phone)
+	let growRows = 6; // the rows her field grows to (the pool's grow_rows / grow_rows_phone) · v0.22: 6, then the glass scrolls
+	let keepRows = matchMedia('(pointer: coarse)').matches ? 40 : 24; // v0.22 · the rows of her line the server keeps (the pool's keep_rows / keep_rows_phone)
 	const looks = new Map(); // a line's look as the server sent it: words → { quote, marks } (this page session)
 	const remember = (text, look) => {
 		if (!text) return;
@@ -357,12 +370,25 @@
 		if (look.quote || look.marks.length) looks.set(text, look);
 		if (looks.size > 60) looks.delete(looks.keys().next().value);
 	};
-	/* her marks, kept only when they make sense over these words: [start, end, b | i | code] */
-	const marksOf = (marks, n) =>
-		(Array.isArray(marks) ? marks : [])
-			.filter((m) => Array.isArray(m) && Number.isInteger(m[0]) && Number.isInteger(m[1]) && KINDS.includes(m[2]))
-			.map(([a, b, k]) => [Math.max(0, a), Math.min(n, b), k])
-			.filter(([a, b]) => b > a);
+	/* her marks, kept only when they make sense over these words: [start, end, b | i | code]
+	   v0.22 · the server counts them in characters (python's code points) and the page in UTF-16 units: read as
+	   units, an emoji before a mark moved its edge into the middle of a later emoji, cut in two halves that each drew
+	   a "�" (lily, dec 11: "��" where a 💗 was). read in characters, drawn in units: an emoji is never cut */
+	const unitsAt = (text) => {
+		const at = [0];
+		let u = 0;
+		for (const ch of String(text)) at.push((u += ch.length));
+		return at; // at[i]: where her i-th character begins, in units (the last: the whole length)
+	};
+	const marksOf = (marks, text) => {
+		const list = (Array.isArray(marks) ? marks : []).filter(
+			(m) => Array.isArray(m) && Number.isInteger(m[0]) && Number.isInteger(m[1]) && KINDS.includes(m[2])
+		);
+		if (!list.length) return [];
+		const at = unitsAt(text);
+		const unit = (i) => at[Math.max(0, Math.min(at.length - 1, i))];
+		return list.map(([a, b, k]) => [unit(a), unit(b), k]).filter(([a, b]) => b > a);
+	};
 	const clipMarks = (marks, n) => marks.map(([a, b, k]) => [a, Math.min(b, n), k]).filter(([a, b]) => b > a);
 	/* the words between `from` and `to` in runs, each with the styles over it */
 	const runsOf = (text, marks, from, to) => {
@@ -469,6 +495,7 @@
 	};
 	const glassQuote = (g, door, text, marks, done) => {
 		const line = { runs: runsOf(text, marks, 0, text.length), raw: text, done };
+		const fresh = !(g.pq && g.text && text.startsWith(g.text)); // v0.22 · a new quote, not more of the same one
 		try {
 			if (g.pq) g.pq.set(line);
 			else {
@@ -485,6 +512,12 @@
 			pqDrop(g);
 			note('the quote door failed: the gilded copy draws it', { error: String(e?.message ?? e).slice(0, 120) });
 			return false;
+		}
+		if (fresh) {
+			// v0.22 · as a plain line: a new quote begins at its top, a live one follows her newest words
+			g.follow = !done;
+			g.el.scrollTop = 0;
+			g.autoTop = 0;
 		}
 		g.text = text;
 		g.quote = true;
@@ -519,7 +552,17 @@
 		el.setAttribute('aria-hidden', 'true');
 		el.dataset.petalHushGlass = '';
 		host.appendChild(el);
-		glass = { el, field: f, host, frame, words: [], text: '', quote: null, marks: [], ro: null, pq: null, pqMo: null, pqOn: undefined };
+		glass = { el, field: f, host, frame, words: [], text: '', quote: null, marks: [], ro: null, pq: null, pqMo: null, pqOn: undefined, follow: true };
+		/* v0.22 · a whisper longer than the rows her field grows to scrolls in the glass (lily, dec 11: "I want to be able
+		   to read whatever she says in those moments"): her wheel or her thumb reads it, a tap still writes (it gives her
+		   the field), and while Petal writes the newest words stay in view unless she scrolled up to read */
+		const g0 = glass;
+		el.addEventListener('scroll', () => glassEdges(g0, true), { passive: true });
+		el.addEventListener('click', () => {
+			try {
+				g0.field?.focus({ preventScroll: true });
+			} catch (_) {}
+		});
 		try {
 			// the field or its wrapper changed size (a window, a sidebar, the keyboard): placed again, once per frame
 			glass.ro = new ResizeObserver(() => glassSoon());
@@ -560,8 +603,28 @@
 		glassLine = null;
 		return glassRest();
 	};
+	/* v0.22 · the glass's edges while it scrolls: a soft fade where more of her words wait (below, above), and whether
+	   it follows her newest words: only her own scroll decides that (up: it stops, back to the bottom: it follows
+	   again), never the glass's own scroll to her newest words (its event lands a frame later, when more of them may
+	   already be there) · read on a scroll or a placing, never a clock */
+	const glassEdges = (g, byScroll = false) => {
+		const el = g?.el;
+		if (!el) return;
+		const scrolls = 'phScroll' in el.dataset;
+		const above = scrolls && el.scrollTop > 1;
+		const below = scrolls && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+		if (byScroll && scrolls && Math.abs(el.scrollTop - (g.autoTop ?? -1)) > 1) g.follow = !below; // hers
+		if (above !== ('phAbove' in el.dataset)) {
+			if (above) el.dataset.phAbove = '';
+			else delete el.dataset.phAbove;
+		}
+		if (below !== ('phBelow' in el.dataset)) {
+			if (below) el.dataset.phBelow = '';
+			else delete el.dataset.phBelow;
+		}
+	};
 	/* the glass at the empty paragraph's place and in its font; the field's height grown to hold it (at most
-	   growRows rows) · only when something changed: a frame of hers, a size, never a clock */
+	   growRows rows, then it scrolls: v0.22) · only when something changed: a frame of hers, a size, never a clock */
 	const glassPlace = () => {
 		const g = glass;
 		const f = g?.field;
@@ -586,7 +649,20 @@
 		st.letterSpacing = pc.letterSpacing;
 		const lh = parseFloat(pc.lineHeight) || parseFloat(pc.fontSize) * 1.5 || 24;
 		st.setProperty('--p-hush-rows', String(growRows));
-		const h = Math.min(g.el.scrollHeight, Math.ceil(growRows * lh));
+		const view = Math.ceil(growRows * lh);
+		st.maxHeight = `${view}px`; // v0.22 · past her rows the glass scrolls (never a line cut off unseen)
+		const full = g.el.scrollHeight;
+		const h = Math.min(full, view);
+		const scrolls = full > view + 1;
+		if (scrolls !== ('phScroll' in g.el.dataset)) {
+			if (scrolls) g.el.dataset.phScroll = '';
+			else delete g.el.dataset.phScroll;
+		}
+		if (scrolls && g.follow) {
+			g.el.scrollTop = full; // while she writes: her newest words in view
+			g.autoTop = g.el.scrollTop;
+		}
+		glassEdges(g);
 		const fc = getComputedStyle(f);
 		const px = (v) => parseFloat(v) || 0;
 		const frame = g.frame ?? px(fc.paddingTop) + px(fc.paddingBottom) + px(fc.borderTopWidth) + px(fc.borderBottomWidth);
@@ -631,10 +707,11 @@
 	const glassDraw = (line, ink = false, lit = null) => {
 		const text = line?.text ?? '';
 		if (!text) return glassClear();
-		const marks = marksOf(line.marks, text.length);
+		const given = Array.isArray(line.marks) ? line.marks : []; // the server's own, in characters
+		const marks = marksOf(given, text); // v0.22 · in the page's units, for drawing
 		const quote = line.quote === true;
 		const done = line.done !== false; // v0.21 · a live line isn't whole yet (its quote's light waits)
-		glassLine = { text, marks, quote, done };
+		glassLine = { text, marks: given, quote, done }; // kept as the server sent them: a redraw converts them once again
 		const f = field();
 		if (!f || unmeasured(f)) {
 			// no field yet (or one without its width): the dial holds her words, the glass takes them the frame her
@@ -671,6 +748,10 @@
 			}
 			g.el.replaceChildren(...layers.map(([layer]) => layer));
 			g.words = layers.map(([, words]) => words);
+			// v0.22 · a new line begins at its top; a live one follows her newest words until she scrolls up to read
+			g.follow = !done;
+			g.el.scrollTop = 0;
+			g.autoTop = 0;
 		}
 		g.text = text;
 		g.quote = quote;
@@ -1938,7 +2019,7 @@
 			shown: shown.line ? `${shown.line.length} chars · ${shown.from}` : shown.from ?? '(nothing yet)',
 			'pool from': poolInfo.from,
 			'lines mine/petal/reply': `${mine.length}/${petal.length}/${replyLines.length}`,
-			'fits the field': `${phone ? 'phone' : 'computer'} · ≤${maxChars} chars a row · grows to ${growRows} rows · pool lines that fit: ${pool.length}`,
+			'fits the field': `${phone ? 'phone' : 'computer'} · ≤${maxChars} chars a row · grows to ${growRows} rows, then scrolls · keeps ${keepRows} rows · pool lines that fit: ${pool.length}`,
 			glass: glassUp() // v0.20 · numbers only
 				? `${root.dataset.pHushGlass} · ${glassLine?.text.length ?? 0} chars · ${glassLine?.marks.length ?? 0} marks · ${dialRule()?.style.getPropertyValue('--p-hush-h') || 'auto'}`
 				: 'resting (the placeholder holds the line)',
@@ -2073,7 +2154,7 @@
 		/** her thank-you (A27), whole at once over whatever was showing or streaming (A47) · true when the field shows it */
 		reflex,
 		/** v0.21 · what the glass holds: rows · marks · quote, and how a quote is drawn (honeyfeed: her reply quotes'
-		 *  own, through the door · gilded: v0.20's copy) · numbers and words of the page only */
+		 *  own, through the door · gilded: v0.20's copy) · v0.22: whether it scrolls · numbers and words of the page only */
 		glass() {
 			const g = glass;
 			return {
@@ -2082,7 +2163,12 @@
 				quote: g?.pq ? 'honeyfeed' : g?.quote ? 'gilded' : null,
 				seen: g?.pq ? g.pqOn === true : null,
 				done: glassLine?.done ?? null,
-				chars: glassLine?.text?.length ?? 0
+				chars: glassLine?.text?.length ?? 0,
+				// v0.22 · a long whisper: does it scroll, are more of her words above or below, does it follow her newest
+				scrolls: !!g && 'phScroll' in g.el.dataset,
+				above: !!g && 'phAbove' in g.el.dataset,
+				below: !!g && 'phBelow' in g.el.dataset,
+				follow: g ? g.follow !== false : null
 			};
 		},
 		status() {
@@ -2223,6 +2309,7 @@
 			pinOn = data.pin !== false;
 			maxChars = num(phone ? data.max_chars_phone : data.max_chars, maxChars, 8, 200);
 			growRows = Math.round(num(phone ? data.grow_rows_phone : data.grow_rows, growRows, 1, 12)); // v0.20
+			keepRows = Math.round(num(phone ? data.keep_rows_phone : data.keep_rows, keepRows, 1, 64)); // v0.22
 			readBase = num(data.reply_read_base, readBase, 0, 60);
 			readCps = num(data.reply_read_cps, readCps, 2, 200);
 			readMax = num(data.reply_read_max, readMax, 0, 600);

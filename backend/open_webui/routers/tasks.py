@@ -729,6 +729,15 @@ async def generate_moa_response(request: Request, form_data: dict, user=Depends(
 #           word, as measure does at one row (trimmed.at: cap). measure and ask keep their one row, as before
 #         · the pool tells the page grow_rows · grow_rows_phone
 #
+# v0.22 · a long whisper is read whole (A57, lily dec 11: "I want to be able to read whatever she says in those
+#         moments"):
+#         · her field grows to 6 rows by default (grow_rows · grow_rows_phone, was 4), and past them the page's
+#           glass scrolls (her wheel, her thumb; a tap still writes)
+#         · what is kept of her line is its own dial: keep_rows · keep_rows_phone (24 · 40 by default, her one-row
+#           dials times its rows: about 1,700 characters either way): past it the line is let go at a word
+#           (trimmed.at: cap), as before at the grown field
+#         · the pool tells the page keep_rows · keep_rows_phone too (its console names them)
+#
 ##################################
 
 import asyncio as _petal_asyncio
@@ -1151,19 +1160,34 @@ def _petal_hush_limit_values(form_data):
 
 
 def _petal_hush_rows(form_data):
-    """🌸 A53 · how many rows her field grows to before a whisper is let go (hush.json: grow_rows · grow_rows_phone)"""
+    """🌸 A53 · how many rows her field grows to (hush.json: grow_rows · grow_rows_phone) · A57: 6 by default, and
+    past them the page's glass scrolls"""
     cfg, _ = _petal_hush_config()
-    key, default = ('grow_rows_phone', 4) if (form_data or {}).get('device') == 'phone' else ('grow_rows', 4)
+    key, default = ('grow_rows_phone', 6) if (form_data or {}).get('device') == 'phone' else ('grow_rows', 6)
     try:
         return min(12, max(1, int(cfg.get(key, default))))
     except (TypeError, ValueError):
         return default
 
 
+def _petal_hush_keep_rows(form_data):
+    """🌸 A57 · how many rows of her line are kept before it's let go at a word (hush.json: keep_rows 24 ·
+    keep_rows_phone 40, the phone's rows being shorter: about 1,700 characters and 340 words either way): the glass
+    scrolls past the rows her field grows to, so a long whisper is read whole · never fewer than those rows"""
+    cfg, _ = _petal_hush_config()
+    key, default = ('keep_rows_phone', 40) if (form_data or {}).get('device') == 'phone' else ('keep_rows', 24)
+    try:
+        keep = min(64, max(1, int(cfg.get(key, default))))
+    except (TypeError, ValueError):
+        keep = default
+    return max(keep, _petal_hush_rows(form_data))
+
+
 def _petal_hush_cap(form_data):
-    """🌸 A53 · (chars, words) the grown field holds: her one-row dials, times its rows"""
+    """🌸 A53 · (chars, words) kept of her line: her one-row dials, times its rows · A57: the rows kept (keep_rows),
+    past the rows her field grows to (the glass scrolls between the two)"""
     _device, max_chars, max_words = _petal_hush_limits(form_data)
-    rows = _petal_hush_rows(form_data)
+    rows = _petal_hush_keep_rows(form_data)
     return max_chars * rows, max_words * rows
 
 
@@ -1547,8 +1571,10 @@ async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
         'presence_fade': cfg.get('presence_fade', 60),
         'max_chars': _petal_hush_limits({})[1],
         'max_chars_phone': _petal_hush_limits({'device': 'phone'})[1],
-        'grow_rows': _petal_hush_rows({}),  # 🌸 A53 · the rows her field grows to (then the whisper is let go)
+        'grow_rows': _petal_hush_rows({}),  # 🌸 A53 · the rows her field grows to (A57: then her glass scrolls)
         'grow_rows_phone': _petal_hush_rows({'device': 'phone'}),
+        'keep_rows': _petal_hush_keep_rows({}),  # 🌸 A57 · the rows of her line kept (then it's let go at a word)
+        'keep_rows_phone': _petal_hush_keep_rows({'device': 'phone'}),
         'pin': cfg.get('pin', True) is not False,
         'reply_read_base': cfg.get('reply_read_base', 2),
         'reply_read_cps': cfg.get('reply_read_cps', 22),

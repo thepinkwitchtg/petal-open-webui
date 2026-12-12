@@ -3146,8 +3146,9 @@
 									{/if}
 									<!-- 🍒 petal (A29): her ask for a pick on the next send · on the bar when pinned (A39), its key always -->
 									<PetalPickArm shown={$heartPins.includes('pick')} />
-									<!-- 🎧 petal (A37): earphones in (phone, pinned by default) · ⏹ stop her voice, by the mic -->
-									<PetalEarChip ear={$heartPins.includes('ear')} />
+									<!-- 🎧 petal (A37): earphones in (phone, pinned by default) · ⏹ stop her voice, by the mic · 🛰️ the
+									     trail's send, only where she pinned it (A57: it lives under the heart) -->
+									<PetalEarChip ear={$heartPins.includes('ear')} trail={$heartPins.includes('trail')} />
 
 									{#if isActive && (history.messages[history.currentId]?.user_id ?? $_user?.id) === $_user?.id && prompt === '' && files.length === 0}
 										<div class=" flex items-center">

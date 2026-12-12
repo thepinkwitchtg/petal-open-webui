@@ -9,11 +9,15 @@
 	// heartstrings: on or off in this chat, and its sliders). deeper menus where a control has more
 	// to it (the modes, the voice's three ways). 📌 keeps one or two of them on the bar beside the heart (her
 	// choice, per device · utils/petal-heart.ts). a tiny dot on the heart when a non-default mode or a pick is on.
+	// 🛰️ A57 · while her voice speaks, "send the trail" is a row here (A55's chip moved in, unpinned: the bar holds
+	// only what she pinned) · it turns pink once the recorder caught an odd move, and the heart's dot says so while
+	// the row sits unpinned
 	//  · the phone: a sheet the screen's width, above the keyboard, rows a thumb can reach (44 px)
 	//  · the desktop: a panel above the heart; ↑ ↓ move between rows, Esc steps back then closes, and the keys of
 	//    the controls work as ever (Ctrl+Space, Ctrl+Alt+P) whether their chips are pinned or not
 	//  · nothing moves at rest: the sheet settles in once when it opens (none with reduced motion), then rests
 	import { getContext, onDestroy, tick } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	import { get, type Writable } from 'svelte/store';
 
 	import { updateUserSettings } from '$lib/apis/users';
@@ -38,7 +42,16 @@
 		type LoungeProfile,
 		type LoungeStatus
 	} from '$lib/utils/petal-lounge';
-	import { stopAllVoice, voiceUI as uiAll } from '$lib/utils/petal-voice';
+	import {
+		sendTrailNow,
+		stopAllVoice,
+		trailChip,
+		trailDrifted,
+		trailSaid,
+		trailSending,
+		voiceUI as uiAll,
+		watchTrail
+	} from '$lib/utils/petal-voice';
 	import { everAlive, gate, type PetalScreen } from '$lib/utils/petal-screen';
 
 	type PinnedFilter = { id: string; emoji: string; name: string; on: boolean; valves: boolean };
@@ -67,7 +80,7 @@
 	$: lead = leadOf($modes);
 	$: offMode = !!(current && lead && current.key !== lead.key);
 	$: stream = chatId ? ($loungeOn[chatId] ?? null) : null; // 🌊 A41 · this chat's stream, when it's open to her
-	$: dot = offMode || $pickAsked || !!stream?.on;
+	$: dot = offMode || $pickAsked || !!stream?.on || trailDot;
 	$: shelf = $loungeShelf;
 	$: shelfError = $loungeShelfError;
 	$: line = chatId && stream?.on ? ($loungeStatus[chatId] ?? null) : null;
@@ -113,6 +126,17 @@
 	$: routed = $followRoute && ($audioRoute === 'earphones' || $audioRoute === 'speaker');
 	$: inEars = routed ? $audioRoute === 'earphones' : $earphones;
 	$: speaking = $voiceUI.state !== 'idle';
+	// 🛰️ A57 · the trail's send, while she speaks (her switch in Settings → 🌸 Petal is this device's on/off)
+	$: trailShown = speaking && $trailChip;
+	$: trailDot = trailShown && $trailDrifted && !$heartPins.includes('trail');
+	watchTrail();
+	const sendTrailRow = async () => {
+		const r = await sendTrailNow();
+		if (!r) return; // one already on its way
+		const said = trailSaid(r, (x) => $i18n.t(x));
+		if (said.ok) toast.success(said.text);
+		else toast.error(said.text);
+	};
 	$: fusionOn = fusionRules($settings).on;
 	$: pickKey = formatChord($keybindings[Shortcut.ASK_PICK] ?? '');
 	$: modeKey = formatChord($keybindings[Shortcut.CYCLE_MODE] ?? '');
@@ -126,7 +150,8 @@
 		$i18n.t('Petal'),
 		offMode && current ? `${current.emoji} ${current.name}`.trim() : '',
 		$pickAsked ? $i18n.t('next reply: a pick') : '',
-		stream?.on ? `🌊 ${stream.title ?? stream.profile ?? ''}`.trim() : ''
+		stream?.on ? `🌊 ${stream.title ?? stream.profile ?? ''}`.trim() : '',
+		trailDot ? `🛰️ ${$i18n.t('the trail drifted just now')}` : ''
 	]
 		.filter(Boolean)
 		.join(' · ');
@@ -269,6 +294,7 @@
 	class:phh-open={open}
 	data-petal-heart
 	data-petal-heart-dot={dot ? '' : undefined}
+	data-petal-heart-trail={trailDot ? '' : undefined}
 	{title}
 	aria-label={title}
 	aria-haspopup="dialog"
@@ -346,6 +372,28 @@
 					<span class="phh-pin-gap" aria-hidden="true"></span>
 				{/if}
 			</div>
+
+			{#if trailShown}
+				<div class="phh-row" data-petal-heart-row="trail">
+					<button type="button" class="phh-go" class:phh-odd={$trailDrifted} data-petal-heart-go data-petal-trail-send="heart"
+						data-trail-odd={$trailDrifted ? '' : undefined} disabled={$trailSending} on:click={sendTrailRow}>
+						<span class="phh-ico" aria-hidden="true">🛰️</span>
+						<span class="phh-main">
+							<span class="phh-name">{$i18n.t('send the trail')}</span>
+							<span class="phh-sub"
+								>{$trailSending
+									? $i18n.t('on its way to the rig…')
+									: $trailDrifted
+										? $i18n.t('it drifted from her voice just now')
+										: $i18n.t('its flight recorder, to the rig')}</span
+							>
+						</span>
+					</button>
+					<button type="button" class="phh-pin" class:on={pinned('trail', $heartPins)} data-petal-heart-pin="trail"
+						aria-pressed={pinned('trail', $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
+						on:click={() => togglePin('trail')}>📌</button>
+				</div>
+			{/if}
 
 			{#if admin}
 				<div class="phh-row" data-petal-heart-row="stream">
@@ -679,6 +727,15 @@
 	}
 	.phh-go:disabled {
 		opacity: 0.6;
+	}
+	/* 🛰️ A57 · the trail drifted since her voice began: its row wears A55's pink edge (still, never a pulse) */
+	.phh-go.phh-odd {
+		border-color: oklch(0.72 0.19 var(--p-h-accent, 352) / 0.7);
+		background: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.1);
+	}
+	.phh-go.phh-odd .phh-sub {
+		color: var(--blush, oklch(0.86 0.09 var(--p-h-accent, 352)));
+		opacity: 0.9;
 	}
 	.phh-ico {
 		width: 1.4rem;

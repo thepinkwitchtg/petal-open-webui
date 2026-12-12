@@ -1040,8 +1040,14 @@ function trailSection(): HTMLElement {
 	send.onclick = async () => {
 		send.disabled = true;
 		said.textContent = 'sending…';
-		const r = await sendTrail(); // 🛰️ A55 · kept on the rig whether or not her playback ring could ride
-		said.textContent = r.ok ? `sent 💗 ${r.name ?? ''}${r.incident ? ` · 🚩 ${r.incident}` : ''}`.trim() : (r.error ?? 'the trail stayed here');
+		// 🛰️ A55 · kept on the rig whether or not her playback ring could ride · A57: the heart's send, shared (one at a
+		// time, and a sent trail starts the pink from zero)
+		const r = await sendTrailNow();
+		said.textContent = !r
+			? 'a send is already on its way'
+			: r.ok
+				? `sent 💗 ${r.name ?? ''}${r.incident ? ` · 🚩 ${r.incident}` : ''}`.trim()
+				: (r.error ?? 'the trail stayed here');
 		send.disabled = false;
 	};
 	head.append(title, count, copy, send, said);
@@ -1056,13 +1062,14 @@ function trailSection(): HTMLElement {
 	sec.append(head, list, autos);
 	return sec;
 }
-// ── 🛰️ A55 · "send the trail" in one tap, wherever she is (the 🛰️ beside her ⏹, the panel's button) ─────────────────
+// ── 🛰️ A55 · "send the trail" in one tap, wherever she is (A57: the 💗 heart's row, the 🛰️ she may pin beside her ⏹, the panel's button)
 // the recorder, her voice's last steps and the rows it ran on go to the rig at once and stay in her app data (numbers and
 // ids only), whether or not her playback ring could ride; a 🚩 goes beside it when her voice can be flagged (her
 // playback and the gate's takes join that incident, as A50's send did)
 export type TrailSent = { ok: boolean; name?: string | null; incident?: string | null; error?: string };
 const TRAIL_CHIP_KEY = 'petal-trail-chip';
-/** the 🛰️ beside her ⏹ while she speaks (this device's choice: on until she turns it off) */
+/** 🛰️ "send the trail" while she speaks (this device's choice: on until she turns it off) · A57: a row under the 💗
+ *  heart, and on the bar beside her ⏹ only where she pins it */
 export const trailChip = writable<boolean>(
 	(() => {
 		try {
@@ -1078,6 +1085,48 @@ export const setTrailChip = (on: boolean) => {
 		localStorage.setItem(TRAIL_CHIP_KEY, on ? 'on' : 'off');
 	} catch {}
 };
+// 🛰️ A57 · one send, two places (the heart's row, the chip she may pin): they share what the recorder caught and
+// whether a send is on its way · drifted: an odd move (back · jump · drift) since her voice began (a new voice starts
+// from zero, a sent trail too) · listened to from the first heart or chip that mounts, never at rest
+export const trailDrifted = writable(false);
+export const trailSending = writable(false);
+let trailFrom = 0;
+let trailWatching = false;
+export function watchTrail() {
+	if (trailWatching || typeof window === 'undefined') return;
+	trailWatching = true;
+	trailFrom = trailCounts().odd;
+	voiceUI.subscribe((ui) => {
+		if (ui.state !== 'idle') return;
+		trailFrom = trailCounts().odd;
+		if (get(trailDrifted)) trailDrifted.set(false);
+	});
+	onTrailMove(() => {
+		const odd = trailCounts().odd;
+		if (odd < trailFrom) trailFrom = 0; // the log started over (only the tests do): count from its start
+		if (get(voiceUI).state !== 'idle' && !get(trailDrifted) && odd > trailFrom) trailDrifted.set(true);
+	});
+}
+/** one send at a time (null: one is already on its way) · a trail that reached the rig starts the pink from zero */
+export async function sendTrailNow(): Promise<TrailSent | null> {
+	if (get(trailSending)) return null;
+	trailSending.set(true);
+	try {
+		const r = await sendTrail();
+		if (r.ok) {
+			trailFrom = trailCounts().odd;
+			trailDrifted.set(false);
+		}
+		return r;
+	} finally {
+		trailSending.set(false);
+	}
+}
+/** what a send says, in her words (the toast the heart and the chip both show) */
+export const trailSaid = (r: TrailSent, t: (s: string) => string): { ok: boolean; text: string } =>
+	r.ok
+		? { ok: true, text: `🛰️ ${t('the trail is on the rig')} 💗 · ${r.name ?? ''}${r.incident ? ` · 🚩 ${r.incident}` : ''}` }
+		: { ok: false, text: `🛰️ ${r.error ?? t('the trail stayed here')}` };
 export async function sendTrail(): Promise<TrailSent> {
 	const c = trailCounts();
 	const note = `the trail · ${c.odd} odd moves (${c.back} back · ${c.jump} jumps · ${c.drift} drifts)`;

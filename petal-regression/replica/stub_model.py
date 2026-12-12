@@ -5,6 +5,10 @@ her message picks a script by a marker: [[single]] [[long]] [[tags]] [[pick]] [[
 twice: the first ask gets the left words, the second the right. a task (any X-Petal-Kind, or a non-streamed ask of
 OWUI's own) gets a short line at once. like vLLM, a `vllm_xargs` value that isn't a string, number or list is refused
 with a 422 (ch. 11's wire truth). every ask is logged (headers + body) as one JSON line for the suites to read.
+
+like vLLM, its stream carries raw UTF-8 (an emoji is four bytes on the wire, never escaped). knobs, read at every ask
+from $STUB_MODEL_KNOBS (a JSON file the suites write): `whisper` (hush's line, instead of the soft little one) ·
+`chunk_bytes` (each event written N bytes at a time, so a character arrives cut across network chunks)
 """
 
 from __future__ import annotations
@@ -22,6 +26,17 @@ from pathlib import Path
 from aiohttp import web
 
 LOG = Path(os.environ.get('STUB_MODEL_LOG', '/tmp/petal-regression-model.jsonl'))
+KNOBS = Path(os.environ.get('STUB_MODEL_KNOBS', '/tmp/petal-regression-model-knobs.json'))
+
+
+def knobs() -> dict:
+    try:
+        k = json.loads(KNOBS.read_text())
+        return k if isinstance(k, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 SCRIPTS = {
     'single': ['The garden wakes in a slow pink light this morning.',
                "Every petal holds a drop of the night's rain, and the rain holds the sky.",
@@ -116,9 +131,10 @@ async def completions(req: web.Request):
         return web.json_response({'error': {'message': f'a stand-in failure {fail.group(1)}'}}, status=int(fail.group(1)))
     task = req.headers.get('X-Petal-Kind') in ('task', 'whisper') and '[[' not in last
     cid = f'chatcmpl-{uuid.uuid4().hex[:12]}'
+    k = knobs()
     if task:
-        sentences, pace = (['a soft little whisper'] if req.headers.get('X-Petal-Kind') == 'whisper'
-                           else ['A Small Pink Title']), 5.0
+        whisper = k.get('whisper') if isinstance(k.get('whisper'), str) and k.get('whisper') else 'a soft little whisper'
+        sentences, pace = ([whisper] if req.headers.get('X-Petal-Kind') == 'whisper' else ['A Small Pink Title']), 5.0
     elif not body.get('stream') and 'Task' in last and '[[' not in last:  # OWUI's own tasks
         sentences, pace = ['{"title": "A Small Pink Title"}'], 1.0
     else:
@@ -134,8 +150,16 @@ async def completions(req: web.Request):
     await resp.prepare(req)
     base = {'id': cid, 'object': 'chat.completion.chunk', 'created': int(time.time()), 'model': body.get('model')}
 
+    cut = k.get('chunk_bytes') if isinstance(k.get('chunk_bytes'), int) and k.get('chunk_bytes') > 0 else 0
+
     async def send(obj):
-        await resp.write(f'data: {json.dumps(obj)}\n\n'.encode())
+        raw = f'data: {json.dumps(obj, ensure_ascii=False)}\n\n'.encode('utf-8')  # raw UTF-8, as vLLM sends it
+        if not cut:
+            await resp.write(raw)
+            return
+        for i in range(0, len(raw), cut):  # a character cut across network chunks
+            await resp.write(raw[i:i + cut])
+            await asyncio.sleep(0.002)
 
     try:
         await send({**base, 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': ''}, 'finish_reason': None}]})

@@ -79,6 +79,7 @@ def up(py: str | None = None, root: str | None = None) -> dict:
         'FAKE_VOICE_KNOBS': str(base_root / 'voice-standin' / 'knobs.json'),
         'FAKE_VOICE_LOG': str(base_root / 'voice-standin' / 'speech.jsonl'),
         'STUB_MODEL_LOG': str(base_root / 'model-requests.jsonl'),
+        'STUB_MODEL_KNOBS': str(base_root / 'model-standin' / 'knobs.json'),
         'ENABLE_OPENAI_API': 'true',
         'OPENAI_API_BASE_URL': f"http://127.0.0.1:{PORTS['model']}/v1",
         'OPENAI_API_KEY': 'stand-in',
@@ -119,6 +120,7 @@ def up(py: str | None = None, root: str | None = None) -> dict:
     st = {'root': str(base_root), 'ports': PORTS, 'pids': pids, 'token': token, 'email': cred['email'],
           'password': cred['password'], 'base': base, 'python': py, 'version': version,
           'model_log': env['STUB_MODEL_LOG'], 'voice_log': env['FAKE_VOICE_LOG'], 'voice_knobs': env['FAKE_VOICE_KNOBS'],
+          'model_knobs': env['STUB_MODEL_KNOBS'],
           'app': str(base_root / 'app'), 'build': env.get('FRONTEND_BUILD_DIR'), 'made_root': made}
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(st, indent=1))

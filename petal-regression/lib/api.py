@@ -108,6 +108,12 @@ class Api:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(k))
 
+    def model_knobs(self, **k) -> None:
+        """the stand-in model's knobs (whisper · chunk_bytes), read at every ask · none: its defaults"""
+        p = Path(self.state['model_knobs'])
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(k, ensure_ascii=False))
+
     def app(self) -> Path:
         """the replica's own Petal-App-Data (a stand-in)"""
         return Path(self.state['app'])
