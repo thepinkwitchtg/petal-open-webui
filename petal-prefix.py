@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-🧭 petal prefix — how much of each turn vLLM could keep, and where her prompt first changed (slice A58)
+🧭 petal prefix — how much of each turn vLLM could keep, and where her prompt first changed (slices A58 · A58b)
 
 reads one chat turn by turn through her eyes (the exact request Petal received for each reply) and says, for every
 turn: where the request first differs from the turn before (her system message · an earlier message · her previous
 message, before or after its pictures · Petal's previous reply · her new message), which part of her prompt that
 spot belongs to (her eyes' sources: a filter's slot, the state trail, her card's own words…), how many earlier
-pictures sit after it (the vision tower reads those again), an estimate of what vLLM could keep, and vLLM's own
-count when it gives one (start vLLM with --enable-prompt-tokens-details: every reply's usage then carries its
-cached tokens). then vLLM's prefix-cache counters since it booted.
+pictures sit after it (the model reads their tokens again), how many pictures carried their id (A58b: then the
+vision tower reads each picture once), an estimate of what vLLM could keep, and vLLM's own count when it gives one
+(start vLLM with --enable-prompt-tokens-details: every reply's usage then carries its cached tokens). then vLLM's
+prefix-cache and picture-cache counters since it booted.
 
 numbers and source names only: her words appear only with --words (for her eyes, never for a thread).
 
@@ -78,7 +79,8 @@ def vllm_counters(url: str) -> dict | None:
     except Exception:
         return None
     got = {}
-    for name in ('prefix_cache_queries', 'prefix_cache_hits', 'gpu_prefix_cache_queries', 'gpu_prefix_cache_hits'):
+    for name in ('prefix_cache_queries', 'prefix_cache_hits', 'gpu_prefix_cache_queries', 'gpu_prefix_cache_hits',
+                 'mm_cache_queries', 'mm_cache_hits'):
         total = 0.0
         found = False
         for m in re.finditer(rf'^vllm:{name}(?:_total)?(?:\{{[^}}]*\}})?\s+([0-9.eE+-]+)\s*$', text, re.M):
@@ -88,7 +90,10 @@ def vllm_counters(url: str) -> dict | None:
             got[name] = total
     q = got.get('prefix_cache_queries', got.get('gpu_prefix_cache_queries'))
     h = got.get('prefix_cache_hits', got.get('gpu_prefix_cache_hits'))
-    return {'queries': q, 'hits': h, 'rate': (h / q) if q and h is not None else None} if q is not None else {}
+    out = {'queries': q, 'hits': h, 'rate': (h / q) if q and h is not None else None} if q is not None else {}
+    if 'mm_cache_queries' in got:
+        out['pictures'] = {'queries': got['mm_cache_queries'], 'hits': got.get('mm_cache_hits', 0.0)}
+    return out
 
 
 def pct(v) -> str:
@@ -112,7 +117,7 @@ def main() -> None:
         print(json.dumps({**out, 'vllm_since_boot': vllm}, ensure_ascii=False, indent=1))
         return
     print(f"🧭 chat {out['chat']} · {out['summary']['turns']} turns her eyes kept")
-    print(' turn  reply     tokens  pics  first change                         again  est.keep  vLLM')
+    print(' turn  reply     tokens  pics  ids  first change                         again  est.keep  vLLM')
     for n, r in enumerate(out['rows'], 1):
         ch = r.get('change')
         if not ch:
@@ -125,7 +130,8 @@ def main() -> None:
                 where += f" · {ch['source']}"
         again = '' if not ch else str(ch.get('pictures_again') or 0)
         keep = '' if not ch else pct(ch.get('reuse'))
-        print(f" {n:4d}  {r['reply']:8s}  {r['tokens']:6d}  {r['pictures']:4d}  {where[:36]:36s}  {again:>5s}  {keep:>8s}  {pct(r.get('vllm_hit'))}")
+        ids = f"{r.get('named') or 0}" if r['pictures'] else '—'
+        print(f" {n:4d}  {r['reply']:8s}  {r['tokens']:6d}  {r['pictures']:4d}  {ids:>3s}  {where[:36]:36s}  {again:>5s}  {keep:>8s}  {pct(r.get('vllm_hit'))}")
         if a.words and ch and ch.get('words'):
             w = ch['words']
             print(f"        before: {w.get('before', '')!r}\n        now:    {w.get('now', '')!r}")
@@ -136,6 +142,10 @@ def main() -> None:
                   f"({int(vllm['hits'])} of {int(vllm['queries'])})")
         else:
             print('🌸 vLLM answers /metrics but counts no prefix-cache queries: its prefix cache may be off for this model')
+        pics = vllm.get('pictures')
+        if pics and pics.get('queries'):
+            print(f"🌸 vLLM's picture cache since it booted: {int(pics['hits'])} of {int(pics['queries'])} pictures found again "
+                  'by their id (./petal-tower.sh times what the tower itself does)')
     elif vllm is None:
         print('🌸 vLLM\'s /metrics not reached (VLLM_URL): its own counters are not in this report')
 

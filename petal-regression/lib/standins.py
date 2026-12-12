@@ -61,7 +61,6 @@ class Filter:
 
 NOW_ID = 'standin_now'  # A58 · fills a live slot the way her states filter does: {{readout}}, new every turn
 PICTURES_CARD = 'standin-pictures'  # her card as it is: the live slot inside the system prompt
-STEADY_CARD = 'standin-pictures-steady'  # the same card with her now-marker before the live slot
 NOW_SLOT_LINE = '## the garden now'
 
 _NOW_FILTER = '''"""
@@ -85,8 +84,8 @@ class Filter:
 
 
 def install_pictures(A) -> dict:
-    """A58 · the now-filter and two cards over the stand-in model: her live slot inside the system prompt, and the
-    same card with the now-marker (idempotent)"""
+    """A58 · the now-filter and her card over the stand-in model: her live slot inside the system prompt, as her own
+    start changes every turn (idempotent)"""
     have = A.get(f'/api/v1/functions/id/{NOW_ID}')
     if have.status != 200:
         r = A.post('/api/v1/functions/create', {'id': NOW_ID, 'name': 'Stand-in Now Filter', 'content': _NOW_FILTER,
@@ -96,8 +95,7 @@ def install_pictures(A) -> dict:
     if not (have.json or {}).get('is_active'):
         r = A.post(f'/api/v1/functions/id/{NOW_ID}/toggle')
         assert r.status == 200 and r.json.get('is_active'), r
-    for cid, system in ((PICTURES_CARD, f'{CARD_SYSTEM}\n{NOW_SLOT_LINE}\n{{{{readout}}}}'),
-                        (STEADY_CARD, f'{CARD_SYSTEM}\n{{{{petal_now}}}}\n{NOW_SLOT_LINE}\n{{{{readout}}}}')):
+    for cid, system in ((PICTURES_CARD, f'{CARD_SYSTEM}\n{NOW_SLOT_LINE}\n{{{{readout}}}}'),):
         card = A.get(f'/api/v1/models/model?id={cid}')
         if card.status != 200 or not card.json:
             r = A.post('/api/v1/models/create', {
@@ -106,7 +104,7 @@ def install_pictures(A) -> dict:
                          'capabilities': {'vision': True, 'usage': True}},
                 'params': {'system': system, 'temperature': 0.7}})
             assert r.status == 200, r
-    return {'now': NOW_ID, 'cards': [PICTURES_CARD, STEADY_CARD]}
+    return {'now': NOW_ID, 'cards': [PICTURES_CARD]}
 
 
 def filter_source(name: str, toggle: bool) -> str:

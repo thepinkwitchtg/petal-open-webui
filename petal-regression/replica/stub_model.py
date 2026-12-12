@@ -10,8 +10,13 @@ like vLLM, its stream carries raw UTF-8 (an emoji is four bytes on the wire, nev
 from $STUB_MODEL_KNOBS (a JSON file the suites write): `whisper` (hush's line, instead of the soft little one) ·
 `chunk_bytes` (each event written N bytes at a time, so a character arrives cut across network chunks) ·
 `task` (A58: what a task asks hear back, instead of a small pink title) · `task_delay_s` (A58: a task answered late) · `prefix_cache` (A58: a prefix cache kept the way vLLM keeps one, blocks of 16 pseudo-tokens chained by hash, a
-picture 64 tokens of its url's hash; usage then says `prompt_tokens` and `prompt_tokens_details.cached_tokens`, as
-vLLM does with --enable-prompt-tokens-details)
+picture its tokens under its key; usage then says `prompt_tokens` and `prompt_tokens_details.cached_tokens`, as
+vLLM does with --enable-prompt-tokens-details) · `tower` (A58b: how its vision tower keys a picture, counting every
+run: `vllm` its `uuid` else a hash of its bytes, kept between requests as vLLM ≥ 0.10.2 keeps them · `uuid` its
+`uuid` only · `none` nothing kept between requests) · `drop_names` (A58b: a proxy on the way lets `uuid` go) ·
+`tower_ms` / `prefill_ms` (A58b: a stand-in cost, ms per 1000 picture tokens through the tower / prompt tokens
+computed, waited before the first word) · `version` (what /version says). /version and /metrics answer as vLLM's do
+(the prefix cache's and the picture cache's counters, cache_config_info)
 """
 
 from __future__ import annotations
@@ -35,12 +40,64 @@ KNOBS = Path(os.environ.get('STUB_MODEL_KNOBS', '/tmp/petal-regression-model-kno
 
 
 _BLOCKS: set = set()  # A58 · the stand-in prefix cache: every full block it has computed, by its chained hash
+_TOWER: dict = {}  # A58b · the stand-in vision tower's keep: a picture's key → its tokens (kept between requests)
+COUNTS = {'prefix_queries': 0, 'prefix_hits': 0, 'mm_queries': 0, 'mm_hits': 0, 'tower_runs': 0, 'tower_tokens': 0}
 
 
-def _pseudo_tokens(msgs: list) -> list:
+def _bytes_hash(url: str) -> str:
+    """a picture named by its bytes (a data url's decoded bytes, else the link itself)"""
+    try:
+        if url.startswith('data:') and ';base64,' in url[:80]:
+            return hashlib.sha256(base64.b64decode(url.split(',', 1)[1])).hexdigest()
+    except Exception:
+        pass
+    return hashlib.sha256(url.encode('utf-8', 'surrogatepass')).hexdigest()
+
+
+def _tower(msgs: list, k: dict, rid: str) -> tuple[dict, list]:
+    """A58b · every picture part through the stand-in vision tower, keyed the way the `tower` knob says · a run is
+    counted when its key isn't kept yet · → ({pictures, named, ran, kept, tokens_ran}, the key of each picture)"""
+    mode = k.get('tower') if k.get('tower') in ('vllm', 'uuid', 'none') else 'vllm'
+    out = {'pictures': 0, 'named': 0, 'ran': 0, 'kept': 0, 'tokens_ran': 0}
+    keys, here = [], set()
+    for m in msgs:
+        content = m.get('content') if isinstance(m, dict) else None
+        for part in content if isinstance(content, list) else []:
+            if not isinstance(part, dict) or part.get('type') != 'image_url':
+                continue
+            v = part.get('image_url')
+            url = str(v.get('url') if isinstance(v, dict) else v)
+            name = None if k.get('drop_names') else part.get('uuid')
+            name = name if isinstance(name, str) and name else None
+            n = len(keys)
+            key = (name or 'bytes:' + _bytes_hash(url)) if mode == 'vllm' else (name or f'{rid}:{n}') if mode == 'uuid' else f'{rid}:{n}'
+            toks = _picture_tokens(url)
+            out['pictures'] += 1
+            out['named'] += 1 if name else 0
+            if key in _TOWER or key in here:
+                out['kept'] += 1
+            else:
+                out['ran'] += 1
+                out['tokens_ran'] += toks
+            here.add(key)
+            if mode != 'none':
+                _TOWER[key] = toks
+            keys.append(key)
+    if mode != 'none':  # vLLM's picture cache counts only while a cache is on
+        COUNTS['mm_queries'] += out['pictures']
+        COUNTS['mm_hits'] += out['kept']
+    COUNTS['tower_runs'] += out['ran']
+    COUNTS['tower_tokens'] += out['tokens_ran']
+    if len(_TOWER) > 100_000:
+        _TOWER.clear()
+    return out, keys
+
+
+def _pseudo_tokens(msgs: list, keys: list | None = None) -> list:
     """a request as a stand-in tokenizer sees it: a role mark per message, text in pieces of 4 characters, a
-    picture as 64 tokens of its url's hash"""
+    picture as its tokens under its key (vLLM's blocks carry a picture's id the same way)"""
     out = []
+    n = 0
     for m in msgs:
         out.append(f"<|{m.get('role')}|>")
         content = m.get('content')
@@ -51,7 +108,8 @@ def _pseudo_tokens(msgs: list) -> list:
             if part.get('type') == 'image_url':
                 v = part.get('image_url')
                 url = v.get('url') if isinstance(v, dict) else str(v)
-                h = hashlib.sha256(str(url).encode()).hexdigest()[:12]
+                h = keys[n] if keys and n < len(keys) else hashlib.sha256(str(url).encode()).hexdigest()[:12]
+                n += 1
                 out.extend([f'<img:{h}>'] * _picture_tokens(str(url)))
             elif isinstance(part.get('text'), str):
                 t = part['text']
@@ -72,9 +130,9 @@ def _picture_tokens(url: str) -> int:
     return 64
 
 
-def _prefix_usage(msgs: list) -> tuple[int, int]:
+def _prefix_usage(msgs: list, keys: list | None = None) -> tuple[int, int]:
     """(prompt tokens, cached tokens) through the stand-in prefix cache · every full block is kept afterwards"""
-    toks = _pseudo_tokens(msgs)
+    toks = _pseudo_tokens(msgs, keys)
     parent, hits, run, seen = '', 0, True, []
     for i in range(0, len(toks) - len(toks) % 16, 16):
         h = hashlib.sha256((parent + '\x00' + '\x00'.join(toks[i:i + 16])).encode('utf-8', 'surrogatepass')).hexdigest()
@@ -87,6 +145,8 @@ def _prefix_usage(msgs: list) -> tuple[int, int]:
     _BLOCKS.update(seen)
     if len(_BLOCKS) > 500_000:
         _BLOCKS.clear()
+    COUNTS['prefix_queries'] += len(toks)
+    COUNTS['prefix_hits'] += hits
     return len(toks), hits
 
 
@@ -167,6 +227,29 @@ async def models(_req):
     return web.json_response({'object': 'list', 'data': MODELS})
 
 
+async def version(_req):
+    v = knobs().get('version')
+    return web.json_response({'version': v if isinstance(v, str) and v else '0.23.0'})
+
+
+async def metrics(_req):
+    """as vLLM's /metrics says them (Prometheus text), the counters the probes read"""
+    k = knobs()
+    on = 'True' if k.get('prefix_cache') else 'False'
+    lab = '{engine="0",model_name="stub"}'
+    lines = [
+        '# HELP vllm:cache_config_info Information of the LLMEngine CacheConfig',
+        '# TYPE vllm:cache_config_info gauge',
+        f'vllm:cache_config_info{{block_size="16",enable_prefix_caching="{on}",engine="0"}} 1.0',
+        f"vllm:prefix_cache_queries_total{lab} {float(COUNTS['prefix_queries'])}",
+        f"vllm:prefix_cache_hits_total{lab} {float(COUNTS['prefix_hits'])}",
+        f"vllm:mm_cache_queries_total{lab} {float(COUNTS['mm_queries'])}",
+        f"vllm:mm_cache_hits_total{lab} {float(COUNTS['mm_hits'])}",
+        f"stub:tower_runs_total {float(COUNTS['tower_runs'])}",
+    ]
+    return web.Response(text='\n'.join(lines) + '\n', content_type='text/plain')
+
+
 async def completions(req: web.Request):
     raw = await req.read()
     try:
@@ -175,9 +258,12 @@ async def completions(req: web.Request):
         return web.json_response({'error': {'message': 'invalid json'}}, status=400)
     heads = {h: req.headers.get(h) for h in ('User-Agent', 'X-Petal-Kind', 'X-Petal-Try', 'X-Petal-Asker', 'Authorization')
              if req.headers.get(h) is not None}
+    k = knobs()
+    cid = f'chatcmpl-{uuid.uuid4().hex[:12]}'
+    tower, keys = _tower(body.get('messages') or [], k, cid)  # A58b · what its vision tower did for this ask
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open('a') as f:
-        f.write(json.dumps({'at': time.time(), 'headers': heads, 'body': body}, ensure_ascii=False) + '\n')
+        f.write(json.dumps({'at': time.time(), 'headers': heads, 'body': body, 'tower': tower}, ensure_ascii=False) + '\n')
     for k, v in (body.get('vllm_xargs') or {}).items():  # vLLM types these as str | int | float | list
         if not isinstance(v, (str, int, float, list)) or isinstance(v, bool):
             return web.json_response({'detail': [{'msg': f'{k} Input should be a valid string'}]}, status=422)
@@ -191,8 +277,6 @@ async def completions(req: web.Request):
     if fail:
         return web.json_response({'error': {'message': f'a stand-in failure {fail.group(1)}'}}, status=int(fail.group(1)))
     task = req.headers.get('X-Petal-Kind') in ('task', 'whisper') and '[[' not in last
-    cid = f'chatcmpl-{uuid.uuid4().hex[:12]}'
-    k = knobs()
     if task:
         whisper = k.get('whisper') if isinstance(k.get('whisper'), str) and k.get('whisper') else 'a soft little whisper'
         said = k.get('task') if isinstance(k.get('task'), str) and k.get('task') else 'A Small Pink Title'  # A58 · `task`
@@ -206,10 +290,18 @@ async def completions(req: web.Request):
         sentences, pace = script(last, body)
     text = ' '.join(sentences)
     usage = {'prompt_tokens': sum(len(text_of(m.get('content'))) // 4 for m in msgs), 'completion_tokens': len(text) // 4}
+    computed = len(_pseudo_tokens(msgs, keys))
     if k.get('prefix_cache'):  # A58 · as vLLM with --enable-prompt-tokens-details
-        prompt, cached = _prefix_usage(msgs)
+        prompt, cached = _prefix_usage(msgs, keys)
+        computed = prompt - cached
         usage = {'prompt_tokens': prompt, 'completion_tokens': len(text) // 4, 'prompt_tokens_details': {'cached_tokens': cached}}
     usage['total_tokens'] = usage['prompt_tokens'] + usage['completion_tokens']
+    cost = 0.0  # A58b · a stand-in cost before the first word: the tower's runs, then the tokens computed
+    for knob, amount in (('tower_ms', tower['tokens_ran']), ('prefill_ms', computed)):
+        if isinstance(k.get(knob), (int, float)) and 0 < k[knob] <= 1000:
+            cost += k[knob] * amount / 1000
+    if cost:
+        await asyncio.sleep(min(cost / 1000, 30.0))
     if not body.get('stream'):
         return web.json_response({'id': cid, 'object': 'chat.completion', 'created': int(time.time()), 'model': body.get('model'),
                                   'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': text},
@@ -246,6 +338,8 @@ async def completions(req: web.Request):
 def main(port: int) -> None:
     app = web.Application(client_max_size=32 * 1024 * 1024)
     app.router.add_get('/v1/models', models)
+    app.router.add_get('/version', version)
+    app.router.add_get('/metrics', metrics)
     app.router.add_post('/v1/chat/completions', completions)
     web.run_app(app, host='127.0.0.1', port=port, print=None)
 

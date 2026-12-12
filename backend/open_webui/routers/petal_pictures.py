@@ -1,9 +1,10 @@
 """
-petal_pictures 🖼️ — pictures in long chats, her heart's row (A58 · utils/petal_pictures.py holds the rest)
+petal_pictures 🖼️ — pictures in long chats, her heart's row (A58 · A58b · utils/petal_pictures.py holds the rest)
 
-    GET  /api/v1/petal/pictures/chat/{chat_id}   → {keep, expire, after, steady, pictures, noted, fading, waiting}
+    GET  /api/v1/petal/pictures/chat/{chat_id}   → {keep, expire, after, pictures, noted, fading, waiting}
     POST /api/v1/petal/pictures/chat/{chat_id}   {keep: bool} → the same, after the pin
     GET  /api/v1/petal/pictures/status           → numbers only (admin): notes written · failed · pictures faded ·
+                                                   pictures named at the send · the ids' mode (local · all · off) ·
                                                    her words' state (seen.md: yours or shipped, by section)
 
 her own chats only (a chat of someone else reads as not found) · temporary chats keep nothing (contract 0)

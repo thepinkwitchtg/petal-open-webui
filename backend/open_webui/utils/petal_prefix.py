@@ -1,11 +1,13 @@
 """
-petal_prefix 🧭 — where her prompt first changed since the turn before, and how much vLLM could keep (A58)
+petal_prefix 🧭 — where her prompt first changed since the turn before, and how much vLLM could keep (A58 · A58b)
 
 vLLM's prefix cache keeps what a request shares with the one before it, block by block from its first token, and
-computes only the rest: everything after the first change (her pictures included: the vision tower reads again
-every picture that sits after it). this reads two requests as Petal received them and says where the second one
-first differs, what part of her prompt that spot belongs to (her eyes' parts, by source), how many of the earlier
-pictures sit after it, and roughly how much of the request vLLM could have kept.
+computes only the rest: everything after the first change (her pictures' tokens included: the model reads them again).
+what the vision tower made of a picture is another cache: vLLM keeps it between requests by the picture's id (A58b:
+the sha256 of its bytes, carried as `uuid`), so the tower itself reads each picture once. this reads two requests as
+Petal received them and says where the second one first differs, what part of her prompt that spot belongs to (her
+eyes' parts, by source), how many of the earlier pictures sit after it, whether her pictures carried their ids, and
+roughly how much of the request vLLM could have kept.
 
 - **the estimate:** text counts ~3.5 characters a token, a message ~4 tokens of template around it, a picture its
   tokens after the vision tower (one token per 32 × 32 pixels once resized into [MIN_PIXELS, MAX_PIXELS]: the Qwen-VL
@@ -123,6 +125,18 @@ def pieces_of(message: Any) -> list[tuple[str, str]]:
                 out.append(('picture', _sha12(url)))
             elif isinstance(part, dict) and isinstance(part.get('text'), str):
                 out.append(('text', part['text']))
+    return out
+
+
+def picture_ids(messages: Any) -> list[Optional[str]]:
+    """every picture part's id (`uuid`) in order · None for a picture sent without one"""
+    out: list[Optional[str]] = []
+    for m in messages if isinstance(messages, list) else []:
+        content = m.get('content') if isinstance(m, dict) else None
+        for part in content if isinstance(content, list) else []:
+            if picture_url(part) is not None:
+                v = part.get('uuid')
+                out.append(v if isinstance(v, str) and v else None)
     return out
 
 
@@ -330,6 +344,24 @@ def prompt_of(usage: Any) -> Optional[int]:
     return None
 
 
+def _same_picture_ids(prev: list, cur: list) -> tuple[int, int]:
+    """(pictures found in both requests, those whose id changed between them) · a picture is the same when its url is"""
+    def by_url(messages):
+        out = {}
+        for m in messages if isinstance(messages, list) else []:
+            content = m.get('content') if isinstance(m, dict) else None
+            for part in content if isinstance(content, list) else []:
+                url = picture_url(part)
+                if url is not None:
+                    v = part.get('uuid')
+                    out[_sha12(url)] = v if isinstance(v, str) and v else None
+        return out
+
+    a, b = by_url(prev), by_url(cur)
+    both = [k for k in b if k in a]
+    return len(both), sum(1 for k in both if a[k] != b[k])
+
+
 # ── a chat, turn by turn (her eyes' records) ───────────────────────────────────────────────────────────────────────
 def eyes_rounds(chat_id: str, limit: int = 200) -> list[dict]:
     """the first round of every reply her eyes kept for a chat, oldest first · [] when none"""
@@ -362,18 +394,23 @@ def verdict(rows: list, summary: dict) -> str:
         return 'one turn or none kept here: nothing to compare yet'
     wh = summary.get('where') or {}
     hit = summary.get('vllm_hit')
-    steady = (wh.get('new', 0) + wh.get('reply', 0) + wh.get('same', 0)) + summary.get('last_after_pictures', 0)
+    late = (wh.get('new', 0) + wh.get('reply', 0) + wh.get('same', 0)) + summary.get('last_after_pictures', 0)
     said = []
     if wh.get('system'):
         src = ', '.join(f'{k} {v}' for k, v in sorted((summary.get('sources') or {}).items(), key=lambda kv: -kv[1])) or 'her card'
         said.append(f"her prompt changed inside the system message on {wh['system']} of {turns - 1} turns ({src}): "
-                    'everything after it was read again, pictures included')
-    elif steady >= turns - 1:
-        said.append(f'the start stayed steady on every turn: only her new words and the last reply were new')
+                    "the model read everything after it again, her pictures' tokens included")
+    elif late >= turns - 1:
+        said.append('only her new words and the last reply were new on every turn')
+    pics, named = summary.get('pictures') or 0, summary.get('named') or 0
+    if pics:
+        said.append(f'{named} of {pics} picture parts carried their id' + (
+            ': the tower read each picture once' if named == pics and summary.get('ids_stable', True)
+            else ': a picture without its id is named by vLLM from its bytes'))
     if hit is not None:
         said.append(f"vLLM says it reused {round(hit * 100)} % of the prompt on average ({summary.get('vllm_turns')} turns)")
-        if hit < 0.2 and not wh.get('system') and steady >= turns - 1:
-            said.append('the start was steady but vLLM kept almost nothing: its prefix cache isn\'t carrying this model')
+        if hit < 0.2 and not wh.get('system') and late >= turns - 1:
+            said.append("only the newest words changed but vLLM kept almost nothing: its prefix cache isn't carrying this model")
     else:
         said.append('vLLM gave no cached-token count (start it with --enable-prompt-tokens-details to see its own)')
     return ' · '.join(said)
@@ -394,6 +431,7 @@ async def report(chat_id: str, *, words: bool = False, limit: int = 60) -> dict:
     except Exception:
         usage = {}
     rows, prev = [], None
+    unstable = 0
     where: dict = {}
     sources: dict = {}
     last_after = 0
@@ -403,10 +441,16 @@ async def report(chat_id: str, *, words: bool = False, limit: int = 60) -> dict:
         size = size_of(msgs)
         u = usage.get(rec.get('message_id'))
         cached, prompt = cached_of(u), prompt_of(u)
+        ids = picture_ids(msgs)
         row = {'reply': str(rec.get('message_id') or '')[:8], 'at': rec.get('at'), 'tokens': size['tokens'],
                'pictures': size['pictures'], 'picture_tokens': size['picture_tokens'], 'measured': size['measured'],
-               'vllm_prompt': prompt, 'vllm_cached': cached,
+               'named': sum(1 for v in ids if v), 'vllm_prompt': prompt, 'vllm_cached': cached,
                'vllm_hit': round(cached / prompt, 4) if cached is not None and prompt else None}
+        if prev is not None:
+            before = {v for v in picture_ids(prev['payload'].get('messages') or []) if v}
+            row['ids_again'] = sum(1 for v in ids if v and v in before)  # the same pictures, found again by their ids
+            pairs = _same_picture_ids(prev['payload'].get('messages') or [], msgs)
+            unstable += pairs[1]
         if row['vllm_hit'] is not None and prev is not None:
             hits.append(row['vllm_hit'])
         if prev is not None:
@@ -433,6 +477,9 @@ async def report(chat_id: str, *, words: bool = False, limit: int = 60) -> dict:
         'sources': sources,
         'last_after_pictures': last_after,
         'pictures_again': sum((r.get('change') or {}).get('pictures_again') or 0 for r in rows),
+        'pictures': sum(r.get('pictures') or 0 for r in rows),
+        'named': sum(r.get('named') or 0 for r in rows),
+        'ids_stable': unstable == 0,
         'est_reuse': round(sum(est) / len(est), 4) if est else None,
         'vllm_hit': round(sum(hits) / len(hits), 4) if hits else None,
         'vllm_turns': len(hits),

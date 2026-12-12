@@ -13,7 +13,6 @@ from open_webui.utils.misc import (
     replace_system_message_content,
 )
 from open_webui.utils.task import prompt_template, prompt_variables_template
-from open_webui.utils import petal_steady  # 🧭 A58 · a steady start
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +74,6 @@ async def apply_system_prompt_to_body(
     replace: bool = False,
 ) -> dict:
     system = await resolve_system_prompt(system, metadata, user)
-    system = petal_steady.unmark(system)  # 🧭 A58 · her now-marker never reaches a model (openai.py places the section)
     if not system:
         return form_data
 

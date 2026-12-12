@@ -482,7 +482,6 @@ def _unwrap(res) -> tuple[int, dict]:
 async def _messages(request: Request, user, model_id: str, doc: dict, hidden: bool, nudge: str = '') -> list:
     """her card's system prompt as OWUI renders it for the main Petal, then Lily's ask · nothing of any chat"""
     from open_webui.models.models import Models
-    from open_webui.utils import petal_steady
     from open_webui.utils.payload import resolve_system_prompt
     from open_webui.utils.task import prompt_template
 
@@ -507,7 +506,6 @@ async def _messages(request: Request, user, model_id: str, doc: dict, hidden: bo
         if hidden:
             template = _hide_hour(template)
         system = await resolve_system_prompt(template, {'variables': {}, 'chat_variables': {}}, user)
-        system = petal_steady.unmark(system) or ''  # 🧭 A58 · her now-marker is let go here, the section stays
     return ([{'role': 'system', 'content': system}] if system else []) + [{'role': 'user', 'content': ask}]
 
 

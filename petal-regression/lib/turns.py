@@ -1,5 +1,5 @@
-"""🧪 petal-regression · her turns the way her page sends them (A58): a saved chat, her message (pictures as files),
-the reply the stand-in model writes, the very request it received · stdlib only"""
+"""🧪 petal-regression · her turns the way her page sends them (A58 · A58b): a saved chat, her message (pictures as
+files), the reply the stand-in model writes, the very request it received, what its vision tower did · stdlib only"""
 
 from __future__ import annotations
 
@@ -33,8 +33,9 @@ def chat_for(A, card: str, title: str) -> str:
     return r.json['id']
 
 
-def turn(A, card: str, chat_id: str, parent, text: str, pictures=()):
-    """one turn of hers → (reply id, the request the model received for it, the reply's usage)"""
+def turn_full(A, card: str, chat_id: str, parent, text: str, pictures=()) -> dict:
+    """one turn of hers → {reply, body, usage, tower, mark}: the reply's id, the request the model received for it,
+    the reply's usage, what the stand-in's vision tower did for that request (A58b), the model log's mark before it"""
     um = {'id': str(uuid.uuid4()), 'parentId': parent, 'childrenIds': [], 'role': 'user', 'content': text,
           'files': [{'type': 'image', 'url': u} for u in pictures], 'timestamp': int(time.time()), 'models': [card]}
     aid = str(uuid.uuid4())
@@ -43,8 +44,15 @@ def turn(A, card: str, chat_id: str, parent, text: str, pictures=()):
                                          'messages': [{'role': 'user', 'content': text}], 'stream': False}, timeout=120)
     assert r.status == 200, r
     seen = [x for x in A.model_log(mark) if not (x.get('headers') or {}).get('X-Petal-Kind')]
-    body = seen[-1]['body'] if seen else {}
-    return aid, body, ((r.json or {}).get('usage') or {})
+    last = seen[-1] if seen else {}
+    return {'reply': aid, 'body': last.get('body') or {}, 'usage': (r.json or {}).get('usage') or {},
+            'tower': last.get('tower') or {}, 'mark': mark}
+
+
+def turn(A, card: str, chat_id: str, parent, text: str, pictures=()):
+    """one turn of hers → (reply id, the request the model received for it, the reply's usage)"""
+    t = turn_full(A, card, chat_id, parent, text, pictures)
+    return t['reply'], t['body'], t['usage']
 
 
 def asks_by(A, since: int, caller: str) -> list:

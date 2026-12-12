@@ -1,10 +1,11 @@
-"""🧪 page · pictures in long chats (A58): the 💗 heart's 🖼️ row and her settings' 🖼️ section · the fusion line says
-her read
+"""🧪 page · pictures in long chats (A58 · A58b): the 💗 heart's 🖼️ row and her settings' 🖼️ section · the fusion line
+says her read
 
 desktop and phone: in a saved chat holding a picture, the heart's row says how many pictures it holds and whether they
 fade · one tap keeps every picture of that chat (the rig keeps the pin), a second lets it go · no row in a new chat
-that isn't saved yet · Settings → 🌸 Petal → 🖼️: the steady start and the fading switch save her choice
-(`petalPictures`), the count of replies follows · the fusion check's line names her read (none proven yet here)"""
+that isn't saved yet · Settings → 🌸 Petal → 🖼️: the fading switch saves her choice (`petalPictures`), the count of
+replies follows, no steady-start switch any more, the small line says each picture reaches vLLM with its name · the
+fusion check's line names her read"""
 
 import json
 import sys
@@ -49,7 +50,7 @@ async def open_heart(p):
 
 
 async def heart_row_keeps_every_picture(p):
-    settings(petalPictures={'steady': True, 'expire': False, 'after': 3})
+    settings(petalPictures={'expire': False, 'after': 3})
     cid = picture_chat()
     await p.p.goto(f'{B}/c/{cid}', wait_until='domcontentloaded')
     await p.p.wait_for_selector('#chat-input', timeout=60000)
@@ -67,7 +68,7 @@ async def heart_row_keeps_every_picture(p):
     await tap(p, KEEP)
     await p.until(f"document.querySelector('{KEEP}')?.getAttribute('aria-pressed') === 'false'", 10, what='let go')
     assert call('GET', f'/api/v1/petal/pictures/chat/{cid}')['keep'] is False
-    settings(petalPictures={'steady': True, 'expire': True, 'after': 1})
+    settings(petalPictures={'expire': True, 'after': 1})
     await p.p.keyboard.press('Escape')
     await p.p.wait_for_selector('.phh-sheet', state='detached', timeout=5000)
     await open_heart(p)
@@ -85,11 +86,14 @@ async def no_row_before_a_chat_exists(p):
 
 
 async def settings_section_saves(p):
-    settings(petalPictures={'steady': True, 'expire': False, 'after': 3})
+    settings(petalPictures={'expire': False, 'after': 3})
     await p.new_chat()
     await open_heart(p)
     await tap(p, '.phh-foot')
     await p.p.wait_for_selector('[data-pictures-line]', timeout=15000)
+    assert not await p.p.query_selector('[aria-label="Steady start"]'), 'the steady start is gone'
+    told = await p.js("document.querySelector('[data-pictures-line]')?.textContent ?? ''")
+    assert 'with its own name' in told and './petal-tower.sh' in told, told
     sw = await p.p.query_selector('[aria-label="Pictures fade into her notes"]')
     assert sw, 'the fading switch'
     await sw.scroll_into_view_if_needed()
@@ -113,5 +117,5 @@ SCENARIOS = [
 try:
     run(S, SCENARIOS, fresh_chat=False)
 finally:
-    settings(petalPictures={'steady': True, 'expire': False, 'after': 3})
+    settings(petalPictures={'expire': False, 'after': 3})
 sys.exit(S.done())

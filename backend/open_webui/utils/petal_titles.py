@@ -749,7 +749,6 @@ async def _card(user, model_id: str, hidden: bool) -> tuple[str, str]:
     from open_webui.models.models import Models
     from open_webui.utils import petal_thanks as T
     from open_webui.utils.payload import resolve_system_prompt
-    from open_webui.utils import petal_steady
 
     card = await Models.get_model_by_id(model_id)
     params = card.params.model_dump() if card and card.params else {}
@@ -760,7 +759,6 @@ async def _card(user, model_id: str, hidden: bool) -> tuple[str, str]:
         if hidden:
             template = T._hide_hour(template)
         system = await resolve_system_prompt(template, {'variables': {}, 'chat_variables': {}}, user)
-        system = petal_steady.unmark(system) or ''  # 🧭 A58 · her now-marker is let go here, the section stays
     name = (card.name if card and isinstance(card.name, str) else '') or model_id
     return system.strip(), name
 

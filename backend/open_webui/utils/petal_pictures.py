@@ -1,10 +1,15 @@
 """
 petal_pictures 🖼️ — pictures in long chats (A58): what Petal saw, kept in her own words; older pictures fade into them
 
+- **each picture carries its name (A58b).** at the send, every picture part (base64 data) gets `uuid`: the sha256 of
+  its bytes. vLLM (≥ 0.10.2) keeps what its vision tower made of a picture between requests, keyed by that id, so a
+  picture goes through the tower once, not once per reply (her prompt, its order and its words are untouched: the id
+  is the only key added, and only on picture parts) · `PETAL_PICTURE_IDS`: `local` (default: a model on this
+  machine or her own network: loopback, private, link-local, tailnet) · `all` · `off` (sent exactly as before)
 - **her note of what she saw.** once Petal has answered a message that holds pictures, she keeps a short note of each
-  one while it is still in her sight: the very request she answered (her eyes keep it byte for byte, so with a steady
-  start vLLM reads none of it again), her reply, then the ask (md, her copy wins: `Petal-App-Data/petal-open-webui/
-  seen.md`, section `ask`). her model, thinking off, `User-Agent: petal-open-webui/seen` + `X-Petal-Kind: task`.
+  one while it is still in her sight: the very request she answered (her eyes keep it byte for byte, so vLLM finds
+  it all again: the same start, the same picture ids), her reply, then the ask (md, her copy wins:
+  `Petal-App-Data/petal-open-webui/seen.md`, section `ask`). her model, thinking off, `User-Agent: petal-open-webui/seen` + `X-Petal-Kind: task`.
   the notes are kept on that message as `petal_seen` {notes: [{n, pic, note}], at, by, model, ms, how, shared, words}
   (a top-level key of the message, like the other stamps: never replayed as itself, never in meta, never moves the
   chat in her sidebar). written once, never again: a regenerated reply finds them already there
@@ -21,15 +26,20 @@ petal_pictures 🖼️ — pictures in long chats (A58): what Petal saw, kept in
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import hashlib
+import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from open_webui.utils import petal_md
 from open_webui.utils.chat_id import is_saved_chat_id
@@ -45,12 +55,37 @@ SLOTS = ('user', 'pictures', 'note', 'n')
 NOTE_CHARS = 320  # a longer note is cut at a word
 EYES_WAIT_S = 8.0  # her eyes write the request a moment after it leaves
 PART = '🖼️ seen'  # her eyes: a note standing where a picture was
+SETTING = 'petalPictures'  # her user setting (Settings → 🌸 Petal → 🖼️ pictures in long chats)
+DEFAULTS = {'expire': False, 'after': 3}
+AFTER_RANGE = (1, 50)  # her replies a picture stays for
+IDS_ENV = 'PETAL_PICTURE_IDS'  # local (default) · all · off
+IDS_MODES = ('local', 'all', 'off')
 
 _INFLIGHT: set = set()
 _TASKS: set = set()
-_STATS: dict = {'written': 0, 'failed': 0, 'faded': 0, 'turns': 0, 'last': None}
+_STATS: dict = {'written': 0, 'failed': 0, 'faded': 0, 'turns': 0, 'named': 0, 'last': None}
 _NUMBERED = re.compile(r'^\s*(?:\*\*)?\(?(\d{1,2})[.):\]](?:\*\*)?\s*(.*)$')
 _THINK = re.compile(r'<think>.*?</think>', re.S | re.I)
+_DATA_URL = re.compile(r'^data:[^,]*;base64,', re.I)
+_TAILNET = ipaddress.ip_network('100.64.0.0/10')  # shared address space: her tailnet
+
+
+# ── her setting ─────────────────────────────────────────────────────────────────────────────────────────────────────
+def prefs_of(user: Any) -> dict:
+    """her `petalPictures` setting over the defaults · anything unreadable keeps its default"""
+    try:
+        ui = (user.settings.ui if getattr(user, 'settings', None) else None) or {}
+    except Exception:
+        ui = {}
+    raw = ui.get(SETTING) if isinstance(ui, dict) else None
+    out = dict(DEFAULTS)
+    if isinstance(raw, dict):
+        if isinstance(raw.get('expire'), bool):
+            out['expire'] = raw['expire']
+        n = raw.get('after')
+        if isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n):
+            out['after'] = int(min(max(round(n), AFTER_RANGE[0]), AFTER_RANGE[1]))
+    return out
 
 
 # ── her pictures, on a stored message ───────────────────────────────────────────────────────────────────────────────
@@ -194,9 +229,7 @@ async def receive(messages: list, metadata: Optional[dict], user: Any) -> None:
     """middleware, once her pictures are in the request: older pictures fade into her notes, when she chose so and
     this chat isn't pinned · in place, never raises (a picture that can't fade stays)"""
     try:
-        from open_webui.utils import petal_steady
-
-        prefs = petal_steady.prefs_of(user)
+        prefs = prefs_of(user)
         chat_id = (metadata or {}).get('chat_id')
         if not prefs['expire'] or not is_saved_chat_id(chat_id) or not isinstance(messages, list):
             return
@@ -224,6 +257,88 @@ async def receive(messages: list, metadata: Optional[dict], user: Any) -> None:
                      got['faded'], got['kept'], got['waiting'])
     except Exception as e:
         log.warning('🖼️ petal pictures: every picture kept its place (%s)', type(e).__name__)
+
+
+# ── each picture's name (A58b) ──────────────────────────────────────────────────────────────────────────────────────
+def ids_mode() -> str:
+    v = str(os.environ.get(IDS_ENV) or 'local').strip().lower()
+    return v if v in IDS_MODES else 'local'
+
+
+def is_local(url: Any) -> bool:
+    """a model on this machine or her own network: loopback · private · link-local · tailnet (100.64/10) · localhost"""
+    try:
+        host = urlsplit(url).hostname if isinstance(url, str) else None
+    except ValueError:
+        return False
+    if not host:
+        return False
+    host = host.lower().rstrip('.')
+    if host == 'localhost' or host.endswith('.localhost'):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return bool(ip.is_loopback or ip.is_private or ip.is_link_local or (ip.version == 4 and ip in _TAILNET))
+
+
+def picture_id(url: Any) -> Optional[str]:
+    """the sha256 (hex) of a data url's picture bytes · None for a link or anything that isn't base64 data"""
+    if not isinstance(url, str):
+        return None
+    m = _DATA_URL.match(url)
+    if not m:
+        return None
+    try:
+        raw = base64.b64decode(url[m.end():])
+    except (binascii.Error, ValueError):
+        return None
+    return hashlib.sha256(raw).hexdigest() if raw else None
+
+
+def stamp_ids(payload: Any, url: Any) -> Any:
+    """at the send (routers/openai.py, before a pick serves its frame and her eyes keep the bytes): every picture part
+    holding base64 data carries `uuid`, the sha256 of its bytes, so vLLM's tower reads a picture once and finds it
+    again by that id on every later request (her replies, her notes, the fusion read) · only `uuid` is added, only on
+    picture parts: words, order and everything else stay as they were · copies what it changes · never raises"""
+    try:
+        mode = ids_mode()
+        if mode == 'off' or not isinstance(payload, dict) or (mode == 'local' and not is_local(url)):
+            return payload
+        msgs = payload.get('messages')
+        if not isinstance(msgs, list):
+            return payload
+        known: dict = {}
+        out, named = [], 0
+        for m in msgs:
+            content = m.get('content') if isinstance(m, dict) else None
+            if not isinstance(content, list) or not any(_picture_url(p) is not None for p in content):
+                out.append(m)
+                continue
+            parts = []
+            for p in content:
+                u = _picture_url(p)
+                if u is None:
+                    parts.append(p)
+                    continue
+                if u not in known:
+                    known[u] = picture_id(u)
+                if known[u] is None:  # a link: vLLM fetches it and names it by its bytes there
+                    parts.append(p)
+                    continue
+                parts.append({**p, 'uuid': known[u]})
+                named += 1
+            out.append({**m, 'content': parts})
+        if not named:
+            return payload
+        _STATS['named'] += named
+        return {**payload, 'messages': out}
+    except Exception as e:
+        log.warning('🖼️ petal pictures: sent without their names this time (%s)', type(e).__name__)
+        return payload
 
 
 # ── her notes ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -405,10 +520,9 @@ async def chat_state(chat: Any, user: Any) -> dict:
     """numbers for the 💗 row: {keep, expire, after, pictures, noted, fading, waiting} along the chat's current branch
     (fading: pictures she receives as notes on the next turn)"""
     from open_webui.models.chats import Chats
-    from open_webui.utils import petal_steady
     from open_webui.utils.misc import get_message_list
 
-    prefs = petal_steady.prefs_of(user)
+    prefs = prefs_of(user)
     keep = await asyncio.to_thread(pinned, chat.id)
     mm = await Chats.get_messages_map_by_chat_id(chat.id) or {}
     path = get_message_list(mm, chat.current_message_id) if getattr(chat, 'current_message_id', None) else []
@@ -428,10 +542,10 @@ async def chat_state(chat: Any, user: Any) -> dict:
                     fading += 1
                 else:
                     waiting += 1
-    return {'keep': keep, 'expire': prefs['expire'], 'after': prefs['after'], 'steady': prefs['steady'],
+    return {'keep': keep, 'expire': prefs['expire'], 'after': prefs['after'],
             'pictures': pictures, 'noted': noted, 'fading': fading, 'waiting': waiting}
 
 
 def status() -> dict:
-    """numbers only: notes written and failed since boot, pictures faded, her words' state"""
-    return {**{k: v for k, v in _STATS.items()}, 'writing': len(_INFLIGHT), 'words': WORDS.state()}
+    """numbers only: notes written and failed since boot, pictures faded and named, the ids' mode, her words' state"""
+    return {**{k: v for k, v in _STATS.items()}, 'writing': len(_INFLIGHT), 'ids': ids_mode(), 'words': WORDS.state()}

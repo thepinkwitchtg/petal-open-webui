@@ -1,4 +1,4 @@
-// 🧪 A58 · the page's pieces of pictures in long chats (her setting, the heart row's line) and the fusion check's
+// 🧪 A58 · A58b · the page's pieces of pictures in long chats (her setting, the heart row's line) and the fusion check's
 // read line (her read's hits in plain words) · numbers only ever reach these
 import { describe, expect, it, vi } from 'vitest';
 
@@ -9,18 +9,21 @@ import { readLine } from '$lib/utils/petal-fusion';
 
 const t = (s: string) => s;
 const st = (o: Partial<PictureState>): PictureState => ({
-	keep: false, expire: true, after: 3, steady: true, pictures: 3, noted: 3, fading: 2, waiting: 0, ...o
+	keep: false, expire: true, after: 3, pictures: 3, noted: 3, fading: 2, waiting: 0, ...o
 });
 
 describe('pictures · her setting', () => {
-	it('the steady start on, fading off, after 3 by default', () => {
-		expect(picturesPrefs(null)).toEqual({ steady: true, expire: false, after: 3 });
+	it('fading off, after 3 by default (no steady start any more)', () => {
+		expect(picturesPrefs(null)).toEqual({ expire: false, after: 3 });
 		expect(PICTURES_DEFAULTS.after).toBe(3);
 	});
 	it('hers, kept inside its range', () => {
-		expect(picturesPrefs({ petalPictures: { steady: false, expire: true, after: 99 } })).toEqual({ steady: false, expire: true, after: 50 });
+		expect(picturesPrefs({ petalPictures: { expire: true, after: 99 } })).toEqual({ expire: true, after: 50 });
 		expect(picturesPrefs({ petalPictures: { after: 0 } }).after).toBe(1);
-		expect(picturesPrefs({ petalPictures: { steady: 'yes', after: 'x' } })).toEqual(PICTURES_DEFAULTS);
+		expect(picturesPrefs({ petalPictures: { expire: 'yes', after: 'x' } })).toEqual(PICTURES_DEFAULTS);
+	});
+	it('an old steady key is let go', () => {
+		expect(picturesPrefs({ petalPictures: { steady: true, expire: true } })).toEqual({ expire: true, after: 3 });
 	});
 });
 

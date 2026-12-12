@@ -1,7 +1,6 @@
-// 🖼️ pictures in long chats (A58) · her setting (Settings → 🌸 Petal → 🖼️) and a chat's pin (the 💗 heart's row)
-//  · the steady start (on by default): what changes from turn to turn rides after the history (her card's section after
-//    a `{{petal_now}}` line, the state trail with it, the notes set after her words go after her pictures), so vLLM
-//    keeps the start of her prompt and reads each picture once
+// 🖼️ pictures in long chats (A58 · A58b) · her setting (Settings → 🌸 Petal → 🖼️) and a chat's pin (the 💗 heart's row)
+//  · every picture reaches vLLM with its name (the rig adds `uuid`, the sha256 of its bytes, at the send): its vision
+//    tower reads a picture once and finds it again on every later reply · her prompt itself is sent as it always was
 //  · pictures fade into Petal's notes (off by default): once `after` of her replies follow a picture, Petal receives
 //    her own note of what she saw in its place (written while she still had it, kept with the message); the chat
 //    keeps every picture, only what Petal receives changes
@@ -10,8 +9,8 @@
 import { WEBUI_API_BASE_URL } from '$lib/constants';
 import { isSavedChatId } from '$lib/utils/chatId';
 
-export type PicturesPrefs = { steady: boolean; expire: boolean; after: number };
-export const PICTURES_DEFAULTS: PicturesPrefs = { steady: true, expire: false, after: 3 };
+export type PicturesPrefs = { expire: boolean; after: number };
+export const PICTURES_DEFAULTS: PicturesPrefs = { expire: false, after: 3 };
 export const AFTER_CHOICES = [1, 2, 3, 4, 5, 8, 12, 20];
 
 /** her setting, kept inside its ranges (the rig checks it again) */
@@ -20,7 +19,6 @@ export function picturesPrefs(settings: unknown): PicturesPrefs {
 	const n = raw.after;
 	const after = typeof n === 'number' && Number.isFinite(n) ? Math.min(50, Math.max(1, Math.round(n))) : PICTURES_DEFAULTS.after;
 	return {
-		steady: typeof raw.steady === 'boolean' ? raw.steady : PICTURES_DEFAULTS.steady,
 		expire: typeof raw.expire === 'boolean' ? raw.expire : PICTURES_DEFAULTS.expire,
 		after
 	};
@@ -30,7 +28,6 @@ export type PictureState = {
 	keep: boolean;
 	expire: boolean;
 	after: number;
-	steady: boolean;
 	pictures: number; // along the chat's current branch
 	noted: number; // holding her note
 	fading: number; // Petal receives as her notes on the next turn

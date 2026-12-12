@@ -51,7 +51,8 @@ for _ in range(8):
         break
     time.sleep(1)
 S.eq('lounge · she speaks first', (sp.json or {}).get('status'), 'spoke')
-seen = A.model_log(mark)
+OTHERS = ('petal-open-webui/titles', 'petal-open-webui/seen', 'petal-open-webui/fusion')  # background looks of other suites' chats
+seen = [x for x in A.model_log(mark) if (x.get('headers') or {}).get('User-Agent') not in OTHERS]
 S.eq('lounge · one ask reached the model', len(seen), 1)
 if seen:
     body, h = seen[0]['body'], seen[0]['headers']

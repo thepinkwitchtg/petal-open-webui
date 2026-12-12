@@ -173,7 +173,7 @@
 			]
 		}
 	];
-	// 🖼️ A58 · pictures in long chats: the steady start, and pictures fading into her notes after N of her replies
+	// 🖼️ A58 · A58b · pictures in long chats: pictures fading into her notes after N of her replies (off by default)
 	let pics: PicturesPrefs = picturesPrefs($settings);
 	const savePics = () => {
 		pics = picturesPrefs({ petalPictures: pics }); // kept inside its ranges before it leaves
@@ -787,17 +787,6 @@
 	<UserSettingSection title={$i18n.t('🖼️ Pictures in long chats')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'What changes from turn to turn rides after the history, never at the start: the part of your card after a line holding {{marker}}, the state trail with it, and the notes set after your words go after your pictures. vLLM then keeps the start of the conversation and reads each picture once.',
-				{ marker: '{{petal_now}}' }
-			)}
-			let:labelId
-		>
-			<span slot="label">{$i18n.t('Steady start')}</span>
-			<Switch ariaLabelledbyId={labelId} ariaLabel={$i18n.t('Steady start')} bind:state={pics.steady} on:change={savePics} />
-		</UserSettingRow>
-
-		<UserSettingRow
-			description={$i18n.t(
 				'Once enough of her replies follow a picture, Petal receives her own note of what she saw in its place, written while she still had it and kept with your message. Your chat keeps every picture; the 💗 heart keeps them all in a chat you pin.'
 			)}
 			let:labelId
@@ -822,7 +811,7 @@
 		</UserSettingRow>
 
 		<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-pictures-line>
-			{$i18n.t('How much vLLM keeps from turn to turn, and where your prompt first changes: ./petal-prefix.sh on the rig.')}
+			{$i18n.t('Every picture reaches vLLM with its own name, so its vision tower reads it once, not on every reply. What each reply costs: ./petal-tower.sh on the rig · where your prompt first changes: ./petal-prefix.sh.')}
 		</p>
 	</UserSettingSection>
 
