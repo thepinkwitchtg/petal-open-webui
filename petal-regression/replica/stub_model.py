@@ -16,7 +16,11 @@ run: `vllm` its `uuid` else a hash of its bytes, kept between requests as vLLM �
 `uuid` only · `none` nothing kept between requests) · `drop_names` (A58b: a proxy on the way lets `uuid` go) ·
 `tower_ms` / `prefill_ms` (A58b: a stand-in cost, ms per 1000 picture tokens through the tower / prompt tokens
 computed, waited before the first word) · `version` (what /version says). /version and /metrics answer as vLLM's do
-(the prefix cache's and the picture cache's counters, cache_config_info)
+(the prefix cache's and the picture cache's counters, cache_config_info) · `gateway` (A59: {status, retry_after} — a
+gateway in front of a model that isn't there answers every chat ask with that status, before any turn begins)
+
+POST /stub/away {seconds} (A59): the stand-in goes away, its door closed for that long (every new connection refused,
+the way a model that's down refuses it), then opens again on the same port, as it was
 """
 
 from __future__ import annotations
@@ -273,6 +277,11 @@ async def completions(req: web.Request):
         if m.get('role') == 'user':
             last = text_of(m.get('content'))
             break
+    gw = k.get('gateway')  # A59 · a gateway answering for a model that isn't there
+    if isinstance(gw, dict) and isinstance(gw.get('status'), int) and 400 <= gw['status'] <= 599:
+        ra = gw.get('retry_after')
+        return web.json_response({'error': {'message': 'a stand-in gateway: no model behind it', 'code': gw['status']}},
+                                 status=gw['status'], headers={'Retry-After': str(ra)} if ra else None)
     fail = re.search(r'\[\[fail=(\d{3})\]\]', last)
     if fail:
         return web.json_response({'error': {'message': f'a stand-in failure {fail.group(1)}'}}, status=int(fail.group(1)))
@@ -335,13 +344,59 @@ async def completions(req: web.Request):
     return resp
 
 
-def main(port: int) -> None:
+_DOOR: dict = {}  # A59 · its listening door: closed while it's away, opened again after
+_AWAY_TASKS: set = set()
+
+
+async def _open_door() -> None:
+    loop = asyncio.get_running_loop()
+    _DOOR['listen'] = await loop.create_server(_DOOR['runner'].server, '127.0.0.1', _DOOR['port'], reuse_address=True)
+
+
+async def away(req: web.Request):
+    """A59 · away for `seconds` (0.2 to 120): the door closes after this answer leaves, every open connection drops
+    with it (a kept-alive one in a client's pool can't carry an ask past the closed door), then it opens again on the
+    same port"""
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    secs = body.get('seconds') if isinstance(body, dict) else None
+    secs = min(max(float(secs), 0.2), 120.0) if isinstance(secs, (int, float)) and not isinstance(secs, bool) else 5.0
+    if _DOOR.get('away_until', 0) > time.time():
+        return web.json_response({'away_s': 0, 'already': True})
+    _DOOR['away_until'] = time.time() + secs + 0.05
+
+    async def gone():
+        await asyncio.sleep(0.05)  # this answer leaves first
+        _DOOR['listen'].close()
+        for h in list(_DOOR['runner'].server.connections):
+            h.force_close()  # every open connection drops with it, as a model process that died drops them
+        await asyncio.sleep(secs)
+        await _open_door()
+
+    t = asyncio.get_running_loop().create_task(gone())
+    _AWAY_TASKS.add(t)
+    t.add_done_callback(_AWAY_TASKS.discard)
+    return web.json_response({'away_s': secs}, headers={'Connection': 'close'})
+
+
+async def serve(port: int) -> None:
     app = web.Application(client_max_size=32 * 1024 * 1024)
     app.router.add_get('/v1/models', models)
     app.router.add_get('/version', version)
     app.router.add_get('/metrics', metrics)
     app.router.add_post('/v1/chat/completions', completions)
-    web.run_app(app, host='127.0.0.1', port=port, print=None)
+    app.router.add_post('/stub/away', away)
+    runner = web.AppRunner(app, access_log=None)
+    await runner.setup()
+    _DOOR.update(runner=runner, port=port)
+    await _open_door()
+    await asyncio.Event().wait()
+
+
+def main(port: int) -> None:
+    asyncio.run(serve(port))
 
 
 if __name__ == '__main__':

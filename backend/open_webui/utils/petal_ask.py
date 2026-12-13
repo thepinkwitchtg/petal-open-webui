@@ -39,6 +39,11 @@ the answer
 
 her log keeps numbers and names only (Petal-App-Data/petal-open-webui/ask/asks-YYYY-MM.jsonl, 600): when, who, which
 kind, which model, how long, how many tokens, the ground's hash. never a word of the ask or of the answer.
+
+🌙 when she's away (A59): her model can't be reached at all (the connection refused or dropped before any answer, no
+answer in time, or the gateway in front of it answering 502 · 503 · 504 before her turn began) → 503 `away` with
+Retry-After (the gateway's own, else 60 s), and the log row's status is `away`, its own word. a 502 `model` stays for
+a real fault inside her turn (her model answered with an error, or her stream broke mid-way).
 """
 
 from __future__ import annotations
@@ -86,6 +91,41 @@ class Refused(Exception):
     def __init__(self, status: int, code: str, detail: str, retry_after: Optional[int] = None):
         super().__init__(detail)
         self.status, self.code, self.detail, self.retry_after = status, code, detail, retry_after
+
+
+AWAY_RETRY_S = 60  # an away answer's Retry-After, when the model's own door named none
+AWAY_STATUS = (502, 503, 504)  # a gateway in front of her model saying it isn't there (the wellspring, a proxy)
+
+
+def away_of(exc: BaseException | None) -> bool:
+    """🌙 A59 · the model can't be reached at all: the connection was refused, dropped before any answer, or never
+    answered (a connect or wait timeout), read from the exception and what it was raised from · anything else (a bug in
+    her turn, a body that made no sense) is not away"""
+    import asyncio
+
+    seen = 0
+    while exc is not None and seen < 8:
+        seen += 1
+        if isinstance(exc, (ConnectionRefusedError, ConnectionResetError, asyncio.TimeoutError, TimeoutError)):
+            return True
+        try:
+            import aiohttp
+
+            if isinstance(exc, (aiohttp.ClientConnectionError, aiohttp.ServerTimeoutError)):
+                return True
+        except ImportError:  # pragma: no cover
+            pass
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+def retry_after_of(headers) -> int:
+    """the Retry-After her model's door gave (seconds, 1 to 3600), else AWAY_RETRY_S"""
+    try:
+        v = int(float((headers or {}).get('retry-after') or (headers or {}).get('Retry-After')))
+        return min(3600, max(1, v))
+    except (TypeError, ValueError, AttributeError):
+        return AWAY_RETRY_S
 
 
 class Dry(Exception):

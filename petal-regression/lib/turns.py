@@ -33,20 +33,22 @@ def chat_for(A, card: str, title: str) -> str:
     return r.json['id']
 
 
-def turn_full(A, card: str, chat_id: str, parent, text: str, pictures=()) -> dict:
-    """one turn of hers → {reply, body, usage, tower, mark}: the reply's id, the request the model received for it,
-    the reply's usage, what the stand-in's vision tower did for that request (A58b), the model log's mark before it"""
-    um = {'id': str(uuid.uuid4()), 'parentId': parent, 'childrenIds': [], 'role': 'user', 'content': text,
-          'files': [{'type': 'image', 'url': u} for u in pictures], 'timestamp': int(time.time()), 'models': [card]}
+def turn_full(A, card: str, chat_id: str, parent, text: str, pictures=(), um: dict | None = None) -> dict:
+    """one turn of hers → {reply, body, usage, tower, mark, user, um}: the reply's id, the request the model received
+    for it, the reply's usage, what the stand-in's vision tower did for that request (A58b), the model log's mark before
+    it, her message's id and the message itself (A59) · um: her message again (a sibling reply to it, as a regenerate)"""
+    um = um or {'id': str(uuid.uuid4()), 'parentId': parent, 'childrenIds': [], 'role': 'user', 'content': text,
+                'files': [{'type': 'image', 'url': u} for u in pictures], 'timestamp': int(time.time()), 'models': [card]}
     aid = str(uuid.uuid4())
     mark = A.model_mark()
-    r = A.post('/api/chat/completions', {'model': card, 'chat_id': chat_id, 'id': aid, 'parent_id': parent, 'user_message': um,
-                                         'messages': [{'role': 'user', 'content': text}], 'stream': False}, timeout=120)
+    r = A.post('/api/chat/completions', {'model': card, 'chat_id': chat_id, 'id': aid, 'parent_id': um.get('parentId'),
+                                         'user_message': um, 'messages': [{'role': 'user', 'content': um['content']}],
+                                         'stream': False}, timeout=120)
     assert r.status == 200, r
     seen = [x for x in A.model_log(mark) if not (x.get('headers') or {}).get('X-Petal-Kind')]
     last = seen[-1] if seen else {}
     return {'reply': aid, 'body': last.get('body') or {}, 'usage': (r.json or {}).get('usage') or {},
-            'tower': last.get('tower') or {}, 'mark': mark}
+            'tower': last.get('tower') or {}, 'mark': mark, 'user': um['id'], 'um': um}
 
 
 def turn(A, card: str, chat_id: str, parent, text: str, pictures=()):

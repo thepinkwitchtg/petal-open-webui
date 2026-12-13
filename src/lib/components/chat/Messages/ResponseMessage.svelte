@@ -61,6 +61,7 @@
 	import ProfileImage from './ProfileImage.svelte';
 	import Image from '$lib/components/common/Image.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
+	import PetalEye from './PetalEye.svelte'; // 🖐️ A59 · the eye: set a reply aside from what Petal receives, bring it back
 	import RateComment from './RateComment.svelte';
 	import WebSearchResults from './ResponseMessage/WebSearchResults.svelte';
 	import Sparkles from '$lib/components/layout/Sidebar/icons/Sparkles.svelte';
@@ -1232,6 +1233,12 @@
 										<CopyIcon />
 									</button>
 								</Tooltip>
+
+								{#if !readOnly && !pickOpen}
+									<!-- 🖐️ A59 · set this reply aside from what Petal receives, or bring it back (never inside an open pick) -->
+									<PetalEye {chatId} messageId={message.id}
+										reveal={isLastMessage || ($settings?.highContrastMode ?? false) ? 'visible' : 'hover-reveal'} />
+								{/if}
 
 								{#if !readOnly && !speakerByName && ($user?.role === 'admin' || ($user?.permissions?.chat?.tts ?? true))}
 									<Tooltip content={$i18n.t('Read Aloud')} placement="bottom">

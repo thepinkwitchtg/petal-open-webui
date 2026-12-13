@@ -20,7 +20,7 @@
 	import type { Writable } from 'svelte/store';
 
 	import { getPulls, type ShelfPulls, type ShelfSearch } from '$lib/apis/petal-shelf';
-	import { settings, showSettings, user } from '$lib/stores';
+	import { models as allModels, settings, showSettings, user } from '$lib/stores';
 	import { goto } from '$app/navigation'; // 🎙️ A48 · her voice's diary
 	import { formatChord, keybindings, Shortcut } from '$lib/shortcuts';
 	import { loadModes, modes } from '$lib/utils/petal-mode';
@@ -173,13 +173,16 @@
 			]
 		}
 	];
-	// 🖼️ A58 · A58b · pictures in long chats: pictures fading into her notes after N of her replies (off by default)
+	// 🖼️ A58 · A59 · pictures in long chats: pictures fade after her reply (on by default), art chats may start pinned
 	let pics: PicturesPrefs = picturesPrefs($settings);
 	const savePics = () => {
-		pics = picturesPrefs({ petalPictures: pics }); // kept inside its ranges before it leaves
+		pics = picturesPrefs({ petalPictures: { ...pics, v: 2 } }); // kept inside its ranges before it leaves
 		saveSettings({ petalPictures: pics });
 	};
 	$: afterGroups = [{ items: choices(AFTER_CHOICES, pics.after) }];
+	// 🎨 A59 · her cards and her modes an art chat may start on
+	$: artCards = ($allModels ?? []).filter((m: any) => m?.id && !m?.info?.meta?.hidden).map((m: any) => ({ id: String(m.id), name: String(m.name ?? m.id) }));
+	const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 	// A34 · the fusion check: her two numbers, and where its rate stands now (numbers only, from the rig)
 	let fusion: FusionRules = fusionRules($settings);
@@ -787,13 +790,13 @@
 	<UserSettingSection title={$i18n.t('🖼️ Pictures in long chats')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'Once enough of her replies follow a picture, Petal receives her own note of what she saw in its place, written while she still had it and kept with your message. Your chat keeps every picture; the 💗 heart keeps them all in a chat you pin.'
+				'A picture rides until Petal has replied to the message that carried it; from the next turn on, she receives her own note of what she saw in its place, written while she still had it and kept with your message. Give pictures more turns if you like. Your chat keeps every picture; the eye on a picture brings it back, and the 💗 heart keeps them all whole in a chat you pin.'
 			)}
 			let:labelId
 		>
-			<span slot="label">{$i18n.t('Pictures fade into her notes')}</span>
+			<span slot="label">{$i18n.t('Pictures fade after her reply')}</span>
 			<div class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-600">
-				<Switch ariaLabelledbyId={labelId} ariaLabel={$i18n.t('Pictures fade into her notes')} bind:state={pics.expire} on:change={savePics} />
+				<Switch ariaLabelledbyId={labelId} ariaLabel={$i18n.t('Pictures fade after her reply')} bind:state={pics.expire} on:change={savePics} />
 				{$i18n.t('after')}
 				<PetalSelect
 					id="petal-pictures-after"
@@ -810,8 +813,37 @@
 			</div>
 		</UserSettingRow>
 
+		<UserSettingRow
+			description={$i18n.t(
+				'A chat whose first reply runs on one of these cards, or in one of these modes, starts pinned: every picture stays whole for the whole session. The pin stays in the 💗 heart, yours to lift.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Art chats start pinned')}</span>
+			<Switch ariaLabelledbyId={labelId} ariaLabel={$i18n.t('Art chats start pinned')} bind:state={pics.pin_art} on:change={savePics} />
+		</UserSettingRow>
+		{#if pics.pin_art}
+			<div class="flex flex-wrap gap-1.5 pb-1" data-pictures-art-cards>
+				{#each artCards as card (card.id)}
+					<button type="button" class="petal-chip" class:on={pics.art_cards.includes(card.id)} aria-pressed={pics.art_cards.includes(card.id)}
+						on:click={() => {
+							pics = { ...pics, art_cards: toggleIn(pics.art_cards, card.id) };
+							savePics();
+						}}>{card.name}</button>
+				{/each}
+				{#each $modes as mode (mode.key)}
+					<button type="button" class="petal-chip" class:on={pics.art_modes.includes(mode.key)} aria-pressed={pics.art_modes.includes(mode.key)}
+						data-pictures-art-mode={mode.key}
+						on:click={() => {
+							pics = { ...pics, art_modes: toggleIn(pics.art_modes, mode.key) };
+							savePics();
+						}}>{mode.emoji} {mode.name}</button>
+				{/each}
+			</div>
+		{/if}
+
 		<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-pictures-line>
-			{$i18n.t('Every picture reaches vLLM with its own name, so its vision tower reads it once, not on every reply. What each reply costs: ./petal-tower.sh on the rig · where your prompt first changes: ./petal-prefix.sh.')}
+			{$i18n.t('On your messages: the eye on a picture forgets it now or brings it back, the eye on a message sets it aside from what Petal receives (click a message, then e). Every picture reaches vLLM with its own name, so its vision tower reads it once. What each reply costs: ./petal-tower.sh on the rig · where your prompt first changes: ./petal-prefix.sh.')}
 		</p>
 	</UserSettingSection>
 
@@ -990,5 +1022,19 @@
 	}
 	.petal-search-bar .psb-dot {
 		fill: var(--pearl, currentColor);
+	}
+	/* 🎨 A59 · her art cards and modes: quiet chips, candy when chosen */
+	.petal-chip {
+		padding: 0.15rem 0.6rem;
+		border-radius: 999px;
+		font-size: 0.72rem;
+		line-height: 1.4;
+		color: var(--mist, rgb(156 163 175));
+		box-shadow: 0 0 0 1px var(--edge, rgb(156 163 175 / 0.35));
+		transition: color 0.15s ease, box-shadow 0.15s ease;
+	}
+	.petal-chip.on {
+		color: var(--pearl, inherit);
+		box-shadow: 0 0 0 1px var(--candy, rgb(236 72 153));
 	}
 </style>

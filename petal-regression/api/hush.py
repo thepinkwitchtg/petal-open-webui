@@ -1,8 +1,10 @@
 """🧪 api · hush (her whisper in the empty chat field): the pool's knobs, a live line as NDJSON (each line a prefix of
 the next, the last word carrying the whisper, its model and how it came), the same ask as one JSON, named at the
-wellspring as a whisper (A51) · the pin and the pulse (notes that ride on her next message)"""
+wellspring as a whisper (A51) · the pin and the pulse (notes that ride on her next message) · A59: the pin's record
+names the whisper she answered, hush keeps a small store of its own (names and numbers), the mirror reads its share"""
 
 import json
+import stat
 import sys
 from pathlib import Path
 
@@ -12,6 +14,14 @@ from check import Suite  # noqa: E402
 
 S = Suite('api · hush')
 A = Api()
+HOME = A.app() / 'petal-hush'  # 🌸 A59 · hush's own small store
+
+
+def store_rows() -> list:
+    return [json.loads(x) for f in sorted(HOME.glob('whispers-*.jsonl')) for x in f.read_text().splitlines() if x.strip()]
+
+
+before = len(store_rows())
 
 pool = A.get('/api/v1/tasks/petal_hush/pool')
 S.eq('hush pool · answers', pool.status, 200)
@@ -72,5 +82,42 @@ pulse = A.post('/api/v1/tasks/petal_hush/pulse', {'anchor': 'send', 'device': 'c
                                                   'wrote_seconds': 12, 'pauses': 1})
 S.eq('hush pulse · answers', pulse.status, 200)
 S.true('hush pulse · says whether it rode along', 'recorded' in (pulse.json or {}), pulse.json)
+
+# ── 🌸 A59 · the whisper she answered, named · hush's small store · the mirror's share ──
+rows = store_rows()[before:]
+S.eq('hush store · each line Petal wrote for her field, counted (eight above)', sum(1 for r in rows if r.get('ev') == 'written'), 8)
+S.eq('hush store · …and the one she answered', [(r.get('ev'), r.get('origin'), r.get('device'), r.get('waited_s'), r.get('wrote_s'))
+                                               for r in rows if r.get('ev') == 'answered'], [('answered', 'petal', 'phone', 4, 9)])
+files = sorted(HOME.glob('whispers-*.jsonl'))
+S.eq('hush store · 600 in a 700 folder', ([stat.S_IMODE(f.stat().st_mode) for f in files], stat.S_IMODE(HOME.stat().st_mode)), ([0o600], 0o700))
+raw = ''.join(f.read_text() for f in files)
+S.true('hush store · names and numbers only: never a word of hers or Petal\'s, never a chat',
+       'whisper' not in raw and 'glow' not in raw and 'line 1' not in raw and 'chat_id' not in raw, raw[:200])
+chat = A.chat('a chat she answered a whisper in')
+rec = A.post('/api/v1/tasks/petal_hush/pin', {'whisper': 'a candle for the long night', 'kind': 'reply', 'device': 'computer',
+                                              'waited_seconds': 2, 'wrote_seconds': 30, 'linger_count': 1, 'presence': 70,
+                                              'chat_id': chat['id'], 'message_ids': chat['message_ids'][-1:]})
+S.eq('hush pin · in a saved chat with its reply: recorded', (rec.json or {}).get('recorded'), True)
+pins = Path(A.state['root']) / 'data' / 'petal' / 'hush-pins.jsonl'
+last = json.loads(pins.read_text().splitlines()[-1]) if pins.exists() else {}
+S.eq("hush pin · its record names the whisper she answered (pin@2)", (last.get('schema'), last.get('whisper')),
+     ('petal-hush/pin@2', 'a candle for the long night'))
+S.true('hush pin · …beside the note that rode in her system prompt', isinstance(last.get('note'), str) and last['note'], last)
+A.post('/api/v1/tasks/petal_hush/pin', {'whisper': 'a line from the pool', 'origin': 'pool', 'chat_id': chat['id'],
+                                        'message_ids': chat['message_ids'][-1:]})
+tmp = A.post('/api/v1/tasks/petal_hush/pin', {'whisper': 'a temporary hello', 'chat_id': 'temporary:12345'})
+S.eq('hush pin · a temporary chat: pinned, nothing kept anywhere', (tmp.json or {}).get('recorded'), False)
+answered = [r for r in store_rows()[before:] if r.get('ev') == 'answered']
+S.eq('hush store · answered, by origin (the temporary chat left nothing)', [r.get('origin') for r in answered], ['petal', 'petal', 'pool'])
+sh = A.get('/api/v1/tasks/petal_hush/share?days=7')
+d = sh.json or {}
+S.eq('hush share · answers', sh.status, 200)
+S.true('hush share · written · answered · answered live · the reply-after share',
+       d.get('written', 0) >= 8 and d.get('answered', 0) >= 3 and d.get('answered_live', 0) >= 2
+       and d.get('share') == round(d['answered_live'] / d['written'], 4), d)
+today = list((d.get('days') or {}).values())[-1] if d.get('days') else {}
+S.true("hush share · per day, by origin", today.get('by_origin', {}).get('pool', 0) >= 1 and today.get('by_origin', {}).get('petal', 0) >= 2, today)
+S.true('hush share · numbers only', 'candle' not in sh.text and 'whisper' not in json.dumps(d.get('days')), sh.text[:200])
+S.true("hush share · the mirror's, her admin's alone", A.get('/api/v1/tasks/petal_hush/share', token=A.second_user()).status in (401, 403))
 
 sys.exit(S.done())

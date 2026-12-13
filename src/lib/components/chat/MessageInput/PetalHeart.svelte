@@ -25,7 +25,8 @@
 	import { settings, showSettings } from '$lib/stores';
 	import { audioRoute, autoMode, earphones, followRoute, isPhone, setAutoMode, setEarphones, type AutoMode } from '$lib/utils/petal-autoplay';
 	import { fusionRules } from '$lib/utils/petal-fusion';
-	import { pictureLine, pictureState, pinPictures, type PictureState } from '$lib/utils/petal-pictures'; // 🖼️ A58
+	import { pictureLine, pinPictures, type PictureState } from '$lib/utils/petal-pictures'; // 🖼️ A58
+	import { hands, holdsLine, loadHands } from '$lib/utils/petal-hands'; // 🖐️ A59 · what she holds now
 	import { isSavedChatId } from '$lib/utils/chatId';
 	import { heartOpen, heartPins, placeSheet, togglePin, type HeartPin, type Place } from '$lib/utils/petal-heart';
 	import { keepMode, leadOf, modeOf, modes, modeTick } from '$lib/utils/petal-mode';
@@ -255,17 +256,22 @@
 	const loadPictures = async () => {
 		if (!chatId || !isSavedChatId(chatId)) return;
 		const at = chatId;
-		const got = await pictureState(localStorage.token, at);
-		if (chatId === at) pics = got;
+		const got = await loadHands(at); // 🖐️ A59 · one read for the row, the count and her messages' marks
+		if (chatId === at && got) pics = got;
 	};
+	// 🖐️ A59 · the chat's hands, as her messages see them (a tap on a picture or a message updates it)
+	$: if (chatId && $hands[chatId]) pics = $hands[chatId];
+	$: holds = chatId ? holdsLine($hands[chatId], $i18n.t) : '';
 	const togglePictures = async () => {
 		if (!chatId || picsBusy) return;
 		picsBusy = true;
 		const want = !(pics?.keep ?? false);
 		const got = await pinPictures(localStorage.token, chatId, want);
 		picsBusy = false;
-		if (got) pics = got;
-		else toast.error($i18n.t('the pin could not be kept'));
+		if (got) {
+			pics = got;
+			void loadHands(chatId); // her messages' marks follow the pin
+		} else toast.error($i18n.t('the pin could not be kept'));
 	};
 
 	const setFusion = async (on: boolean) => {
@@ -487,6 +493,17 @@
 			</div>
 
 			{#if savedChat}
+				<!-- 🖐️ A59 · what Petal holds now (messages · pictures · rough tokens): a quiet count, a tap reads it again -->
+				<div class="phh-row" data-petal-heart-row="holds">
+					<button type="button" class="phh-go" data-petal-heart-go data-petal-holds on:click={() => loadHands(chatId)}>
+						<span class="phh-ico" aria-hidden="true">🖐️</span>
+						<span class="phh-main">
+							<span class="phh-name">{$i18n.t('what she holds')}</span>
+							<span class="phh-sub phh-sub-wrap" data-petal-holds-line>{holds}</span>
+						</span>
+					</button>
+					<span class="phh-pin-gap" aria-hidden="true"></span>
+				</div>
 				<!-- 🖼️ A58 · every picture of this chat stays (no bar button: the heart holds it) -->
 				<div class="phh-row" data-petal-heart-row="pictures">
 					<button type="button" class="phh-go" data-petal-heart-go data-petal-pictures-keep aria-pressed={!!pics?.keep}
@@ -805,6 +822,11 @@
 		white-space: nowrap;
 		font-size: 0.82em;
 		opacity: 0.6;
+	}
+	/* 🖐️ A59 · the count may take a second line on a phone: every number of it read, none cut */
+	.phh-sub.phh-sub-wrap {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.phh-more,
 	.phh-check {

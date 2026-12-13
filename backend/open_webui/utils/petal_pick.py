@@ -85,6 +85,7 @@ PLAIN = (
     'petal_footnote',
     'petal_state',
     'petal_chips',
+    'petal_held',  # 🖐️ A59 · what she held for the turn: both siblings carry it, each its own copy
 )
 SHOWN = ('statusHistory', 'sources', 'files', 'embeds')  # what a reply is shown, as the chat keeps it
 SERVE_WAIT_S = 120  # the second reply waits this long for the first one's request (it takes milliseconds)
@@ -519,9 +520,17 @@ def played_baseline(pick: dict, payload: dict) -> dict:
     return out
 
 
-def frame_sha(payload: dict) -> str:
-    """a request's sha256 minus what a sibling owns (its seed, its pull): one frame, one sha."""
+def frame_sha(payload: dict, held: dict | None = None) -> str:
+    """a request's sha256 minus what a sibling owns (its seed, its pull): one frame, one sha. 🖐️ A59 · when she held a
+    picture or set a message aside, what she held rides in the frame too (petal_held_core.core: the pictures and their
+    forms, the messages set aside), so two siblings are one frame only when they held the same things · a turn that
+    held nothing special hashes exactly as before."""
     body = {k: v for k, v in payload.items() if k != 'seed'}
+    if held is not None:
+        from open_webui.utils import petal_held_core
+
+        if petal_held_core.holds_anything(held):
+            body['petal_held'] = petal_held_core.core(held)
     xargs = body.get('vllm_xargs')
     if isinstance(xargs, dict):
         xargs = {k: v for k, v in xargs.items() if k != 'petal_steer'}
@@ -569,7 +578,7 @@ async def serve(metadata: dict | None, payload: dict) -> dict:
             {
                 'seed': seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
                 'pull': None if pull is _KEEP else copy.deepcopy(pull),
-                'frame_sha': frame_sha(payload),
+                'frame_sha': frame_sha(payload, metadata.get('petal_held')),
                 'baseline': played_baseline(pick, payload),  # 🍒 A54 · chat's baseline as it really went
             }
         )

@@ -922,6 +922,11 @@ class ChatTable:
 
                 stored = self._without_history(chat_item.chat or {})
                 updated = {**stored, **chat}
+                for key in self.PETAL_CHAT_STAMPS:  # 🖐️ A59 · the server's own keys stay as the server wrote them
+                    if key in stored:
+                        updated[key] = stored[key]
+                    else:
+                        updated.pop(key, None)
                 if 'machine_id' in chat:
                     updated.pop('terminal_id', None)  # former name; would otherwise linger in the merge
                 if 'history' in chat:
@@ -963,6 +968,22 @@ class ChatTable:
                 return ChatModel.model_validate(chat_item).model_copy(update={'chat': updated})
         except Exception:
             return
+
+    async def append_petal_hands(self, id: str, events: list[dict]) -> list[dict] | None:
+        """🖐️ A59 · her hands' events, appended to the chat (never one rewritten, never moves it in her sidebar)
+        → every event now, or None when the chat isn't there or can't be written"""
+        try:
+            async with self._chat_transaction(id) as (_, chat_item):
+                if chat_item is None:
+                    return None
+                blob = dict(chat_item.chat or {})
+                hands = [e for e in (blob.get('petal_hands') or []) if isinstance(e, dict)]
+                hands.extend(e for e in events if isinstance(e, dict))
+                blob['petal_hands'] = hands
+                chat_item.chat = self._clean_null_bytes(blob)
+                return hands
+        except Exception:
+            return None
 
     async def update_chat_params_by_id(self, id: str, params: dict) -> ChatModel | None:
         async with self._chat_transaction(id) as (_, chat):
@@ -1113,7 +1134,11 @@ class ChatTable:
     # never writes these keys, so a page save (a thumb, an edit) never wipes them, and a page holding
     # an older copy (a reply continued since it loaded) never brings the old one back
     PETAL_STAMPS = ('system', 'petal_state', 'petal_footnote', 'petal_mode', 'petal_pick',  # 🍒 A29: a pick's record
-                    'petal_pick_end')  # 🍒 A52: why a pick ended unpicked (a page's save never drops it)
+                    'petal_pick_end',  # 🍒 A52: why a pick ended unpicked (a page's save never drops it)
+                    'petal_seen', 'petal_held')  # 🖐️ A58 her notes of her pictures · A59 what each reply held
+    # 🖐️ A59 · keys of the chat itself the server alone writes (her hands' events): a page's save never writes them,
+    # never drops them; the server appends through append_petal_hands
+    PETAL_CHAT_STAMPS = ('petal_hands',)
 
     @staticmethod
     def merge_history(existing_history: dict | None, incoming_history: dict | None) -> dict:

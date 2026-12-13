@@ -16,7 +16,7 @@ conversation, not one reply: what thumbs and picks can't see (a chat that slowly
   old results fade, never to zero (her golden rule). only 🌕 and 🌑 are answers: a 🌗 teaches nothing; an ask whose
   read failed teaches nothing. her numbers (and an off switch) live in Settings → 🌸 Petal and ride with each ask;
   the hit rate shows there and in her console (`petalFusion.hits()`)
-- **the rails** (held for any decider, calibrate's included): saved chats only (contract 0) · never in an internal
+- **the rails** (held for any decider, an outside one's included): saved chats only (contract 0) · never in an internal
   chat, nor under an internal or subagent turn · never under a pick's reply (so never inside an open pick) · at most
   once per stretch (a reply regenerated beside an asked one is the same stretch) · never before the stretch holds
   MIN_REPLIES (3) replies

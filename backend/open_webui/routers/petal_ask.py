@@ -243,6 +243,11 @@ async def ask(request: Request):
                                  'request': {k: v for k, v in payload.items() if k != 'messages'}, 'model': model_id,
                                  'ground_sha12': ground, 'filters': ran, 'from': a['from'], 'kind': a['kind']})
         except Exception as e:
+            if P.away_of(e):  # 🌙 A59 · nobody there: no answer at all, said as away (503 + Retry-After), not a fault
+                log.info(f'🚪 petal ask: her model is away ({type(e).__name__})')
+                finish('away', code='away')
+                return _no(P.Refused(503, 'away', 'her model is away: nothing answered at its door · ask again later',
+                                     P.AWAY_RETRY_S))
             log.warning(f'🚪 petal ask: the model call failed ({type(e).__name__})')
             finish('error', code='model')
             return _no(P.Refused(502, 'model', f'the model call failed · {type(e).__name__}'))
@@ -296,6 +301,11 @@ async def ask(request: Request):
                                  headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 
     code, body = T._unwrap(res)
+    if code in P.AWAY_STATUS:  # 🌙 A59 · the gateway in front of her model says it isn't there: away, before her turn
+        log.info(f'🚪 petal ask: her model is away (its door answered {code})')
+        finish('away', code='away', ground=ground())
+        return _no(P.Refused(503, 'away', f'her model is away: its door answered {code} · ask again later',
+                             P.retry_after_of(getattr(res, 'headers', None))))
     if code >= 400:
         why = _reason_of(body)
         finish('error', code='model', ground=ground())

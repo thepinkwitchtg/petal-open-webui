@@ -738,6 +738,15 @@ async def generate_moa_response(request: Request, form_data: dict, user=Depends(
 #           (trimmed.at: cap), as before at the grown field
 #         · the pool tells the page keep_rows · keep_rows_phone too (its console names them)
 #
+# v0.23 · the whisper she answered, named (A59):
+#         · the pin record (data/petal/hush-pins.jsonl, schema petal-hush/pin@2) names the line itself: `whisper`
+#           (the words that glowed in her field when she began writing), beside `note` (what rode in her system prompt)
+#         · hush keeps a small store of its own, names and numbers only: Petal-App-Data/petal-hush/whispers-YYYY-MM.jsonl
+#           (700/600) · one line per line Petal wrote for the field (ev written: mode, device, chars) and one per
+#           whisper she answered (ev answered: kind, origin, device, waited_s, wrote_s, lingers) · never a word, never
+#           a chat id · GET /petal_hush/share?days=N (admin) → per day: written, answered by origin, the reply-after
+#           share (answered live / written)
+#
 ##################################
 
 import asyncio as _petal_asyncio
@@ -793,6 +802,73 @@ def _petal_gentle_stop():
         return _petal_json.loads(_PETAL_GENTLE_STOP.read_text(encoding='utf-8')) or {}
     except Exception:
         return {}  # half-written or odd: still a stop
+
+
+# 🌸 A59 · hush's own small store, names and numbers only (never a word, never a chat id)
+_PETAL_HUSH_HOME = (
+    _PetalPath(_petal_os.getenv('PETAL_APP_DATA') or '~/Gardens/Documents/Petal-App-Data').expanduser() / 'petal-hush'
+)
+_PETAL_HUSH_STORE_LOCK = _petal_threading.Lock()
+
+
+def _petal_hush_note(ev, **numbers):
+    """one line in hush's store: ev written | answered, plus names and numbers"""
+    try:
+        row = {'at': int(_petal_time.time()), 'ev': ev}
+        for k, v in numbers.items():
+            if isinstance(v, (int, float, bool)) or (isinstance(v, str) and len(v) <= 40) or v is None:
+                row[k] = v
+        _PETAL_HUSH_HOME.mkdir(parents=True, exist_ok=True)
+        _petal_os.chmod(_PETAL_HUSH_HOME, 0o700)
+        path = _PETAL_HUSH_HOME / f"whispers-{_petal_time.strftime('%Y-%m', _petal_time.localtime(row['at']))}.jsonl"
+        with _PETAL_HUSH_STORE_LOCK:
+            fd = _petal_os.open(path, _petal_os.O_WRONLY | _petal_os.O_APPEND | _petal_os.O_CREAT, 0o600)
+            with _petal_os.fdopen(fd, 'a', encoding='utf-8') as f:
+                f.write(_petal_json.dumps(row, separators=(',', ':')) + '\n')
+            _petal_os.chmod(path, 0o600)
+    except Exception as e:
+        log.warning('petal hush: its store could not be written (%s)', type(e).__name__)
+
+
+def _petal_hush_share(days=30, now=None):
+    """per day (her local days): written · answered (by origin) · share (answered live / written)"""
+    now = _petal_time.time() if now is None else now
+    since = now - max(1, min(int(days), 400)) * 86400
+    per = {}
+    try:
+        files = sorted(_PETAL_HUSH_HOME.glob('whispers-*.jsonl'))
+    except Exception:
+        files = []
+    for path in files:
+        try:
+            lines = path.read_text(encoding='utf-8').splitlines()
+        except Exception:
+            continue
+        for line in lines:
+            try:
+                row = _petal_json.loads(line)
+            except ValueError:
+                continue
+            at = row.get('at') if isinstance(row, dict) else None
+            if not isinstance(at, (int, float)) or at < since:
+                continue
+            day = _petal_time.strftime('%Y-%m-%d', _petal_time.localtime(at))
+            d = per.setdefault(day, {'written': 0, 'answered': 0, 'answered_live': 0, 'by_origin': {}})
+            if row.get('ev') == 'written':
+                d['written'] += 1
+            elif row.get('ev') == 'answered':
+                d['answered'] += 1
+                origin = row.get('origin') if isinstance(row.get('origin'), str) else 'petal'
+                d['by_origin'][origin] = d['by_origin'].get(origin, 0) + 1
+                if origin != 'pool':
+                    d['answered_live'] += 1
+    for d in per.values():
+        d['share'] = round(d['answered_live'] / d['written'], 4) if d['written'] else None
+    written = sum(d['written'] for d in per.values())
+    live = sum(d['answered_live'] for d in per.values())
+    return {'days': dict(sorted(per.items())), 'written': written, 'answered': sum(d['answered'] for d in per.values()),
+            'answered_live': live, 'share': round(live / written, 4) if written else None,
+            'store': 'Petal-App-Data/petal-hush/whispers-YYYY-MM.jsonl'}
 
 
 def _petal_hush_resting(mode, stop):
@@ -1477,6 +1553,8 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
                  why, told)
     out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'streamed': True,
            'how': how, 'guard': guard}  # 🌸 A48 · numbers only: how her line reached the page
+    if whisper:  # 🌸 A59 · hush's store: a line Petal wrote for her field (numbers only)
+        _petal_hush_note('written', mode=mode, device=device, chars=len(whisper), streamed=True)
     if info.get('quote') and whisper:
         out['quote'] = True  # 🌸 A52 · the page draws it as her display quote (A53: its gradient, bold)
     if info.get('marks') and whisper:
@@ -1871,6 +1949,8 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
         log.info('petal hush[%s]: %s (%s)%s wrote in %dms → trimmed: %s', mode, model_id, picked_by, waited, ms, why)
 
     out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'guard': guard}
+    if whisper:  # 🌸 A59 · hush's store: a line Petal wrote for her field (numbers only)
+        _petal_hush_note('written', mode=mode, device=device, chars=len(whisper), streamed=False)
     if info.get('quote') and whisper:
         out['quote'] = True  # 🌸 A52 · the page draws it as her display quote (A53: its gradient, bold)
     if info.get('marks') and whisper:
@@ -1989,7 +2069,7 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
         why_not = 'no reply id on this send — pinned, not recorded'
     else:
         record = {
-            'schema': 'petal-hush/pin@1',
+            'schema': 'petal-hush/pin@2',  # 🌸 A59 · `whisper` names the line she answered
             'at': _petal_time.strftime('%Y-%m-%dT%H:%M:%SZ', _petal_time.gmtime()),
             'at_epoch': int(_petal_time.time()),
             'user_id': user.id,
@@ -1998,6 +2078,7 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
             'model': form_data.get('model') if isinstance(form_data.get('model'), str) else None,
             'lens': lens,
             'note': note,  # exactly what rides in her system prompt
+            'whisper': whisper,  # 🌸 A59 · the line itself: what glowed in her field when she began writing
             'kind': kind,
             'origin': origin,
             'waited_seconds': waited_s,
@@ -2017,10 +2098,20 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
             log.warning('petal hush[pin]: record failed → %s', _petal_hush_reason(e))
     log.info('petal hush[pin]: %s · %d chars · glowed %ss · %d lingers · %s%s',
              kind, len(note), waited_s, lingers, device, ' · recorded' if recorded else f' · {why_not}')
+    if not chat_id or _petal_is_saved_chat_id(chat_id):  # 🌸 A59 · hush's store: she answered a whisper (numbers only)
+        _petal_hush_note('answered', kind=kind, origin=origin, device=device, waited_s=waited_s, wrote_s=wrote_s,
+                         lingers=lingers)
     out = {'note': note, 'recorded': recorded, 'lens': lens}
     if why_not:
         out['reason'] = why_not
     return out
+
+
+@router.get('/petal_hush/share')
+async def petal_hush_share(days: int = 30, user=Depends(get_admin_user)):
+    """🌸 A59 · numbers only: per day, the lines Petal wrote for her field and the whispers she answered (by origin),
+    with the reply-after share (answered live / written), read from hush's own store"""
+    return await _petal_asyncio.to_thread(_petal_hush_share, days)
 
 
 # ── the pulse: how she wrote this message, riding with every one ─────

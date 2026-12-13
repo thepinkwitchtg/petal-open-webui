@@ -1,6 +1,6 @@
-"""🧪 py · pictures in long chats (A58 · A58b): her setting, each picture's name at the send (A58b), her notes' parsing
-and fading, the probe's reader (where a request first changes, its pictures' tokens and names) · pure pieces on
-stand-ins, no server"""
+"""🧪 py · pictures in long chats (A58 · A58b · A59): her setting (A59: v2, fading after her reply by default, the
+A58-era read), each picture's name at the send (A58b), her notes' parsing, the probe's reader (where a request first
+changes, its pictures' tokens and names) · pure pieces on stand-ins, no server (her hands: units_hands.py)"""
 
 import base64
 import copy
@@ -30,12 +30,22 @@ class U:  # a stand-in user with her settings
 
 
 # ── 🖼️ her setting ──
-S.eq('setting · defaults: fading off, after 3 (no steady start any more)', PI.prefs_of(None), {'expire': False, 'after': 3})
-S.eq('setting · hers, inside its range', PI.prefs_of(U(petalPictures={'expire': True, 'after': 999})), {'expire': True, 'after': 50})
-S.eq('setting · anything unreadable keeps its default', PI.prefs_of(U(petalPictures={'expire': 'yes', 'after': 'x'})),
-     {'expire': False, 'after': 3})
-S.eq('setting · an old steady key is let go', PI.prefs_of(U(petalPictures={'steady': True, 'expire': True})), {'expire': True, 'after': 3})
+DEF = {'expire': True, 'after': 1, 'pin_art': False, 'art_cards': [], 'art_modes': []}
+S.eq('setting · defaults (A59): pictures fade after her reply, art chats never pinned unless she says', PI.prefs_of(None), DEF)
+S.eq('setting · hers (v2), inside its range', PI.prefs_of(U(petalPictures={'v': 2, 'expire': True, 'after': 999})), {**DEF, 'after': 50})
+S.eq('setting · hers (v2): fading off, kept off', PI.prefs_of(U(petalPictures={'v': 2, 'expire': False, 'after': 3})),
+     {**DEF, 'expire': False, 'after': 3})
+S.eq("setting · an A58-era save that never turned fading on (A58 shipped it off) reads as today's defaults",
+     PI.prefs_of(U(petalPictures={'expire': False, 'after': 3})), DEF)
+S.eq('setting · an A58-era save that turned it on keeps her count of replies', PI.prefs_of(U(petalPictures={'expire': True, 'after': 4})),
+     {**DEF, 'after': 4})
+S.eq('setting · anything unreadable keeps its default', PI.prefs_of(U(petalPictures={'v': 2, 'expire': 'yes', 'after': 'x'})), DEF)
+S.eq('setting · an old steady key is let go', PI.prefs_of(U(petalPictures={'steady': True, 'expire': True})), DEF)
 S.eq('setting · the steady start is gone from the fork', (Path(PI.__file__).with_name('petal_steady.py')).exists(), False)
+S.eq('setting · art: her cards and modes, words only, trimmed, capped',
+     PI.prefs_of(U(petalPictures={'v': 2, 'pin_art': True, 'art_cards': [' petal-art ', '', 3, *[f'c{i}' for i in range(60)]],
+                                  'art_modes': ['canvas', None]})),
+     {**DEF, 'pin_art': True, 'art_cards': ['petal-art', *[f'c{i}' for i in range(49)]], 'art_modes': ['canvas']})
 
 # ── 🖼️ each picture's name (A58b) ──
 png1, png2 = turns.png(64, 48, 1), turns.png(64, 48, 2)
@@ -112,29 +122,6 @@ S.eq('notes · nothing written, no note', PI.parse('  ', 1), ([], False))
 long = PI.parse('word ' * 200, 1)[0][0]
 S.true('notes · a long note cut at a word', len(long) <= PI.NOTE_CHARS + 1 and long.endswith('…'), len(long))
 S.eq('notes · keyed by the picture itself', PI.notes_of({'petal_seen': {'notes': [{'n': 1, 'pic': 'abc', 'note': 'a lotus'}]}}), {'abc': 'a lotus'})
-
-# ── 🖼️ fading ──
-u1, u2 = 'data:image/png;base64,ONE', 'data:image/png;base64,TWO'
-conv = [
-    {'role': 'system', 'content': 'card'},
-    {'id': 'm1', 'role': 'user', 'content': [{'type': 'text', 'text': 'a lotus'}, {'type': 'image_url', 'image_url': {'url': u1}}]},
-    {'role': 'assistant', 'content': 'r1'},
-    {'id': 'm2', 'role': 'user', 'content': [{'type': 'text', 'text': 'a moon'}, {'type': 'image_url', 'image_url': {'url': u2}}]},
-    {'role': 'assistant', 'content': 'r2'},
-    {'id': 'm3', 'role': 'user', 'content': 'and now?'},
-]
-notes = {'m1': {PI.sha12(u1): 'a pink lotus'}, 'm2': {PI.sha12(u2): 'a silver moon'}}
-c = [dict(m) for m in conv]
-got = PI.fade(c, notes, 2)
-S.eq('fade · two replies after it: the lotus becomes her note', (got['faded'], got['kept']), (1, 1))
-S.true('fade · …in her in-place line', 'a pink lotus' in c[1]['content'][1]['text'] and c[1]['content'][1]['type'] == 'text', c[1])
-S.eq('fade · one reply after it: the moon stays a picture', c[3]['content'][1]['type'], 'image_url')
-c = [dict(m) for m in conv]
-S.eq('fade · without her note a picture keeps its place', PI.fade(c, {}, 1)['waiting'], 2)
-c = [dict(m) for m in conv]
-c[-1] = {'id': 'm3', 'role': 'user', 'content': [{'type': 'text', 'text': 'x'}, {'type': 'image_url', 'image_url': {'url': u1}}]}
-S.eq('fade · her latest message never fades', PI.fade(c, {'m3': {PI.sha12(u1): 'n'}, **notes}, 1)['kept'], 1)
-S.eq('fade · a picture that changed keeps its place', PI.fade([dict(m) for m in conv], {'m1': {'other': 'x'}}, 1)['waiting'], 2)
 
 # ── 🖼️ the pin ──
 S.eq('pin · none at first', PI.pinned('chat-a'), False)

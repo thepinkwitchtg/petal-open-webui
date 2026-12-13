@@ -4338,6 +4338,8 @@ async def non_streaming_chat_response_handler(response, ctx):
                                 'role': 'assistant',
                                 'output': response_output,
                                 **({'usage': usage} if usage else {}),
+                                # 🖐️ A59 · what she held for this reply, stamped once at generation
+                                **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
                             },
                         )
 
@@ -6703,6 +6705,8 @@ async def streaming_chat_response_handler(response, ctx):
                             **({'petal_mode': metadata['petal_mode']} if metadata.get('petal_mode') else {}),
                             # Petal · which reply of a pick this is, its seed and its pull (A29), for L
                             **({'petal_pick': metadata['petal_pick']} if metadata.get('petal_pick') else {}),
+                            # 🖐️ A59 · what she held for this reply (pictures whole · as her note · set aside)
+                            **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
                             **({'usage': usage} if usage else {}),
                         },
                     )
@@ -6779,6 +6783,7 @@ async def streaming_chat_response_handler(response, ctx):
                                 'done': True,
                                 'output': cancelled_output,
                                 **({'usage': {**usage, 'incomplete': True}} if usage else {}),
+                                **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),  # 🖐️ A59
                             },
                         )
                     await clear_response_stream(request.app.state.redis, response_stream_task_id)

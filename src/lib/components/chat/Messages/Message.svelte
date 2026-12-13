@@ -13,6 +13,7 @@
 	import PetalPick from './PetalPick.svelte'; // 🍒 A29 · two replies, one tap
 	import PetalFusion from './PetalFusion.svelte'; // 🌕 A34 · the fusion check: three moons, now and then
 	import { endLine, openPick, pickGlow, pickGlowOn, revealOf } from '$lib/utils/petal-pick';
+	import { petalHand } from '$lib/utils/petal-hands'; // 🖐️ A59 · her hands: the key e, the aside mark
 	import ResponseMessage from './ResponseMessage.svelte';
 	import UserMessage from './UserMessage.svelte';
 
@@ -100,6 +101,7 @@
 	class:message-virtualized={!isWebKit && !isFirefox && !wasCurrentTurn}
 	class:petal-picked-glow={$pickGlow === messageId}
 	use:pickGlowOn={messageId}
+	use:petalHand={{ chatId, messageId, enabled: !compactPreview && !readOnly, label: $i18n.t('set aside · Petal doesn’t receive it') }}
 >
 	{#if history.messages[messageId]}
 		{#if history.messages[messageId].role === 'user'}
@@ -263,6 +265,22 @@
 		contain-intrinsic-size: auto 150px;
 	}
 
+	/* 🖐️ A59 · a message she set aside: quieter, never hidden (its eye, still in sight, says so and brings it back) */
+	.message-listitem:global([data-petal-aside]) > :global(*) {
+		opacity: 0.5;
+		transition: opacity 0.2s ease;
+	}
+	.message-listitem:global([data-petal-aside]:hover) > :global(*),
+	.message-listitem:global([data-petal-aside]:focus-within) > :global(*) {
+		opacity: 0.85;
+	}
+	.message-listitem:global(:focus) {
+		outline: none;
+	}
+	.message-listitem:global(:focus-visible) {
+		outline: 1px solid oklch(0.711 0.214 var(--p-h-accent, 352) / 0.35);
+		outline-offset: 2px;
+	}
 	/* 🍒 A52 · why a pick ended unpicked: one still line in the chat's quiet tones, under the pair */
 	.petal-pick-end {
 		display: flex;

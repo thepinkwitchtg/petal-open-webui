@@ -1,4 +1,4 @@
-"""🧪 api · pictures in long chats (A58 · A58b): her card as it is, each picture's name, the tower reading each once
+"""🧪 api · pictures in long chats (A58 · A58b · A59 sets its fading by hand): her card as it is, each picture's name, the tower reading each once
 
 her card as it is (a live slot inside the system prompt: her start changes every turn and stays where she wrote it),
 ten turns with a picture on each of the first three. what Petal receives keeps A57's shape (the slot in the system
@@ -28,7 +28,7 @@ standins.install_pictures(A)
 A.get('/api/models')
 CARD = standins.PICTURES_CARD
 NOTE = 'a pink lotus opening on dark water'
-A.ui(petalPictures={'expire': False, 'after': 3})
+A.ui(petalPictures={'v': 2, 'expire': False, 'after': 3})  # A59: fading is on by default; this sitting counts every picture
 
 
 def pictures_of(body: dict) -> list[dict]:
@@ -157,7 +157,7 @@ S.true('notes · a picture message holds its picture still (the chat is never ch
        all(len(m.get('files') or []) == 1 for m in stamped), [len(m.get('files') or []) for m in stamped])
 
 # ── pictures fade into her notes, as her choice ──
-A.ui(petalPictures={'expire': True, 'after': 2})
+A.ui(petalPictures={'v': 2, 'expire': True, 'after': 2})
 nxt = T.turn_full(A, CARD, cid, turns[-1]['reply'], 'one more turn [[single]]')
 body = nxt['body']
 users = [m for m in body.get('messages') or [] if m.get('role') == 'user']
@@ -173,7 +173,7 @@ S.eq('fade · …and the reply after the fade wrote no note again', len(T.asks_b
 eyes = A.get(f"/api/v1/petal/eyes?chat_id={cid}&message_id={nxt['reply']}").json or {}
 S.eq('fade · her eyes tint each note where its picture was', [x.get('source') for x in (eyes.get('rounds') or [{}])[0].get('parts') or []].count('🖼️ seen'), 3)
 st = A.get(f'/api/v1/petal/pictures/chat/{cid}').json or {}
-S.eq("fade · the heart row's numbers (no steady key any more)", st,
+S.eq("fade · the heart row's numbers (no steady key any more)", {k: st.get(k) for k in ('keep', 'expire', 'after', 'pictures', 'noted', 'fading', 'waiting')},
      {'keep': False, 'expire': True, 'after': 2, 'pictures': 3, 'noted': 3, 'fading': 3, 'waiting': 0})
 
 # ── the pin keeps every picture of the chat ──
@@ -198,6 +198,6 @@ st = A.get('/api/v1/petal/pictures/status').json or {}
 S.eq('status · the names are on for her own vLLM (local)', st.get('ids'), 'local')
 S.true('status · pictures named since boot', (st.get('named') or 0) >= 60, st.get('named'))
 S.eq('status · numbers only: no note, no word', NOTE in json.dumps(st), False)
-A.ui(petalPictures={'expire': False, 'after': 3})
+A.ui(petalPictures=None)  # the replica's own: no setting of hers (A59's defaults)
 A.model_knobs()
 S.done()

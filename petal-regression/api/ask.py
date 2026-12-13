@@ -11,7 +11,10 @@
   nothing kept no chat, no message rows, no feedback, no memory, no outlets, her eyes keep nothing, she is not
                brought home
   caps         per caller per hour and per day from her settings: a refusal names why (429 + Retry-After) · her log
-               keeps numbers and names only (600)"""
+               keeps numbers and names only (600)
+  away (A59)   her model can't be reached at all (the stand-in's door really closed: connection refused) or a gateway
+               in front of it says it isn't there → 503 `away` + Retry-After, its own status in her log · a real fault
+               inside her turn stays 502 `model`"""
 
 import hashlib
 import json
@@ -241,6 +244,60 @@ stop.write_text(json.dumps({'service': 'vllm', 'reason': 'a stand-in restart'}))
 rs = ask(body('hi [[single]]'))
 S.eq('gentle stop · Petal is tucked in: ask again soon', (rs.status, (rs.json or {}).get('code'), rs.headers.get('retry-after')), (503, 'resting', '30'))
 stop.unlink()
+
+# ── 🌙 the door when she's away (A59) ──
+AWAY = 'petal-standin/away'
+MODEL_DOOR = f"http://127.0.0.1:{A.state['ports']['model']}"
+
+
+def model_there() -> bool:
+    try:
+        with urllib.request.urlopen(MODEL_DOOR + '/v1/models', timeout=2) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def away_ask(text='are you there [[single]]', **extra) -> Resp:
+    return ask({'from': AWAY, 'messages': [{'role': 'user', 'content': text}], **extra})
+
+
+S.eq('away · her model there: answered', away_ask().status, 200)
+rq = urllib.request.Request(MODEL_DOOR + '/stub/away', method='POST', data=json.dumps({'seconds': 8}).encode(),
+                            headers={'Content-Type': 'application/json'})
+urllib.request.urlopen(rq, timeout=5).read()
+time.sleep(0.5)
+S.eq("away · the stand-in really is down (its door refuses every connection)", model_there(), False)
+t_away = time.monotonic()
+gone = away_ask()
+S.eq("away · nobody at her model's door: 503 away, never 502", (gone.status, (gone.json or {}).get('code')), (503, 'away'))
+S.eq('away · …ask again in a minute', gone.headers.get('retry-after'), '60')
+S.true('away · said plainly, and fast (no waiting on a door that is shut)', 'away' in (gone.json or {}).get('detail', '')
+       and time.monotonic() - t_away < 5, ((gone.json or {}).get('detail'), round(time.monotonic() - t_away, 2)))
+gone_s = away_ask(stream=True)
+S.eq('away · a stream asked while she is away is answered the same way', (gone_s.status, (gone_s.json or {}).get('code')), (503, 'away'))
+for _ in range(80):
+    if model_there():
+        break
+    time.sleep(0.25)
+S.eq('away · her door opens again', model_there(), True)
+S.eq('away · …and she answers', away_ask().status, 200)
+A.model_knobs(gateway={'status': 503, 'retry_after': 7})
+gw = away_ask()
+S.eq('away · a gateway in front of her says she is not there: away, with its own Retry-After',
+     (gw.status, (gw.json or {}).get('code'), gw.headers.get('retry-after')), (503, 'away', '7'))
+A.model_knobs(gateway={'status': 502})
+gw2 = away_ask()
+S.eq('away · a gateway that names no time: a minute', (gw2.status, (gw2.json or {}).get('code'), gw2.headers.get('retry-after')),
+     (503, 'away', '60'))
+A.model_knobs()
+fault = away_ask('a real fault [[fail=500]]')
+S.eq('away · a real fault inside her turn stays 502 model', (fault.status, (fault.json or {}).get('code')), (502, 'model'))
+mine = []
+for lf in sorted((APP / 'petal-open-webui' / 'ask').glob('asks-*.jsonl')):
+    mine += [json.loads(x) for x in lf.read_text().splitlines() if x.strip() and json.loads(x).get('from') == AWAY]
+S.eq('away · her log names it, its own status', [(r_.get('status'), r_.get('code')) for r_ in mine],
+     [('answered', None), ('away', 'away'), ('away', 'away'), ('answered', None), ('away', 'away'), ('away', 'away'), ('error', 'model')])
 
 # ── her log: numbers and names only ──
 logs = sorted((APP / 'petal-open-webui' / 'ask').glob('asks-*.jsonl'))
