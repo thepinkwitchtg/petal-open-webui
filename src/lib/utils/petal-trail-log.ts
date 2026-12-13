@@ -15,7 +15,7 @@
 //  · 🛰️ A55 · a third odd move, the drift: when a sentence's true length comes (its take is over) the lead's place is
 //    held against her voice on that length; more than DRIFT_S apart, it drifted (it ran ahead and waited for her, or
 //    lagged and hopped to her) · the recorder saw no back nor jump in those, so a drift went unrecorded before
-export type TrailWhy = 'sounding' | 'clock' | 'heal' | 'skip' | 'seek' | 'visibility' | 'remount';
+export type TrailWhy = 'sounding' | 'clock' | 'heal' | 'skip' | 'seek' | 'visibility' | 'remount' | 'redrawn'; // 🛰️ A59b · redrawn: her words drawn again under the sentence (found again)
 export type TrailWhat = 'lay' | 'place' | 'catch' | 'slip' | 'rest' | 'clear' | 'time';
 export type TrailOddKind = 'back' | 'jump' | 'drift';
 export type TrailMove = {
@@ -93,6 +93,8 @@ function guess(m: TrailMove, prev: TrailMove, odd: 'back' | 'jump'): string {
 		if (m.cur !== null && prev.cur !== null && m.cur + 0.05 < prev.cur && !gap.includes('seek'))
 			return 'the audio clock went back with no seek (a rebuffer resetting currentTime)';
 		if (m.row === prev.row) {
+			if (recent.some((x) => x.what === 'lay' && x.row === m.row && x.why === 'redrawn'))
+				return 'her words drawn again under the sentence (found again where they are, the lead put back at her clock)';
 			if (recent.some((x) => x.what === 'lay' && x.row === m.row && x.why === 'remount'))
 				return 'her reply drawn again under the lead (the road laid again, the lead put back at her clock)';
 			if (recent.some((x) => x.what === 'lay' && x.row === m.row && x.n > prev.n))

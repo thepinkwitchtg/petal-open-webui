@@ -618,31 +618,63 @@ export function letters(text: string): string {
 	return out;
 }
 
-type Index = { norm: string; at: { node: Text; start: number; end: number }[] };
+type Index = { norm: string; at: { node: Text; start: number; end: number }[]; host: HTMLElement };
 
-/** the reply's words as letters, each one tied back to its place in the page */
-function indexWords(host: HTMLElement): Index {
-	const at: Index['at'] = [];
-	let norm = '';
-	const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, {
+/** the text pieces of her reply that carry her words (never a code block, a button, an echo layer…) */
+const wordWalker = (host: HTMLElement, root: Node = host) =>
+	document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 		acceptNode(n) {
 			const skip = n.parentElement?.closest(SKIP);
 			return skip && host.contains(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
 		}
 	});
-	for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
-		const s = n.data;
-		for (let i = 0; i < s.length; ) {
-			const ch = String.fromCodePoint(s.codePointAt(i) ?? 32);
-			for (const c of ch.normalize('NFKC').toLowerCase())
-				if (LETTER.test(c)) {
-					norm += c;
-					at.push({ node: n, start: i, end: i + ch.length });
-				}
-			i += ch.length;
-		}
+
+/** each letter of a piece of text (as the index reads them), from `from` to `to` */
+function eachLetter(s: string, from: number, to: number, fn: (c: string, start: number, end: number) => void) {
+	for (let i = from; i < to; ) {
+		const ch = String.fromCodePoint(s.codePointAt(i) ?? 32);
+		for (const c of ch.normalize('NFKC').toLowerCase()) if (LETTER.test(c)) fn(c, i, i + ch.length);
+		i += ch.length;
 	}
-	return { norm, at };
+}
+
+/** the reply's words as letters, each one tied back to its place in the page */
+function indexWords(host: HTMLElement): Index {
+	const at: Index['at'] = [];
+	let norm = '';
+	const walker = wordWalker(host);
+	for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null)
+		eachLetter(n.data, 0, n.data.length, (c, start, end) => {
+			norm += c;
+			at.push({ node: n as Text, start, end });
+		});
+	return { norm, at, host };
+}
+
+/** 🛰️ A59b · what each range was found on: her reply, and the letters it held then. a range is live: when the page
+ *  draws the words under it again (her reply finishing, each word's fade-in span giving way to plain text, a **bold**
+ *  closing as she writes), the browser moves its ends to where the old pieces were, and it quietly holds other words
+ *  (the line before, half her sentence) while it still looks whole */
+const meant = new WeakMap<Range, { host: HTMLElement; letters: string }>();
+
+/** the letters a range holds now, read as the index reads her words · ends moved out of her reply: none */
+function lettersIn(r: Range, host: HTMLElement): string {
+	let out = '';
+	const root = r.commonAncestorContainer;
+	if (!host.contains(root)) return out;
+	const one = root.nodeType === Node.TEXT_NODE;
+	const walker = one ? null : wordWalker(host, root);
+	const texts: Text[] = [];
+	if (one) {
+		const skip = (root as Text).parentElement?.closest(SKIP);
+		if (!(skip && host.contains(skip))) texts.push(root as Text);
+	} else for (let n = walker!.nextNode(); n; n = walker!.nextNode()) if (r.intersectsNode(n)) texts.push(n as Text);
+	for (const t of texts) {
+		const from = t === r.startContainer ? r.startOffset : 0;
+		const to = t === r.endContainer ? r.endOffset : t.data.length;
+		eachLetter(t.data, from, to, (c) => (out += c));
+	}
+	return out;
 }
 
 /** a sentence's letters, found at or after `from` (never before): near (within a little of `from`) for the
@@ -666,6 +698,7 @@ function rangeOf(ix: Index, pos: number, len: number): Range {
 	const range = document.createRange();
 	range.setStart(a.node, a.start);
 	range.setEnd(b.node, b.end);
+	meant.set(range, { host: ix.host, letters: lettersIn(range, ix.host) }); // 🛰️ A59b · read as it will be checked
 	return range;
 }
 
@@ -708,7 +741,7 @@ const trail = new Trail({
 
 // ── 🛰️ A50 · the trail's flight recorder (petal-trail-log.ts): every move, where her voice was, and why it moved ──
 const pend = new Set<TrailWhy>(); // what happened since the last move (a seek, a heal, a skip, her reply drawn again…)
-const RANK: TrailWhy[] = ['skip', 'seek', 'heal', 'remount', 'visibility'];
+const RANK: TrailWhy[] = ['skip', 'seek', 'heal', 'redrawn', 'remount', 'visibility'];
 let counted = { seq: -1, seeks: 0, heals: 0 };
 // where the lead was on its road before that road was laid again (a re-lay starts it at 0, hidden until pinned)
 let prior: { seq: number; mid: string | null; row: number; take: number; p: number; t: number } | null = null;
@@ -811,9 +844,13 @@ function clearFollower() {
 	lineFollowed = false;
 }
 
-/** a range still standing on the page (its words weren't drawn again under it) */
-const alive = (r: Range | null) =>
-	!!r && r.startContainer.isConnected && r.endContainer.isConnected && !r.collapsed;
+/** a range still standing on the page (its words weren't drawn again under it) · 🛰️ A59b · and still holding the
+ *  very letters it was found on: drawn again under it, its ends moved and it holds other words (it's found again) */
+const alive = (r: Range | null) => {
+	if (!r || !r.startContainer.isConnected || !r.endContainer.isConnected || r.collapsed) return false;
+	const m = meant.get(r);
+	return !m || lettersIn(r, m.host) === m.letters;
+};
 
 /** A35 · her reply was drawn again (a pick closing, the list keyed again) or its words re-rendered under her, or it
  *  left the page: looked at on the next frame, once the page has settled */
@@ -838,7 +875,8 @@ function relocate() {
 		return;
 	}
 	keepPrior(); // 🛰️ A50 · where the lead was, before it's found again
-	pend.add('remount');
+	// 🛰️ A59b · the same reply, its words drawn again under her sentence (the range holds other words now): redrawn
+	pend.add(host === s.host && s.range?.startContainer.isConnected ? 'redrawn' : 'remount');
 	shown = null;
 	resync();
 }
@@ -907,6 +945,7 @@ function follow(s: Sounding) {
 	if (s.kind === 'line') return lineFollow(s);
 	slipped(s); // 🛰️ A50 · the lead behind where it was last seen on its road, with no move of ours: recorded
 	if (s.skip) markSkip(s.skip);
+	skipsMoved(); // 🛰️ A59b
 	const row = s.row;
 	if (!row) {
 		// between two sentences (or a line the voice gave up): the lead fades, what it left finishes falling
@@ -1383,15 +1422,23 @@ function traceKey(e: KeyboardEvent) {
 }
 
 // ── 🧵 A46 · a line the voice gave up: a dotted pink underline under its words (said, never a silent stop) ──────
-const skipRanges: Range[] = [];
-function markSkip(k: VoiceSkip) {
+const skipRanges: { k: VoiceSkip; range: Range | null }[] = [];
+/** where a line the voice gave up stands in her reply now (only a copy she can see) */
+function skipRange(k: VoiceSkip): Range | null {
 	const r = replies.seen(k.mid ?? '');
 	const host = r?.words();
-	if (!r || !host?.isConnected) return;
-	const f = place(host, r.content(), k.idx, k.text);
-	if (!f) return;
-	skipRanges.push(f.range);
+	if (!r || !host?.isConnected) return null;
+	return place(host, r.content(), k.idx, k.text)?.range ?? null;
+}
+function markSkip(k: VoiceSkip) {
+	const range = skipRange(k);
+	if (!range) return;
+	skipRanges.push({ k, range });
 	paintSkips();
+}
+/** 🛰️ A59b · her words drawn again under an underline: it's found again (never left under other words) */
+function skipsMoved() {
+	if (skipRanges.some((x) => !alive(x.range))) paintSkips();
 }
 function clearSkips() {
 	if (!skipRanges.length) return;
@@ -1409,7 +1456,10 @@ function paintSkips() {
 			'::highlight(petal-voice-skip){text-decoration:underline dotted rgb(255 120 192 / 0.8);text-decoration-thickness:2px;text-underline-offset:4px}';
 		document.head.appendChild(st);
 	}
-	const live = skipRanges.filter(alive);
+	// 🛰️ A59b · drawn again under it: found again · a line no longer on the page lets its underline go
+	for (const x of skipRanges) if (!alive(x.range)) x.range = skipRange(x.k);
+	for (let i = skipRanges.length - 1; i >= 0; i--) if (!skipRanges[i].range) skipRanges.splice(i, 1);
+	const live = skipRanges.map((x) => x.range).filter((x): x is Range => alive(x));
 	if (live.length) reg.set('petal-voice-skip', new H(...live));
 	else reg.delete('petal-voice-skip');
 }

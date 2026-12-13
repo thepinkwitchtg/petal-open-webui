@@ -1,5 +1,6 @@
 """🧪 page · picks read aloud never replay what she just heard (A55): every order of her 💗, desktop and phone · a
-stream that breaks in the left side and picks up under a new id: the record follows it (A54)"""
+stream that breaks in the left side and picks up under a new id: the record follows it (A54) · 🛰️ A59b · a pick in her
+prose read as it's written: the trail stays on each side's words (never laid again under other words, never back)"""
 
 import asyncio
 import sys
@@ -9,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from check import Suite  # noqa: E402
 from page import knobs, rhythm, run  # noqa: E402
+from trail_words import judge, redrawn, sample  # noqa: E402
 
 S = Suite('page · picks read aloud')
 
@@ -147,6 +149,24 @@ async def heal_mid_left_then_keep_left(p):
     return f"healed={healed} · {short(seen)[-1:]}"
 
 
+async def her_prose_read_on_its_words(p):
+    """🛰️ A59b · the trail replaying her words: a pick in her prose (bold, italics, an emoji in every sentence), each side
+    still being written as it's read · every road under its own sentence on both sides, the lead never back"""
+    await p.send("[[pick]] [[pickrich]] [[pace=120]] two little stories in my prose please")
+    a, b = await p.until(PAIR, 40, what="the pick")
+    await p.until(f"(t => t.state === 'playing' && t.part !== null && t.part >= 0)({THREAD})", 60, what="her voice")
+    rows = await sample(p, 90, until=lambda r: r.get("state") in ("ended", "idle"))
+    j = judge(rows)
+    read = {r["mid"] for r in rows if r.get("band") and r.get("state") == "playing"}
+    assert {a, b} <= read, f"both sides weren't read with the trail: {sorted(x[-6:] for x in read)}"
+    assert j["finishing"]["writing"] and j["finishing"]["written"], f"no side finished under her voice: {j['finishing']}"
+    assert not j["off"], f"{len(j['off'])} looks found the road under other words: {j['off'][:3]}"
+    assert not j["back"], f"the lead stepped back inside a sentence: {j['back'][:4]}"
+    glide = j["moving"] / max(1, j["moving"] + j["still"])
+    assert glide >= 0.9, f"the lead sat still between looks while she spoke ({j['still']} still, {j['moving']} gliding)"
+    return f"{j['judged']} looks · {j['sentences']} sentences · glide {glide:.2f} · found again {await redrawn(p)}×"
+
+
 SCENARIOS = [
     ("left heard, right playing → keep LEFT: stops, nothing replays", left_heard_keep_left),
     ("left heard, cue two → keep LEFT: stops, nothing replays", left_heard_cue_two_keep_left),
@@ -155,6 +175,7 @@ SCENARIOS = [
     ("left mid-sentence → keep LEFT: plays on, the right never read", neither_heard_keep_left),
     ("both heard → keep LEFT: nothing replays", both_heard_keep_each),
     ("a heal mid-left → keep LEFT once the right plays: nothing replays", heal_mid_left_then_keep_left),
+    ("her prose read as it's written: the trail stays on each side's words, never back", her_prose_read_on_its_words),
 ]
 
 knobs(pace={"petal": 30}, rtf={"petal": 0.2})

@@ -1,7 +1,8 @@
 """🧪 petal-regression · a stand-in model behind OWUI (OpenAI-compatible, vLLM-shaped where it matters)
 
-her message picks a script by a marker: [[single]] [[long]] [[tags]] [[pick]] [[echo]] [[think]] [[fail=500]]
-[[slowright=N]] (a pick's second side written N times slower) · [[pace=N]] ms between chunks. a pick's turn is asked
+her message picks a script by a marker: [[single]] [[long]] [[rich]] [[tags]] [[pick]] [[echo]] [[think]] [[fail=500]]
+[[slowright=N]] (a pick's second side written N times slower) · [[pickrich]] (a pick's sides in her prose, as [[rich]]
+writes it) · [[pace=N]] ms between chunks. a pick's turn is asked
 twice: the first ask gets the left words, the second the right. a task (any X-Petal-Kind, or a non-streamed ask of
 OWUI's own) gets a short line at once. like vLLM, a `vllm_xargs` value that isn't a string, number or list is refused
 with a 422 (ch. 11's wire truth). every ask is logged (headers + body) as one JSON line for the suites to read.
@@ -162,6 +163,16 @@ def knobs() -> dict:
         return {}
 
 
+RICH = ['amber', 'birch', 'coral', 'dahlia', 'ember', 'fern', 'garnet', 'hazel', 'iris', 'jade', 'kelp', 'lilac', 'maple',
+        'nectar', 'opal']
+PICK_RICH = (['quartz', 'ruby', 'sage'], ['tulip', 'umber', 'violet', 'willow'])  # 🛰️ A59b · a pick's sides, in her prose
+
+
+def prose(w: str) -> str:
+    return (f'{w.capitalize()} opens a **soft pink** line where the *lantern* glows over the quiet river, '
+            f'and the orchard hums 💗 until it settles in {w}close.')
+
+
 SCRIPTS = {
     'single': ['The garden wakes in a slow pink light this morning.',
                "Every petal holds a drop of the night's rain, and the rain holds the sky.",
@@ -184,6 +195,10 @@ SCRIPTS = {
              'And she smiles, the story whole.'],
     'long': [f'This is sentence number {i} of a long and patient reply, read aloud for the trail to follow.'
              for i in range(1, 21)],
+    # 🛰️ A59b · her prose as Petal writes it: bold, italics and an emoji in each sentence (a sentence spans several of
+    # the page's text pieces, each word its own fade-in piece while it's written), three sentences a paragraph · each
+    # sentence opens on its own word and closes on another (the trail's checks find a sentence's words by them)
+    'rich': [prose(w) + ('\n\n' if i % 3 == 2 else '') for i, w in enumerate(RICH)],
 }
 turns: dict[str, int] = {}
 MODELS = [{'id': 'stub', 'object': 'model', 'owned_by': 'stand-in', 'created': 0, 'max_model_len': 32768},
@@ -214,14 +229,17 @@ def script(last: str, body: dict) -> tuple[list[str], float]:
         return [f'echo system={sha12(system)} n={len(msgs)} roles={roles} '
                 f'thinking={(body.get("chat_template_kwargs") or {}).get("enable_thinking")} '
                 f'max={body.get("max_tokens")} seed={body.get("seed")} temp={body.get("temperature")}'], pace
-    for name in ('single', 'tags', 'long'):
+    for name in ('single', 'tags', 'long', 'rich'):
         if f'[[{name}]]' in last:
             return SCRIPTS[name], pace
     if '[[pick]]' in last:
         n = turns.get(last, 0)
         turns[last] = n + 1
         slow = re.search(r'\[\[slowright=(\d+)\]\]', last)
-        return SCRIPTS['left' if n % 2 == 0 else 'right'], pace * (float(slow.group(1)) if slow and n % 2 else 1.0)
+        lines = SCRIPTS['left' if n % 2 == 0 else 'right']
+        if '[[pickrich]]' in last:  # 🛰️ A59b · each side in her prose (bold, italics, an emoji in every sentence)
+            lines = [prose(w) for w in PICK_RICH[n % 2]]
+        return lines, pace * (float(slow.group(1)) if slow and n % 2 else 1.0)
     if '[[think]]' in last:
         return ['<think>a quiet thought first</think>She answers after thinking.'], pace
     return ['A small answer from the stand-in.', 'It has two sentences.'], pace
