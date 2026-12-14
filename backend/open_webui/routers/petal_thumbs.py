@@ -63,6 +63,8 @@ door too, quietly, beside her thumbs:
     POST /api/v1/petal/thumbs  { chat_id, message_id, annotation: {}, fusion: 'flowing' | 'mixed' | 'off' }
          → { feedback_id, created, score, changes }
 
+    GET  /api/v1/petal/fusion/audit?days=N   (admin) → A61 · how the moons have grown, numbers only, changes nothing
+
 - her moon: a `petal_fusion` row (one per reply: data = the score with its provenance, meta = chat, reply, turn), no
   snapshot. a change replaces the score and keeps the one it replaced in `history`; the same moon again changes
   nothing. the reply's stamp learns the score. only under a reply that was asked; temporary chats keep no moons.
@@ -440,6 +442,19 @@ async def fusion_rate(on: bool = True, start: int = petal_fusion.START, floor: i
         'half_days': petal_fusion.HALF_DAYS,
         'weight_floor': petal_fusion.W_FLOOR,
     }
+
+
+@router.get('/fusion/audit')
+async def fusion_audit(days: int = 0, user=Depends(get_admin_user)):
+    """🌕 A61 · how the moons have grown, numbers only (utils/petal_fusion_audit.py): how often the moon showed, how
+    often she answered, what followed a flowing moon · days=0: since her first moon · reads only, changes nothing"""
+    from open_webui.utils import petal_fusion_audit as audit
+
+    chats, rows = await audit.load(user.id)
+    got = await petal_fusion.moons(user.id)
+    ui = (user.settings.ui if getattr(user, 'settings', None) else None) or {}
+    return audit.audit(chats, rows, days=max(0, int(days or 0)), rules=ui.get('petalFusion'),
+                       learner=petal_fusion.learned(got['results']))
 
 
 @router.get('/thumbs/thanks')

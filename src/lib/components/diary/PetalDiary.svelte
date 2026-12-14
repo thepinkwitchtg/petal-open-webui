@@ -187,6 +187,8 @@
 	const pick = (it: DiaryItem & { type: 'orbit' }, o: 'held' | 'leaked') =>
 		act(() => setOutcome(it.id, it.outcome === o ? null : o));
 
+	// A61 · the chat opens on the path she chose: a reply on it is scrolled to, one on another branch is asked
+	// about first (Chat.svelte), and nothing is saved
 	const jump = (it: { chat_id: string | null; message_id: string | null }) =>
 		it.chat_id && goto(`/c/${it.chat_id}${it.message_id ? `#${it.message_id}` : ''}`);
 
@@ -413,7 +415,7 @@
 								>
 								{#if !it.outcome}<span class="pd-dim">open</span>{/if}
 								<span class="pd-grow"></span>
-								{#if it.chat_id}<button class="pd-jump" on:click={() => jump(it)}>the reply ↗</button>{/if}
+								{#if it.chat_id}<button class="pd-jump" data-petal-jump={it.message_id ?? ''} on:click={() => jump(it)}>the reply ↗</button>{/if}
 							</div>
 						{:else if it.type === 'climax'}
 							<div class="pd-mark">
@@ -426,7 +428,7 @@
 									{#if it.quality}<span class="pd-tag">{QUALITY[it.quality] ?? it.quality}</span>{/if}
 									{#if it.after}<span class="pd-dim">after: {it.after}</span>{/if}
 									<span class="pd-grow"></span>
-									{#if it.chat_id}<button class="pd-jump" on:click={() => jump(it)}>the reply ↗</button>{/if}
+									{#if it.chat_id}<button class="pd-jump" data-petal-jump={it.message_id ?? ''} on:click={() => jump(it)}>the reply ↗</button>{/if}
 								</div>
 							{/if}
 						{:else if it.type === 'trip'}

@@ -28,8 +28,6 @@
 	import { arrivalOf } from '$lib/utils/petal-twin';
 	import { speedOf, type TypeSpeed } from '$lib/utils/petal-type';
 	import {
-		FLOOR_CHOICES,
-		START_CHOICES,
 		fusionRate,
 		fusionRules,
 		readLine,
@@ -193,14 +191,20 @@
 		saveSettings({ petalFusion: fusion });
 		void loadFusionNow();
 	};
-	// her own number stays a choice even when it isn't one of the usual ones (set elsewhere, another device)
+	// her own number stays a choice even when it isn't one of the usual ones (set elsewhere, another device) · the
+	// pictures' count keeps its menu (A58); the moon's two numbers are freeform since A61
 	const choices = (usual: number[], hers: number, from = 1) =>
 		[...new Set([...usual, hers])]
 			.filter((n) => n >= from)
 			.sort((a, b) => a - b)
 			.map((n) => ({ value: String(n), label: `${n}` }));
-	$: startGroups = [{ items: choices(START_CHOICES, fusion.start) }];
-	$: floorGroups = [{ items: choices(FLOOR_CHOICES, fusion.floor, fusion.start) }];
+	// A61 · her numbers are freeform: a typed value becomes a whole number held inside its range (1 to 100 at
+	// first, 1 to 500 calming, and a floor never below the start); an empty or unreadable field keeps the number it
+	// had. the field then shows what was kept
+	const wholeIn = (raw: string, had: number, lo: number, hi: number) => {
+		const n = Math.round(Number(raw));
+		return String(raw).trim() === '' || !Number.isFinite(n) ? had : Math.min(hi, Math.max(lo, n));
+	};
 	const moonsLine = (r: FusionRate) =>
 		[
 			`${$i18n.t('Now 1 in')} ${r.every}`,
@@ -870,29 +874,42 @@
 			let:labelId
 		>
 			<span slot="label">{$i18n.t('How often')}</span>
+			<!-- A61 · her own numbers, freeform (1 to 100 at first, up to 500 calming), kept inside their ranges on save -->
 			<div class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-600">
 				{$i18n.t('1 in')}
-				<PetalSelect
+				<input
 					id="petal-fusion-start"
-					ariaLabelledby={labelId}
-					value={String(fusion.start)}
-					groups={startGroups}
+					type="number"
+					inputmode="numeric"
+					min="1"
+					max="100"
+					step="1"
+					class={field}
+					value={fusion.start}
 					disabled={!fusion.on}
-					onChange={(v) => {
-						fusion = { ...fusion, start: Number(v) };
+					aria-labelledby={labelId}
+					on:change={(e) => {
+						fusion = { ...fusion, start: wholeIn(e.currentTarget.value, fusion.start, 1, 100) };
 						saveFusion();
+						e.currentTarget.value = String(fusion.start);
 					}}
 				/>
 				{$i18n.t('at first, calming to 1 in')}
-				<PetalSelect
+				<input
 					id="petal-fusion-floor"
-					ariaLabel={$i18n.t('calming to 1 in')}
-					value={String(fusion.floor)}
-					groups={floorGroups}
+					type="number"
+					inputmode="numeric"
+					min={fusion.start}
+					max="500"
+					step="1"
+					class={field}
+					value={fusion.floor}
 					disabled={!fusion.on}
-					onChange={(v) => {
-						fusion = { ...fusion, floor: Number(v) };
+					aria-label={$i18n.t('calming to 1 in')}
+					on:change={(e) => {
+						fusion = { ...fusion, floor: wholeIn(e.currentTarget.value, fusion.floor, 1, 500) };
 						saveFusion();
+						e.currentTarget.value = String(fusion.floor);
 					}}
 				/>
 			</div>

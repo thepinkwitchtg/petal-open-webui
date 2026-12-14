@@ -111,6 +111,7 @@
 	} from '$lib/stores/chatCache';
 
 	import { WEBUI_API_BASE_URL } from '$lib/constants';
+	import { latestLeafUnder, onPath } from '$lib/utils/petal-goto'; // 🌸 A61 · a goto never moves her selection
 
 	import {
 		resolveDefaultModelIds,
@@ -1690,6 +1691,8 @@
 		(!fullWidthTabs || mainChatActive)
 	) {
 		// 🌸 /c/<chat>#<message> (the diary's jumps) reveals a message just like ?message=
+		// A61 · and never moves her selection: on the path she chose it only scrolls there; on another branch it asks
+		// first (her yes shows that branch where she last wrote on it); nothing is saved either way
 		const target =
 			$page.url.searchParams.get('message') ||
 			(/^#[\w-]{8,}$/.test($page.url.hash) ? $page.url.hash.slice(1) : null);
@@ -1697,10 +1700,40 @@
 		if (target && history.messages[target] && key !== revealedSearchMessage) {
 			revealedSearchMessage = key;
 			autoScroll = false;
-			history.currentId = getDeepestChildId(history, target);
-			tick().then(() => messagesRef?.scrollToMessage(target));
+			if (onPath(history, target)) tick().then(() => messagesRef?.scrollToMessage(target));
+			else askElsewhere(chat.id, target);
 		} else if (!target) revealedSearchMessage = '';
 	}
+
+	// 🌸 A61 · a message on a branch she isn't on: said, and asked, before anything moves (the ask leaves with the
+	// chat it was about: another chat, or the page closing, lets it go)
+	let elsewhereFor: string | null = null;
+	$: if (elsewhereFor && chat?.id !== elsewhereFor) {
+		toast.dismiss('petal-elsewhere');
+		elsewhereFor = null;
+	}
+	onDestroy(() => elsewhereFor && toast.dismiss('petal-elsewhere'));
+	const askElsewhere = (chatOf: string, target: string) => {
+		elsewhereFor = chatOf;
+		toast($i18n.t('This one sits on another branch, not the one you are on.'), {
+			id: 'petal-elsewhere',
+			duration: Number.POSITIVE_INFINITY,
+			class: 'petal-elsewhere',
+			action: {
+				label: $i18n.t('Go to it'),
+				onClick: () => void goElsewhere(chatOf, target)
+			},
+			cancel: { label: $i18n.t('Stay here'), onClick: () => (elsewhereFor = null) },
+			onDismiss: () => (elsewhereFor = null)
+		});
+	};
+	const goElsewhere = async (chatOf: string, target: string) => {
+		elsewhereFor = null;
+		if (chat?.id !== chatOf || !history.messages[target]) return;
+		history.currentId = latestLeafUnder(history, target); // shown, never saved: her next act writes it
+		await tick();
+		messagesRef?.scrollToMessage(target);
+	};
 
 	const showMessage = async (message, scroll = true, save = true) => {
 		const _chatId = JSON.parse(JSON.stringify($chatId));

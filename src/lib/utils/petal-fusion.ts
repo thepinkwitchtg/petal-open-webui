@@ -43,9 +43,7 @@ export type FusionStamp = {
 
 // ── her numbers (Settings → 🌸 Petal) ────────────────────────────────────────────────────────────────────────
 export type FusionRules = { on: boolean; start: number; floor: number };
-export const FUSION_DEFAULTS: FusionRules = { on: true, start: 5, floor: 25 };
-export const START_CHOICES = [3, 5, 8, 12];
-export const FLOOR_CHOICES = [15, 25, 40, 60];
+export const FUSION_DEFAULTS: FusionRules = { on: true, start: 5, floor: 25 }; // A61 · freeform numbers in her settings
 
 const whole = (v: unknown, lo: number, hi: number): number | null =>
 	typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
