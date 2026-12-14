@@ -130,6 +130,22 @@ class Api:
         p = Path(self.state.get('decide_log') or '/nonexistent')
         return len(p.read_text().splitlines()) if p.exists() else 0
 
+    def stand_knobs(self, which: str, **k) -> None:
+        """😴 A61b / 🌿 A61c · a stand-in's knobs (`sleep`: guess · health · label · `ledger`: known · mode)"""
+        p = Path(self.state[f'{which}_knobs'])
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(k))
+
+    def stand_log(self, which: str, since: int = 0) -> list[dict]:
+        p = Path(self.state.get(f'{which}_log') or '/nonexistent')
+        if not p.exists():
+            return []
+        return [json.loads(x) for x in p.read_text().splitlines()[since:] if x.strip()]
+
+    def stand_mark(self, which: str) -> int:
+        p = Path(self.state.get(f'{which}_log') or '/nonexistent')
+        return len(p.read_text().splitlines()) if p.exists() else 0
+
     def ui(self, **k) -> dict:
         """her ui settings, merged (A58: petalPictures, petalFusion…) · → what she has now"""
         cur = (self.get('/api/v1/users/user/settings').json or {}).get('ui') or {}
@@ -146,7 +162,8 @@ class Api:
         """a plain user beside the stand-in admin (for the doors that refuse everyone but her) → its token"""
         if self.state.get('user_token'):
             return self.state['user_token']
-        cred = {'email': f'iris-{int(time.time())}@example.test', 'password': 'stand-in-Iris-pass-1', 'name': 'Iris Stand-in'}
+        # a name of her own each time: two suites asking within the same second never collide (A61c found it)
+        cred = {'email': f'iris-{time.time_ns()}@example.test', 'password': 'stand-in-Iris-pass-1', 'name': 'Iris Stand-in'}
         r = self.post('/api/v1/auths/add', {**cred, 'role': 'user'})
         assert r.status == 200, r
         tok = self.post('/api/v1/auths/signin', {'email': cred['email'], 'password': cred['password']}, token=None).json['token']

@@ -35,6 +35,7 @@
 		type FusionRules
 	} from '$lib/utils/petal-fusion';
 	import { AFTER_CHOICES, picturesPrefs, type PicturesPrefs } from '$lib/utils/petal-pictures'; // 🖼️ A58
+	import { WINDOW_RANGE, sleepRules, sleepStatus, type SleepRules, type SleepStatus } from '$lib/utils/petal-sleep'; // 😴 A61b
 	import Switch from '$lib/components/common/Switch.svelte';
 	import ValveText from '$lib/components/common/Valves/ValveText.svelte';
 	import { getTitleAsk, letGoTitleAsk, putTitleAsk, type TitleAsk } from '$lib/apis/petal-titles';
@@ -205,6 +206,29 @@
 		const n = Math.round(Number(raw));
 		return String(raw).trim() === '' || !Number.isFinite(n) ? had : Math.min(hi, Math.max(lo, n));
 	};
+	// 😴 A61b · the sleep check: on or off, and her window in minutes (empty: the watcher's own), numbers from the rig
+	let sleep: SleepRules = sleepRules($settings);
+	let sleepNow: SleepStatus | null = null;
+	const loadSleepNow = async () => (sleepNow = keeper ? await sleepStatus(localStorage.token) : null);
+	const saveSleep = () => {
+		sleep = sleepRules({ petalSleepCheck: sleep });
+		saveSettings({ petalSleepCheck: sleep });
+		void loadSleepNow();
+	};
+	const sleepLine = (r: SleepStatus) => {
+		const c = r.counts ?? {};
+		const watcher = r.watcher?.why
+			? `${$i18n.t('the watcher')}: ${r.watcher.why}`
+			: r.watcher?.guess
+				? `${$i18n.t('its latest guess')}: ${r.watcher.guess.said} · ${Math.round((r.watcher.guess.p ?? 0) * 100)} %`
+				: $i18n.t('no guess yet');
+		return [
+			watcher,
+			`${c.asked ?? 0} ${$i18n.t('asked')} · ${c.right ?? 0} ${$i18n.t('right')} · ${c.wrong ?? 0} ${$i18n.t('wrong')}`,
+			`${c.measured ?? 0} ${$i18n.t('measured wrong')}`,
+			...(c.waiting ? [`${c.waiting} ${$i18n.t('waiting for the watcher')}`] : [])
+		].join(' · ');
+	};
 	const moonsLine = (r: FusionRate) =>
 		[
 			`${$i18n.t('Now 1 in')} ${r.every}`,
@@ -236,6 +260,7 @@
 		if (keeper) void loadAsk(); // 📜 A53
 		void loadHome(); // 💗 A54
 		void loadFusionNow();
+		void loadSleepNow(); // 😴 A61b
 	});
 
 	// 🍒 A38 · her cue words before each side of a pick read aloud (synced; empty: no cue)
@@ -924,6 +949,66 @@
 	</UserSettingSection>
 
 	{#if keeper}
+		<UserSettingSection title={$i18n.t('😴 The sleep check · was the watcher right?')}>
+			<UserSettingRow
+				description={$i18n.t(
+					'When the sleep watcher guesses you’re asleep, the next reply carries a small check: its guess and how sure, right or wrong in one tap. If you write within its window, the rig tells it wrong for you (you were awake); your own tap always outranks that. Petal never sees it.'
+				)}
+				let:labelId
+			>
+				<span slot="label">{$i18n.t('Ask whether the watcher was right')}</span>
+				<Switch
+					ariaLabelledbyId={labelId}
+					ariaLabel={$i18n.t('Ask whether the watcher was right')}
+					bind:state={sleep.on}
+					on:change={saveSleep}
+				/>
+			</UserSettingRow>
+
+			<UserSettingRow
+				description={$i18n.t(
+					'A message of yours this soon after its guess means you were awake. Empty: the watcher’s own window.'
+				)}
+				let:labelId
+			>
+				<span slot="label">{$i18n.t('Awake if you write within')}</span>
+				<div class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-600">
+					<input
+						id="petal-sleep-window"
+						type="number"
+						inputmode="numeric"
+						min={WINDOW_RANGE[0]}
+						max={WINDOW_RANGE[1]}
+						step="1"
+						class={field}
+						value={sleep.window_min ?? ''}
+						placeholder={String(sleepNow?.watcher?.window_min ?? 15)}
+						disabled={!sleep.on}
+						aria-labelledby={labelId}
+						on:change={(e) => {
+							const raw = e.currentTarget.value;
+							const n = Math.round(Number(raw));
+							sleep = {
+								...sleep,
+								window_min:
+									String(raw).trim() === '' || !Number.isFinite(n)
+										? null
+										: Math.min(WINDOW_RANGE[1], Math.max(WINDOW_RANGE[0], n))
+							};
+							saveSleep();
+							e.currentTarget.value = sleep.window_min == null ? '' : String(sleep.window_min);
+						}}
+					/>
+					{$i18n.t('minutes of its guess')}
+				</div>
+			</UserSettingRow>
+
+			<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-sleep-line>
+				{#if sleepNow}{sleepLine(sleepNow)} ·{/if}
+				{$i18n.t('One check per guess, never inside a pick, in temporary or internal chats.')}
+			</p>
+		</UserSettingSection>
+
 		<UserSettingSection title={$i18n.t('🍒 Arms · two replies that differ only in pull')}>
 			<UserSettingRow
 				description={$i18n.t(

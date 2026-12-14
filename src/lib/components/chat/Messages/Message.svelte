@@ -12,6 +12,7 @@
 	import MultiResponseMessages from './MultiResponseMessages.svelte';
 	import PetalPick from './PetalPick.svelte'; // 🍒 A29 · two replies, one tap
 	import PetalFusion from './PetalFusion.svelte'; // 🌕 A34 · the fusion check: three moons, now and then
+	import PetalSleepCheck from './PetalSleepCheck.svelte'; // 😴 A61b · the sleep watcher's guess, right or wrong
 	import { endLine, openPick, pickGlow, pickGlowOn, revealOf } from '$lib/utils/petal-pick';
 	import { petalHand } from '$lib/utils/petal-hands'; // 🖐️ A59 · her hands: the key e, the aside mark
 	import ResponseMessage from './ResponseMessage.svelte';
@@ -210,6 +211,10 @@
 			{#if !compactPreview && !readOnly && history.messages[messageId]?.petal_fusion}
 				<!-- 🌕 A34 · a fusion check asked under this reply: its card, then her tiny moon (never in a pick) -->
 				<PetalFusion {chatId} message={history.messages[messageId]} />
+			{/if}
+			{#if !compactPreview && !readOnly && history.messages[messageId]?.petal_sleep}
+				<!-- 😴 A61b · the sleep watcher thought she was asleep: right or wrong (never in a pick) -->
+				<PetalSleepCheck {chatId} message={history.messages[messageId]} />
 			{/if}
 		{:else}
 			{#key messageId}

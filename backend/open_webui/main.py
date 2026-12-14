@@ -164,6 +164,7 @@ from open_webui.routers import petal_titles  # 📜 Petal names her chats, and t
 from open_webui.routers import petal_homecoming  # 💗 the slider comes home after a pause (A54)
 from open_webui.routers import petal_ask  # 🚪 one door for every Petal app: ask the real Petal (A56)
 from open_webui.routers import petal_pictures  # 🖼️ pictures in long chats: her notes, the pin (A58)
+from open_webui.routers import petal_sleep  # 😴 the sleep check under a reply (A61b)
 from open_webui.utils import petal_hush_guard  # 🌸 A49 · names an older hush block than the page needs, at boot
 from open_webui.utils import petal_temp_chats  # 🧪 contract 0's times-only counter
 from open_webui.utils import petal_gentle_stop  # 🌙 contract 8 · the outlet waits while Petal is tucked in
@@ -885,6 +886,7 @@ app.include_router(petal_titles.router, prefix='/api/v1/petal', tags=['petal'])
 app.include_router(petal_homecoming.router, prefix='/api/v1/petal', tags=['petal'])  # 💗 A54 · the slider comes home
 app.include_router(petal_ask.router, prefix='/api/v1/petal', tags=['petal'])  # 🚪 A56 · one door for every Petal app
 app.include_router(petal_pictures.router, prefix='/api/v1/petal', tags=['petal'])  # 🖼️ A58 · pictures in long chats
+app.include_router(petal_sleep.router, prefix='/api/v1/petal', tags=['petal'])  # 😴 A61b · the sleep check
 petal_titles_core.at_boot()  # 📜 A53 · her titles' store, and when they began to grow
 petal_hush_guard.check_at_boot()  # 🌸 A49 · tasks.py's hush block vs the page's hush.js, said in the log
 app.include_router(notes.router, prefix='/api/v1/notes', tags=['notes'])

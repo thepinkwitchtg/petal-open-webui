@@ -88,6 +88,7 @@
 	} from '$lib/utils/petal-pick'; // 🍒 A29 · A29b · A30 · A30b · A52
 	import { endPick, getOffer, stopPickSide } from '$lib/apis/petal-shelf'; // 🍒 A30b · picks that come to her · A52 · why one ended
 	import { askFusion, fusionRules } from '$lib/utils/petal-fusion'; // 🌕 A34 · the fusion check
+	import { askSleep, sleepRules } from '$lib/utils/petal-sleep'; // 😴 A61b · the sleep check
 	import { refreshChatList, refreshFolderChatLists, setChatTitle } from '$lib/stores/chatList';
 	import { updateFolderById } from '$lib/apis/folders';
 	import {
@@ -4314,6 +4315,22 @@
 				const reply = stamp && $chatId === _chatId ? history.messages[responseMessageId] : null;
 				if (!reply || reply.petal_fusion) return;
 				reply.petal_fusion = stamp;
+				history = history;
+			});
+		// 😴 A61b · the sleep watcher's latest guess said asleep: this finished reply may carry its check (the rig decides,
+		// once per guess) · admin only, never inside an open pick
+		if (
+			_chatId &&
+			!$temporaryChat &&
+			!isTemporaryChatId(_chatId) &&
+			$user?.role === 'admin' &&
+			sleepRules($settings).on &&
+			!openPick(history, responseMessageId)
+		)
+			void askSleep(localStorage.token, _chatId, responseMessageId).then((stamp) => {
+				const reply = stamp && $chatId === _chatId ? history.messages[responseMessageId] : null;
+				if (!reply || reply.petal_sleep) return;
+				reply.petal_sleep = stamp;
 				history = history;
 			});
 	};

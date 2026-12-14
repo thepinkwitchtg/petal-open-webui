@@ -5,7 +5,8 @@
     python3 petal-regression/replica/up.py state                            → the running replica's state (json)
 
 everything lives in a throwaway root (her data is never read: HOME, DATA_DIR and Petal-App-Data are the root's own),
-on high ports (OWUI 18080 · voice 18100 · model 18200 · the arms' decision service 18300, A60). the admin is a stand-in
+on high ports (OWUI 18080 · voice 18100 · model 18200 · the arms' decision service 18300, A60 · the sleep watcher
+18400, A61b · the ledger's review door 18500, A61c). the admin is a stand-in
 with a random password.
 """
 
@@ -85,6 +86,15 @@ def up(py: str | None = None, root: str | None = None) -> dict:
         'PETAL_DECIDE_URL': f"http://127.0.0.1:{PORTS['decide']}",
         'STAND_DECIDE_KNOBS': str(base_root / 'decide-standin' / 'knobs.json'),
         'STAND_DECIDE_LOG': str(base_root / 'decide-standin' / 'asks.jsonl'),
+        # 😴 A61b · the sleep check reads a stand-in watcher (no guess until a suite sets its knobs)
+        'PETAL_SLEEP_URL': f"http://127.0.0.1:{PORTS['sleep']}",
+        'STAND_SLEEP_KNOBS': str(base_root / 'sleep-standin' / 'knobs.json'),
+        'STAND_SLEEP_LOG': str(base_root / 'sleep-standin' / 'requests.jsonl'),
+        # 🌿 A61c · her picks in the path review reach a stand-in ledger door, with a stand-in admin key
+        'PETAL_LEDGER_URL': f"http://127.0.0.1:{PORTS['ledger']}",
+        'PETAL_LEDGER_ADMIN_KEY': 'stand-in-ledger-key',
+        'STAND_LEDGER_KNOBS': str(base_root / 'ledger-standin' / 'knobs.json'),
+        'STAND_LEDGER_LOG': str(base_root / 'ledger-standin' / 'reviews.jsonl'),
         'ENABLE_OPENAI_API': 'true',
         'OPENAI_API_BASE_URL': f"http://127.0.0.1:{PORTS['model']}/v1",
         'OPENAI_API_KEY': 'stand-in',
@@ -110,6 +120,11 @@ def up(py: str | None = None, root: str | None = None) -> dict:
     pids['decide'] = subprocess.Popen([py, str(HERE / 'replica' / 'stand_decide.py'), str(PORTS['decide'])], env=env,
                                       stdout=open(logs / 'decide.log', 'w'), stderr=subprocess.STDOUT,
                                       start_new_session=True).pid
+    for name, script in (('sleep', 'stand_sleep.py'), ('ledger', 'stand_ledger.py')):
+        (base_root / f'{name}-standin').mkdir(parents=True, exist_ok=True)
+        pids[name] = subprocess.Popen([py, str(HERE / 'replica' / script), str(PORTS[name])], env=env,
+                                      stdout=open(logs / f'{name}.log', 'w'), stderr=subprocess.STDOUT,
+                                      start_new_session=True).pid
     pids['owui'] = subprocess.Popen([py, '-m', 'uvicorn', 'open_webui.main:app', '--host', '127.0.0.1', '--port',
                                      str(PORTS['owui']), '--forwarded-allow-ips', '*'], cwd=str(FORK / 'backend'), env=env,
                                     stdout=open(logs / 'owui.log', 'w'), stderr=subprocess.STDOUT,
@@ -131,6 +146,8 @@ def up(py: str | None = None, root: str | None = None) -> dict:
           'model_log': env['STUB_MODEL_LOG'], 'voice_log': env['FAKE_VOICE_LOG'], 'voice_knobs': env['FAKE_VOICE_KNOBS'],
           'model_knobs': env['STUB_MODEL_KNOBS'],
           'decide_knobs': env['STAND_DECIDE_KNOBS'], 'decide_log': env['STAND_DECIDE_LOG'],
+          'sleep_knobs': env['STAND_SLEEP_KNOBS'], 'sleep_log': env['STAND_SLEEP_LOG'],
+          'ledger_knobs': env['STAND_LEDGER_KNOBS'], 'ledger_log': env['STAND_LEDGER_LOG'],
           'app': str(base_root / 'app'), 'build': env.get('FRONTEND_BUILD_DIR'), 'made_root': made}
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(st, indent=1))

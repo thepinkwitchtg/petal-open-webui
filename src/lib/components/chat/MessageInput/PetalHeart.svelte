@@ -25,6 +25,7 @@
 	import { settings, showSettings } from '$lib/stores';
 	import { audioRoute, autoMode, earphones, followRoute, isPhone, setAutoMode, setEarphones, type AutoMode } from '$lib/utils/petal-autoplay';
 	import { fusionRules } from '$lib/utils/petal-fusion';
+	import { sleepRules } from '$lib/utils/petal-sleep'; // 😴 A61b · the sleep check's row
 	import { pictureLine, pinPictures, type PictureState } from '$lib/utils/petal-pictures'; // 🖼️ A58
 	import { hands, holdsLine, loadHands } from '$lib/utils/petal-hands'; // 🖐️ A59 · what she holds now
 	import { isSavedChatId } from '$lib/utils/chatId';
@@ -141,6 +142,7 @@
 		else toast.error(said.text);
 	};
 	$: fusionOn = fusionRules($settings).on;
+	$: sleepOn = sleepRules($settings).on; // 😴 A61b
 	$: pickKey = formatChord($keybindings[Shortcut.ASK_PICK] ?? '');
 	$: modeKey = formatChord($keybindings[Shortcut.CYCLE_MODE] ?? '');
 	$: ways = [
@@ -274,6 +276,12 @@
 		} else toast.error($i18n.t('the pin could not be kept'));
 	};
 
+	// 😴 A61b · the sleep check on or off from the heart (her window stays as she set it in Settings → 🌸 Petal)
+	const setSleep = async (on: boolean) => {
+		const rules = { ...sleepRules($settings), on };
+		settings.set({ ...$settings, petalSleepCheck: rules } as unknown as typeof $settings);
+		await updateUserSettings(localStorage.token, { ui: { petalSleepCheck: rules } }).catch(() => null);
+	};
 	const setFusion = async (on: boolean) => {
 		const rules = { ...fusionRules($settings), on };
 		settings.set({ ...$settings, petalFusion: rules } as unknown as typeof $settings);
@@ -491,6 +499,21 @@
 				</button>
 				<span class="phh-pin-gap" aria-hidden="true"></span>
 			</div>
+
+			{#if admin}
+				<!-- 😴 A61b · the sleep check: a heart row, nothing in the bar -->
+				<div class="phh-row" data-petal-heart-row="sleep">
+					<button type="button" class="phh-go" data-petal-heart-go aria-pressed={sleepOn} on:click={() => setSleep(!sleepOn)}>
+						<span class="phh-ico" aria-hidden="true">😴</span>
+						<span class="phh-main">
+							<span class="phh-name">{$i18n.t('the sleep check')}</span>
+							<span class="phh-sub">{sleepOn ? $i18n.t('asks when the watcher thinks you sleep') : $i18n.t('off')}</span>
+						</span>
+						<span class="phh-switch" class:on={sleepOn} aria-hidden="true"></span>
+					</button>
+					<span class="phh-pin-gap" aria-hidden="true"></span>
+				</div>
+			{/if}
 
 			{#if savedChat}
 				<!-- 🖐️ A59 · what Petal holds now (messages · pictures · rough tokens): a quiet count, a tap reads it again -->

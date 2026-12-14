@@ -1136,7 +1136,8 @@ class ChatTable:
     PETAL_STAMPS = ('system', 'petal_state', 'petal_footnote', 'petal_mode', 'petal_pick',  # 🍒 A29: a pick's record
                     'petal_pick_end',  # 🍒 A52: why a pick ended unpicked (a page's save never drops it)
                     'petal_seen', 'petal_held',  # 🖐️ A58 her notes of her pictures · A59 what each reply held
-                    'petal_wore')  # 🍒 A60 · what each reply wore (the pull at its send, who chose it)
+                    'petal_wore',  # 🍒 A60 · what each reply wore (the pull at its send, who chose it)
+                    'petal_sleep')  # 😴 A61b · a reply's sleep check: the rig's copy wins (labels land there)
     # 🖐️ A59 · keys of the chat itself the server alone writes (her hands' events): a page's save never writes them,
     # never drops them; the server appends through append_petal_hands
     PETAL_CHAT_STAMPS = ('petal_hands',)

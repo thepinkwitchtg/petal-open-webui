@@ -87,6 +87,7 @@ from open_webui.utils import petal_lounge  # 🌊 A43 · the spoke-first line
 from open_webui.utils import petal_follow  # 🧵 A45 · her voice follows replies on the rig
 from open_webui.utils import petal_titles  # 📜 A53 · Petal names her chats as they grow
 from open_webui.utils import petal_homecoming  # 💗 A54 · the slider comes home after a pause
+from open_webui.utils import petal_sleep  # 😴 A61b · a turn of hers inside a sleep guess's window: she was awake
 from open_webui.utils import petal_pictures  # 🖼️ A58 · pictures in long chats
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.access_control.files import get_owner_accessible_folder_files
@@ -2466,6 +2467,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     variables = form_data.pop('variables', None)
     petal_memory.remember(form_data, metadata)  # 🪶 A52 · her words as she sent them, before any filter dresses them
     await petal_homecoming.on_turn(request, user, metadata, event_emitter)  # 💗 A54 · she's here: after a pause the 💗 slider comes home before any filter reads it
+    petal_sleep.turn(user, metadata)  # 😴 A61b · she's here: in the background, a guess that said asleep learns it
 
     # Process the form_data through the pipeline
     try:
