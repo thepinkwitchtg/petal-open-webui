@@ -88,6 +88,7 @@ from open_webui.utils import petal_follow  # 🧵 A45 · her voice follows repli
 from open_webui.utils import petal_titles  # 📜 A53 · Petal names her chats as they grow
 from open_webui.utils import petal_homecoming  # 💗 A54 · the slider comes home after a pause
 from open_webui.utils import petal_sleep  # 😴 A61b · a turn of hers inside a sleep guess's window: she was awake
+from open_webui.utils import petal_route_tag  # 🧭 A61c · which weights answered: meta.route, from her map
 from open_webui.utils import petal_pictures  # 🖼️ A58 · pictures in long chats
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.access_control.files import get_owner_accessible_folder_files
@@ -4337,7 +4338,8 @@ async def non_streaming_chat_response_handler(response, ctx):
                             metadata['message_id'],
                             {
                                 'done': True,
-                                'meta': {'response_ended_at': time.time()},
+                                # 🧭 A61c · the route this reply was served on (creative · everyday), when her map names it
+                                'meta': {'response_ended_at': time.time(), **petal_route_tag.stamp(request, response_data.get('selected_model_id') or ctx['form_data'].get('model'))},
                                 'role': 'assistant',
                                 'output': response_output,
                                 **({'usage': usage} if usage else {}),
@@ -6691,7 +6693,8 @@ async def streaming_chat_response_handler(response, ctx):
                         metadata['message_id'],
                         {
                             'done': True,
-                            'meta': {'response_ended_at': time.time()},
+                            # 🧭 A61c · the route this reply was served on (creative · everyday), when her map names it
+                            'meta': {'response_ended_at': time.time(), **petal_route_tag.stamp(request, form_data.get('model'))},
                             'output': current_output,
                             # Petal · resolved system (persona + two-room memory) → training capture.
                             # upstream renamed system_prompt → base_system_prompt (oct 9 'refac'), which

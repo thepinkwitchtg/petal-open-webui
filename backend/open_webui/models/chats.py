@@ -1143,6 +1143,13 @@ class ChatTable:
     PETAL_CHAT_STAMPS = ('petal_hands',)
 
     @staticmethod
+    def meta_route(message) -> str | None:
+        """🧭 A61c · the route a reply was served on (meta.route), else None"""
+        meta = message.get('meta') if isinstance(message, dict) else None
+        route = meta.get('route') if isinstance(meta, dict) else None
+        return route if isinstance(route, str) and route else None
+
+    @staticmethod
     def merge_history(existing_history: dict | None, incoming_history: dict | None) -> dict:
         existing = (existing_history or {}).get('messages') or {}
         incoming = (incoming_history or {}).get('messages') or {}
@@ -1152,6 +1159,12 @@ class ChatTable:
             if message_id not in incoming or not isinstance(old, dict):
                 return message
             stamps = {k: old[k] for k in ChatTable.PETAL_STAMPS if k in old and message.get(k) != old[k]}
+            # 🧭 A61c · the route a reply was served on lives in its meta (the ledger and the mirror read meta.route):
+            # the rig's copy wins there too, the rest of a page's meta stays the page's
+            route = ChatTable.meta_route(old)
+            if route is not None and ChatTable.meta_route(message) != route:
+                page_meta = message.get('meta') if isinstance(message.get('meta'), dict) else {}
+                stamps['meta'] = {**page_meta, 'route': route}
             return {**message, **stamps} if stamps else message
 
         merged = {
@@ -1230,7 +1243,8 @@ class ChatTable:
             existing_meta = existing_meta if isinstance(existing_meta, dict) else {}
             incoming_meta = message.get('meta')
             if isinstance(incoming_meta, dict):
-                if set(incoming_meta) <= {'voice', 'task_id', 'response_started_at', 'response_ended_at'}:
+                # Petal · 🧭 A61c: the route a reply was served on (meta.route) is kept like its timing
+                if set(incoming_meta) <= {'voice', 'task_id', 'response_started_at', 'response_ended_at', 'route'}:
                     message = {**message, 'meta': {**existing_meta, **incoming_meta}}
                 else:
                     message = {
@@ -1238,7 +1252,7 @@ class ChatTable:
                         'meta': {
                             **{
                                 key: existing_meta[key]
-                                for key in ('voice', 'task_id', 'response_started_at', 'response_ended_at')
+                                for key in ('voice', 'task_id', 'response_started_at', 'response_ended_at', 'route')
                                 if key in existing_meta
                             },
                             **incoming_meta,
