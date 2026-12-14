@@ -28,6 +28,10 @@
 		vowBrakes
 	} from '$lib/utils/petal-markers';
 	import SidebarIcon from '$lib/components/icons/Sidebar.svelte';
+	import PetalPathReview from './PetalPathReview.svelte'; // 🌿 A61c · her review of moved paths
+
+	// 🌿 A61c · the diary's two views: the stream, and her review of moved paths (?review=paths opens it)
+	let view: 'stream' | 'paths' = $page.url.searchParams.get('review') === 'paths' ? 'paths' : 'stream';
 
 	let items: DiaryItem[] = [];
 	let more = false;
@@ -244,8 +248,21 @@
 			</button>
 		{/if}
 		<h1 class="pd-title"><span class="pd-emoji">📔</span> diary</h1>
-		<span class="pd-dim">{items.length ? `${items.length}${more ? '+' : ''}` : ''}</span>
+		<span class="pd-dim">{items.length && view === 'stream' ? `${items.length}${more ? '+' : ''}` : ''}</span>
+		<span class="pd-grow"></span>
+		<button
+			class="pd-chip"
+			class:on={view === 'paths'}
+			aria-pressed={view === 'paths'}
+			data-petal-diary-view="paths"
+			title="chats whose path may have been moved by an old jump"
+			on:click={() => (view = view === 'paths' ? 'stream' : 'paths')}><span class="pd-emoji">🌿</span> moved paths</button
+		>
 	</header>
+
+	{#if view === 'paths'}
+		<PetalPathReview />
+	{:else}
 
 	{#if vow}
 		<section class="pd-vow" aria-label="your vow">
@@ -462,6 +479,7 @@
 
 	{#if more}
 		<button class="pd-chip pd-older" disabled={busy} on:click={() => act(() => load(true), false)}>older</button>
+	{/if}
 	{/if}
 </div>
 

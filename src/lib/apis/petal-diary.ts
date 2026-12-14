@@ -98,3 +98,41 @@ export const getDiaryStream = (
 
 export const postDiary = (token: string, body: Record<string, unknown>) =>
 	call<{ id: string }>(token, BASE, { method: 'POST', body: JSON.stringify(body) });
+
+// 🌿 A61c · her review of moved paths (utils/petal_path_review.py): cards, put back (dry by default), undo, keep
+export type PathSide = { id: string; role: 'user' | 'assistant' | null; preview: string; at: number | null };
+export type PathCard = {
+	chat_id: string;
+	title: string;
+	now: PathSide;
+	newest: PathSide;
+	siblings: boolean;
+	parent_id: string | null;
+	why: string[];
+};
+export type PathReview = {
+	cards: PathCard[];
+	recent: { chat_id: string; title: string; from_id: string; to_id: string; at: number }[];
+	totals: Record<string, number>;
+};
+export type PathPair = { state: 'sent' | 'refused' | 'waiting'; why?: string; pair_sha12: string } | null;
+
+export const getPathReview = (token: string) => call<PathReview>(token, `${BASE}/paths/review`);
+
+export const restorePaths = (token: string, chatIds: string[], dryRun = true) =>
+	call<{ results: { chat_id: string; ok: boolean; why?: string }[]; dry_run: boolean }>(token, `${BASE}/paths/restore`, {
+		method: 'POST',
+		body: JSON.stringify({ chat_ids: chatIds, dry_run: dryRun })
+	});
+
+export const undoPath = (token: string, chatId: string) =>
+	call<{ ok: boolean; current: string }>(token, `${BASE}/paths/undo`, {
+		method: 'POST',
+		body: JSON.stringify({ chat_id: chatId })
+	});
+
+export const keepPath = (token: string, chatId: string) =>
+	call<{ ok: boolean; pair: PathPair }>(token, `${BASE}/paths/keep`, {
+		method: 'POST',
+		body: JSON.stringify({ chat_id: chatId })
+	});
