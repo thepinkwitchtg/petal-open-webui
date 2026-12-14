@@ -166,6 +166,7 @@ from open_webui.routers import petal_ask  # 🚪 one door for every Petal app: a
 from open_webui.routers import petal_pictures  # 🖼️ pictures in long chats: her notes, the pin (A58)
 from open_webui.routers import petal_sleep  # 😴 the sleep check under a reply (A61b)
 from open_webui.routers import petal_route_tag  # 🧭 which weights answered a reply (A61c)
+from open_webui.routers import petal_replay  # 🔁 every reply can be replayed (A62)
 from open_webui.utils import petal_hush_guard  # 🌸 A49 · names an older hush block than the page needs, at boot
 from open_webui.utils import petal_temp_chats  # 🧪 contract 0's times-only counter
 from open_webui.utils import petal_gentle_stop  # 🌙 contract 8 · the outlet waits while Petal is tucked in
@@ -889,6 +890,7 @@ app.include_router(petal_ask.router, prefix='/api/v1/petal', tags=['petal'])  # 
 app.include_router(petal_pictures.router, prefix='/api/v1/petal', tags=['petal'])  # 🖼️ A58 · pictures in long chats
 app.include_router(petal_sleep.router, prefix='/api/v1/petal', tags=['petal'])  # 😴 A61b · the sleep check
 app.include_router(petal_route_tag.router, prefix='/api/v1/petal', tags=['petal'])  # 🧭 A61c · the route tag
+app.include_router(petal_replay.router, prefix='/api/v1/petal', tags=['petal'])  # 🔁 A62 · replay a reply
 petal_titles_core.at_boot()  # 📜 A53 · her titles' store, and when they began to grow
 petal_hush_guard.check_at_boot()  # 🌸 A49 · tasks.py's hush block vs the page's hush.js, said in the log
 app.include_router(notes.router, prefix='/api/v1/notes', tags=['notes'])
@@ -2098,6 +2100,8 @@ async def chat_completion(
                 ),
                 # 🍒 A60 · what this reply wears, stamped at its send (petal_pick.wore) · a continued reply keeps its first
                 **({} if metadata.get('assistant_message_id') else {petal_pick.WORE: {}}),
+                # 🔁 A62 · its seed, its request's sha and what it was sent with, stamped at its first send
+                **({} if metadata.get('assistant_message_id') else {'petal_replay': {}}),
             }
 
             # New replies were saved with their task; a continuation is saved before its task runs.
@@ -2187,6 +2191,7 @@ async def chat_completion(
         metadata['message_id'] = message_ids[0]['message_id']
         if not metadata.get('assistant_message_id'):  # 🍒 A60 · what it wears, stamped at its send (petal_pick.wore)
             metadata[petal_pick.WORE] = {}
+            metadata['petal_replay'] = {}  # 🔁 A62 · how it can be sent again, stamped at its first send
         try:
             if metadata['message_id']:
                 await continue_assistant_message(metadata['message_id'], message_ids[0]['meta'].get('task_id'))

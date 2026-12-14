@@ -36,6 +36,7 @@
 	} from '$lib/utils/petal-fusion';
 	import { AFTER_CHOICES, picturesPrefs, type PicturesPrefs } from '$lib/utils/petal-pictures'; // 🖼️ A58
 	import { WINDOW_RANGE, sleepRules, sleepStatus, type SleepRules, type SleepStatus } from '$lib/utils/petal-sleep'; // 😴 A61b
+	import { KEEP_RANGE, keepDaysOf, pruneReplay, replayStatus, sizeWords, type ReplayStatus } from '$lib/utils/petal-replay'; // 🔁 A62
 	import Switch from '$lib/components/common/Switch.svelte';
 	import ValveText from '$lib/components/common/Valves/ValveText.svelte';
 	import { getTitleAsk, letGoTitleAsk, putTitleAsk, type TitleAsk } from '$lib/apis/petal-titles';
@@ -229,6 +230,24 @@
 			...(c.waiting ? [`${c.waiting} ${$i18n.t('waiting for the watcher')}`] : [])
 		].join(' · ');
 	};
+	// 🔁 A62 · how long her replies' exact requests are kept: empty keeps everything (her gold), numbers from the rig
+	let keepDays: number | null = keepDaysOf($settings);
+	let replayNow: ReplayStatus | null = null;
+	let replayAsk: ReplayStatus | null = null; // what a typed keep would let go, before it's kept
+	const loadReplayNow = async () => (replayNow = keeper ? await replayStatus(localStorage.token).catch(() => null) : null);
+	const saveKeep = async (days: number | null) => {
+		keepDays = days;
+		await saveSettings({ petalReplay: { keep_days: days } });
+		if (days !== null) await pruneReplay(localStorage.token).catch(() => null);
+		replayAsk = null;
+		void loadReplayNow();
+	};
+	const replayLine = (r: ReplayStatus) =>
+		[
+			`${r.kept.toLocaleString()} ${$i18n.t(r.kept === 1 ? 'request kept' : 'requests kept')} · ${sizeWords(r.bytes)}`,
+			...(r.oldest_at ? [`${$i18n.t('since')} ${new Date(r.oldest_at * 1000).toLocaleDateString()}`] : []),
+			...(r.since_boot?.replays ? [`${r.since_boot.replays} ${$i18n.t('replayed since the rig started')}`] : [])
+		].join(' · ');
 	const moonsLine = (r: FusionRate) =>
 		[
 			`${$i18n.t('Now 1 in')} ${r.every}`,
@@ -261,6 +280,7 @@
 		void loadHome(); // 💗 A54
 		void loadFusionNow();
 		void loadSleepNow(); // 😴 A61b
+		void loadReplayNow(); // 🔁 A62
 	});
 
 	// 🍒 A38 · her cue words before each side of a pick read aloud (synced; empty: no cue)
@@ -1006,6 +1026,57 @@
 			<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-sleep-line>
 				{#if sleepNow}{sleepLine(sleepNow)} ·{/if}
 				{$i18n.t('One check per guess, never inside a pick, in temporary or internal chats.')}
+			</p>
+		</UserSettingSection>
+
+		<UserSettingSection title={$i18n.t('🔁 Replay · every reply can be sent again')}>
+			<UserSettingRow
+				description={$i18n.t(
+					'Each reply keeps the exact request it was sent (its system prompt as it was then, its seed), here on the rig only, never in the chat. Under a reply, replay on… sends it again on the names you pick, alone. Empty keeps every request.'
+				)}
+				let:labelId
+			>
+				<span slot="label">{$i18n.t('Keep requests for')}</span>
+				<div class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-600">
+					<input
+						id="petal-replay-keep"
+						type="number"
+						inputmode="numeric"
+						min={KEEP_RANGE[0]}
+						max={KEEP_RANGE[1]}
+						step="1"
+						class={field}
+						value={keepDays ?? ''}
+						placeholder={$i18n.t('all')}
+						aria-labelledby={labelId}
+						on:input={async (e) => {
+							const n = Math.round(Number(e.currentTarget.value));
+							replayAsk =
+								e.currentTarget.value.trim() === '' || !Number.isFinite(n) || n < KEEP_RANGE[0]
+									? null
+									: await replayStatus(localStorage.token, Math.min(KEEP_RANGE[1], n)).catch(() => null);
+						}}
+						on:change={(e) => {
+							const raw = e.currentTarget.value;
+							const n = Math.round(Number(raw));
+							const days =
+								String(raw).trim() === '' || !Number.isFinite(n) || n < KEEP_RANGE[0]
+									? null
+									: Math.min(KEEP_RANGE[1], n);
+							e.currentTarget.value = days === null ? '' : String(days);
+							void saveKeep(days);
+						}}
+					/>
+					{$i18n.t('days')}
+				</div>
+			</UserSettingRow>
+
+			<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-replay-line>
+				{#if replayNow}{replayLine(replayNow)} ·{/if}
+				{#if replayAsk?.would_let_go}
+					<span data-replay-would>{replayAsk.would_let_go.let_go.toLocaleString()} {$i18n.t('older requests would be let go')} ·</span>
+				{/if}
+				{keepDays === null ? $i18n.t('keeping every request') : `${$i18n.t('keeping the last')} ${keepDays} ${$i18n.t('days')}`}
 			</p>
 		</UserSettingSection>
 

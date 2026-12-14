@@ -95,6 +95,9 @@ def up(py: str | None = None, root: str | None = None) -> dict:
         'PETAL_LEDGER_ADMIN_KEY': 'stand-in-ledger-key',
         'STAND_LEDGER_KNOBS': str(base_root / 'ledger-standin' / 'knobs.json'),
         'STAND_LEDGER_LOG': str(base_root / 'ledger-standin' / 'reviews.jsonl'),
+        # 🔁 A62 · a replay waits for a shorter quiet here (her rig: 3 s), polled more often
+        'PETAL_REPLAY_QUIET_S': '0.6',
+        'PETAL_REPLAY_POLL_S': '0.2',
         'ENABLE_OPENAI_API': 'true',
         'OPENAI_API_BASE_URL': f"http://127.0.0.1:{PORTS['model']}/v1",
         'OPENAI_API_KEY': 'stand-in',

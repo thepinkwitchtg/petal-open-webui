@@ -87,7 +87,8 @@ WORE = 'petal_wore'  # each reply's stamp: the pull it wore, and who chose it
 
 # what the second reply's tool call says instead of running
 HELD = '🍒 a pick sibling never acts: this tool call was not run, so this reply stays a plain sibling'
-OWN = ('message_id', 'task_id', 'petal_pick', 'chat_context', WORE)  # what each sibling keeps of its own (A60: its stamp)
+OWN = ('message_id', 'task_id', 'petal_pick', 'chat_context', WORE,
+       'petal_replay')  # what each sibling keeps of its own (A60: its stamp · A62: its seed and its request's sha)
 # plain data in the metadata each sibling holds its own copy of (its rounds never reach the other's)
 PLAIN = (
     'variables',
@@ -974,6 +975,8 @@ def _dress(form_data: dict, metadata: dict, pick: dict, steer: Any) -> dict:
         seed = form_data.get('seed')
         hers = isinstance(seed, int) and not isinstance(seed, bool)
         form_data['seed'] = seed + 1 if hers else random.randrange(1, 2**31 - 1)
+        if not hers:  # 🔁 A62 · she asked for no seed: this side's was drawn, and its replay stamp says so
+            metadata['petal_replay_drawn'] = True
     if steer is not _KEEP:  # A30 · the one line: dress(form_data, metadata, steer=…)
         xargs = dict(form_data.get('vllm_xargs') or {}) if isinstance(form_data.get('vllm_xargs'), dict) else {}
         for key in SHORT_PULL:  # the pull is this one, whole: nothing else rides beside it (or for the other side)

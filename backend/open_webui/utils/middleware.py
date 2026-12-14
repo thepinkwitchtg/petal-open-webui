@@ -89,6 +89,7 @@ from open_webui.utils import petal_titles  # 📜 A53 · Petal names her chats a
 from open_webui.utils import petal_homecoming  # 💗 A54 · the slider comes home after a pause
 from open_webui.utils import petal_sleep  # 😴 A61b · a turn of hers inside a sleep guess's window: she was awake
 from open_webui.utils import petal_route_tag  # 🧭 A61c · which weights answered: meta.route, from her map
+from open_webui.utils import petal_replay  # 🔁 A62 · how a reply can be sent again (its stamp)
 from open_webui.utils import petal_pictures  # 🖼️ A58 · pictures in long chats
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.access_control.files import get_owner_accessible_folder_files
@@ -4316,6 +4317,7 @@ async def non_streaming_chat_response_handler(response, ctx):
                                 'output': response_output,
                                 'title': title,
                                 **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60 · its quiet mark
+                                **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                                 'has_upcoming_reply': save_to_chat
                                 and await has_upcoming_reply(
                                     request, user.id, metadata['chat_id'], metadata['message_id']
@@ -4347,6 +4349,7 @@ async def non_streaming_chat_response_handler(response, ctx):
                                 **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
                                 # 🍒 A60 · what it wore (the pull at its send, who chose it), stamped once
                                 **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),
+                                **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                             },
                         )
 
@@ -6683,6 +6686,7 @@ async def streaming_chat_response_handler(response, ctx):
                     # 🍒 A29 · a pick's reply tells the page its full record (seed, pull) for the pick's verdict
                     **({'petal_pick': metadata['petal_pick']} if metadata.get('petal_pick') else {}),
                     **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60 · its quiet mark
+                    **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                 }
 
                 if save_to_chat:
@@ -6718,6 +6722,7 @@ async def streaming_chat_response_handler(response, ctx):
                             **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
                             # 🍒 A60 · what it wore (the pull at its send, who chose it), stamped once
                             **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),
+                            **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                             **({'usage': usage} if usage else {}),
                         },
                     )
@@ -6796,6 +6801,7 @@ async def streaming_chat_response_handler(response, ctx):
                                 **({'usage': {**usage, 'incomplete': True}} if usage else {}),
                                 **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),  # 🖐️ A59
                                 **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60
+                                **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                             },
                         )
                     await clear_response_stream(request.app.state.redis, response_stream_task_id)

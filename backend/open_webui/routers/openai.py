@@ -52,6 +52,7 @@ from open_webui.utils import petal_eyes  # 👁 slice A10
 from open_webui.utils import petal_pick  # 🍒 A29b · one frame, sent twice
 from open_webui.utils import petal_kind  # 🏷️ A51 · hush and her Stream name themselves at the wellspring
 from open_webui.utils import petal_pictures  # 🖼️ A58b · each picture carries its name: the tower reads it once
+from open_webui.utils import petal_replay  # 🔁 A62 · every reply can be replayed (its seed, its exact request)
 from open_webui.utils.payload import (
     apply_model_params_to_body_openai,
     apply_system_prompt_to_body,
@@ -1643,6 +1644,8 @@ async def generate_chat_completion(
     if not is_responses:
         payload = petal_pictures.stamp_ids(payload, request_url)
 
+    # 🔁 A62 · a reply sent without a seed gets one drawn here (31 bits): every reply can be sent again
+    petal_replay.ensure_seed(metadata, payload)
     # 🍒 A29b · a pick's second reply sends the first one's exact request (its seed and pull its own),
     # and each reply's pick record learns what was sent (seed, pull, frame_sha)
     payload = await petal_pick.serve(metadata, payload)
@@ -1650,8 +1653,14 @@ async def generate_chat_completion(
 
     # 🌸👁 slice A10: serialized once, these exact bytes are sent, and her eyes keep them
     # (req_sha = sha256(bytes), the same hash petal-wellspring keeps at the source)
+    sent = payload
     payload = JSONCodec.dumps(payload).encode('utf-8')
     petal_eyes.see(metadata, payload, model=form_data.get('model'), url=request_url)
+    # 🔁 A62 · the reply's stamp (seed, model, params, wore, request_sha) and its exact request, kept on the rig
+    replay_sha = petal_replay.keep(
+        metadata, sent, payload, url_idx=idx, url=url, request_url=request_url, user=user,
+        direct=tether_model is None and not is_responses and not api_config.get('azure') and api_config.get('provider') != 'azure',
+    )
 
     r = None
     streaming = False
@@ -1715,7 +1724,10 @@ async def generate_chat_completion(
 
             streaming = True
             return StreamingResponse(
-                stream_wrapper(r, relay),
+                # 🔁 A62 · a kept reply's stream passes through untouched; what came back is kept beside its request
+                petal_replay.tee(stream_wrapper(r, relay), replay_sha, (metadata or {}).get('message_id'))
+                if replay_sha
+                else stream_wrapper(r, relay),
                 status_code=r.status,
                 headers=_clean_proxy_headers(r.headers),
             )
@@ -1747,6 +1759,7 @@ async def generate_chat_completion(
             if is_responses and isinstance(response, dict):
                 response = convert_responses_result(response)
 
+            petal_replay.original_whole(replay_sha, (metadata or {}).get('message_id'), response)  # 🔁 A62
             return response
     except Exception as e:
         log.exception(e)

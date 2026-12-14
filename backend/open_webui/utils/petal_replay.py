@@ -1,0 +1,990 @@
+"""
+petal_replay 🔁 — every reply can be replayed (A62)
+
+a reply's first request is the one that can be sent again, the same bytes on the same seed:
+
+- **a seed, always.** a reply asked without a seed gets one drawn here (31 bits, at random) right before it leaves,
+  so vLLM samples it from a seed that is known. a seed the request already carries (her params, a pick's side) is
+  never replaced
+- **the stamp.** `petal_replay {seed, model, params, wore, request_sha, drawn}` on the reply, written once and kept by
+  the rig over a page's save (models/chats.py PETAL_STAMPS): the seed · the served name the request asked for · the
+  sampling params as sent · what it wore (A60's pull) · the request's sha256 (the hash her eyes and the wellspring
+  keep for the same bytes) · whether the seed was drawn here
+- **the request, kept private.** the exact bytes sent (the rendered system prompt with its dynamic parts, the messages
+  as sent, tools and steer as sent) in `Petal-App-Data/petal-open-webui/replay/<request_sha>.json` (700/600): never in
+  the chat db, never leaving the rig. beside it `<request_sha>.runs.jsonl`: what vLLM wrote the first time (raw, before
+  OWUI shaped it) and every replay since
+- **replay on…** (admin): each served name she picks (the base, a worn adapter) is sent the same bytes, only `model`
+  changed for another name, one at a time and alone: it waits until vLLM is quiet (nothing running or waiting), the
+  launcher isn't tucking her in and no reply of OWUI's is being written, for a quiet stretch. nothing is ever added to
+  the chat or its path. a replay on the same model says whether it matched exactly, or how far it went before parting
+- **keep** (Settings → 🌸 Petal, `petalReplay.keep_days`): empty keeps everything (her gold); a number lets requests
+  older than that many days go, with what came back from them
+- temp chats, tasks, the ask door: never kept, never stamped (contract 0)
+
+a replay names itself at the wellspring (`User-Agent: petal-open-webui/replay`, `X-Petal-Kind: test`,
+`X-Petal-Try: replay`): a test, never her turn, never training data. quiet is read from vLLM's numbers beside the
+connection (`/metrics`, or `$PETAL_REPLAY_METRICS_URL`, loopback only), the wellspring's in-flight list
+(`/__wellspring/inflight`), the launcher's gentle stop and OWUI's own running replies. knobs: `PETAL_REPLAY` (on|off) ·
+`PETAL_REPLAY_QUIET_S` (3) · `PETAL_REPLAY_POLL_S` (1) · `PETAL_REPLAY_PATIENCE_S` (6 h).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import difflib
+import fcntl
+import hashlib
+import json
+import logging
+import math
+import os
+import re
+import secrets
+import tempfile
+import threading
+import time
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Optional
+
+from open_webui.utils import petal_home
+from open_webui.utils.chat_id import is_saved_chat_id
+
+log = logging.getLogger(__name__)
+
+SLOT = 'petal_replay'  # the reply's stamp (and, empty, the sign that a request is a reply's first one)
+DRAWN = 'petal_replay_drawn'  # she asked for no seed: drawn here (ensure_seed) or by her pick's second side (dress)
+SETTING = 'petalReplay'  # her setting: {keep_days: number | null}
+SEED_BITS = 31
+KEEP_RANGE = (1, 36500)  # days she may type
+MAX_SERVED = 8  # names one press may ask for
+KEPT_JOBS = 200  # replays the panel can still see in memory (the runs file keeps them all)
+QUIET_S = float(os.getenv('PETAL_REPLAY_QUIET_S') or 3)  # vLLM stays quiet this long before a replay goes
+POLL_S = float(os.getenv('PETAL_REPLAY_POLL_S') or 1)
+PATIENCE_S = float(os.getenv('PETAL_REPLAY_PATIENCE_S') or 6 * 3600)  # then a waiting replay says it gave up
+PRUNE_EVERY_S = 3600
+CALLER = 'petal-open-webui/replay'
+HEAD_BYTES = 4096  # a record's head (everything but the body) fits in this
+_SHA = re.compile(r'^[0-9a-f]{64}$')
+_UID = re.compile(r'"user_id": "([^"\\]{1,128})"')
+NOT_PARAMS = frozenset(
+    {
+        'model', 'messages', 'stream', 'stream_options', 'seed', 'tools', 'tool_choice', 'parallel_tool_calls',
+        'functions', 'function_call', 'vllm_xargs', 'user', 'metadata', 'prompt', 'input',
+    }
+)
+
+
+def on() -> bool:
+    return (os.getenv('PETAL_REPLAY') or 'on').strip().lower() not in ('off', '0', 'false', 'no')
+
+
+def home() -> Path:
+    return petal_home.home() / 'replay'
+
+
+def valid_sha(sha: Any) -> bool:
+    return isinstance(sha, str) and bool(_SHA.match(sha))
+
+
+def _is_int(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+# ── her setting ────────────────────────────────────────────────────────────────────────────────────────────────────
+def keep_days_of(user) -> Optional[int]:
+    """her `petalReplay.keep_days`: a whole number of days, or None (keep everything: her gold)"""
+    try:
+        ui = (user.settings.ui if getattr(user, 'settings', None) else None) or {}
+    except Exception:
+        ui = {}
+    raw = ui.get(SETTING) if isinstance(ui, dict) else None
+    d = raw.get('keep_days') if isinstance(raw, dict) else None
+    if isinstance(d, (int, float)) and not isinstance(d, bool) and math.isfinite(d) and d >= KEEP_RANGE[0]:
+        return int(min(round(d), KEEP_RANGE[1]))
+    return None
+
+
+# ── at the send (routers/openai.py) ────────────────────────────────────────────────────────────────────────────────
+def is_first(metadata: Any) -> bool:
+    """a saved chat's reply, on its first request (its stamp still empty)"""
+    slot = metadata.get(SLOT) if isinstance(metadata, dict) else None
+    return isinstance(slot, dict) and not slot and is_saved_chat_id(metadata.get('chat_id'))
+
+
+def ensure_seed(metadata: Any, payload: Any) -> None:
+    """a reply sent without a seed gets one drawn here (her own seed, a pick side's, is never replaced)"""
+    try:
+        if not on() or not is_first(metadata) or not isinstance(payload, dict):
+            return
+        if payload.get('seed') is not None:
+            return
+        payload['seed'] = secrets.randbelow(2**SEED_BITS)
+        metadata[DRAWN] = True
+    except Exception as e:  # a seed never costs her the reply
+        log.warning(f'🔁 petal replay: no seed drawn ({e!r})')
+
+
+def params_of(payload: dict) -> dict:
+    """the sampling params as sent: every top-level key that isn't the conversation, the seed or the plumbing"""
+    return {k: copy.deepcopy(v) for k, v in payload.items() if k not in NOT_PARAMS} if isinstance(payload, dict) else {}
+
+
+def path_of(request_url: str, url: str) -> str:
+    u = (url or '').rstrip('/')
+    return request_url[len(u):] if u and request_url.startswith(u) else '/chat/completions'
+
+
+def keep(metadata: Any, payload: Any, body: bytes, *, url_idx: Any, url: str, request_url: str, user=None,
+         direct: bool = True) -> Optional[str]:
+    """the reply's stamp, filled in place once (the dict is shared with the saves), and its request kept on the rig ·
+    → the request's sha256 when this request is the one kept, else None · never raises"""
+    try:
+        if not on() or not direct or not is_first(metadata) or not isinstance(payload, dict) or not isinstance(body, bytes):
+            return None
+        if not _is_int(url_idx):
+            return None
+        sha = hashlib.sha256(body).hexdigest()
+        wore = metadata.get('petal_wore')
+        stamp = {
+            'seed': payload.get('seed'),
+            'model': payload.get('model'),
+            'params': params_of(payload),
+            'wore': copy.deepcopy(wore) if isinstance(wore, dict) and wore else None,
+            'request_sha': sha,
+            'drawn': bool(metadata.get(DRAWN)),
+        }
+        metadata[SLOT].update(stamp)
+        record = {
+            'v': 1,
+            'request_sha': sha,
+            'at': round(time.time(), 3),
+            'user_id': getattr(user, 'id', None),
+            'chat_id': str(metadata.get('chat_id')),
+            'message_id': metadata.get('message_id'),
+            'url_idx': url_idx,
+            'path': path_of(request_url, url),
+            'model': stamp['model'],
+            'stream': bool(payload.get('stream')),
+            'seed': stamp['seed'],
+            'drawn': stamp['drawn'],
+            'params': stamp['params'],
+            'wore': stamp['wore'],
+            'body': body.decode('utf-8'),  # the exact bytes, as text: encoded again they are what was sent
+        }
+        _spawn_thread(_write_record, record, keep_days_of(user))
+        return sha
+    except Exception as e:
+        log.warning(f'🔁 petal replay: the request went unkept ({e!r})')
+        return None
+
+
+def stamp_message(message: dict, metadata: Any) -> dict:
+    """a stream message (routers/petal_lounge.py) wears its stamp like any reply"""
+    slot = metadata.get(SLOT) if isinstance(metadata, dict) else None
+    if isinstance(slot, dict) and slot:
+        message[SLOT] = dict(slot)
+    return message
+
+
+# ── on disk ────────────────────────────────────────────────────────────────────────────────────────────────────────
+_pending: set = set()
+_write_lock = threading.Lock()
+_pruned_at: dict = {}  # user_id → when her keep last ran
+
+
+def _spawn_thread(fn, *args) -> None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        fn(*args)
+        return
+    task = loop.create_task(asyncio.to_thread(fn, *args))
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)
+
+
+def _home_dir() -> Path:
+    d = home()
+    d.mkdir(parents=True, exist_ok=True)
+    os.chmod(d, 0o700)
+    return d
+
+
+def record_path(sha: str) -> Path:
+    return home() / f'{sha}.json'
+
+
+def runs_path(sha: str) -> Path:
+    return home() / f'{sha}.runs.jsonl'
+
+
+def _write_record(record: dict, keep_days: Optional[int]) -> None:
+    """written once: a request already kept (the same bytes) stays as it is"""
+    try:
+        d = _home_dir()
+        p = d / f'{record["request_sha"]}.json'
+        if not p.exists():
+            fd, tmp = tempfile.mkstemp(dir=d, prefix='.replay-', suffix='.tmp')
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                    json.dump(record, f, ensure_ascii=False)  # its head first, the body last (HEAD_BYTES reads the head)
+                os.chmod(tmp, 0o600)
+                os.replace(tmp, p)
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+        if keep_days is not None and record.get('user_id'):
+            uid = record['user_id']
+            if time.time() - _pruned_at.get(uid, 0) >= PRUNE_EVERY_S:
+                _pruned_at[uid] = time.time()
+                prune(uid, keep_days)
+    except Exception as e:
+        log.warning(f'🔁 petal replay: not kept ({type(e).__name__})')
+
+
+def append_run(sha: str, row: dict) -> None:
+    try:
+        d = _home_dir()
+        with _write_lock:
+            fd = os.open(d / f'{sha}.runs.jsonl', os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, 'a', encoding='utf-8') as f:
+                f.write(json.dumps(row, ensure_ascii=False) + '\n')
+    except Exception as e:
+        log.warning(f'🔁 petal replay: a run went unwritten ({type(e).__name__})')
+
+
+def load(sha: str) -> Optional[dict]:
+    if not valid_sha(sha):
+        return None
+    try:
+        rec = json.loads(record_path(sha).read_text(encoding='utf-8'))
+        return rec if isinstance(rec, dict) and rec.get('request_sha') == sha else None
+    except (OSError, ValueError):
+        return None
+
+
+def runs(sha: str) -> list:
+    out = []
+    try:
+        with runs_path(sha).open('r', encoding='utf-8') as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    out.append(row)
+    except OSError:
+        pass
+    return out
+
+
+def head_of(p: Path) -> dict:
+    """a record's head without its body: user_id and at, read from its first bytes"""
+    try:
+        with p.open('rb') as f:
+            raw = f.read(HEAD_BYTES).decode('utf-8', 'replace')
+        m = _UID.search(raw)
+        at = re.search(r'"at": ([0-9.]+)', raw)
+        return {'user_id': m.group(1) if m else None, 'at': float(at.group(1)) if at else None}
+    except OSError:
+        return {}
+
+
+def _records() -> list:
+    try:
+        return [p for p in home().glob('*.json') if valid_sha(p.name[:-5])]
+    except OSError:
+        return []
+
+
+def prune(user_id: str, keep_days: Optional[int], dry: bool = False) -> dict:
+    """her keep: requests older than keep_days (and what came back from them) let go · → {let_go, bytes}"""
+    out = {'let_go': 0, 'bytes': 0}
+    if keep_days is None or not user_id:
+        return out
+    cutoff = time.time() - keep_days * 86400
+    for p in _records():
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        head = head_of(p)
+        at = head.get('at') if isinstance(head.get('at'), (int, float)) else st.st_mtime
+        if at >= cutoff or head.get('user_id') != user_id:
+            continue
+        r = p.with_name(p.name[:-5] + '.runs.jsonl')
+        size = st.st_size + (r.stat().st_size if r.exists() else 0)
+        out['let_go'] += 1
+        out['bytes'] += size
+        if not dry:
+            for q in (p, r):
+                try:
+                    q.unlink()
+                except FileNotFoundError:
+                    pass
+    if out['let_go'] and not dry:
+        log.info(f'🔁 petal replay: her keep ({keep_days} days) let {out["let_go"]} requests go')
+    return out
+
+
+def kept_numbers(user_id: Optional[str] = None) -> dict:
+    n, size, oldest = 0, 0, None
+    for p in _records():
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        head = head_of(p)
+        if user_id and head.get('user_id') not in (None, user_id):
+            continue
+        n += 1
+        size += st.st_size
+        r = p.with_name(p.name[:-5] + '.runs.jsonl')
+        if r.exists():
+            size += r.stat().st_size
+        at = head.get('at') if isinstance(head.get('at'), (int, float)) else st.st_mtime
+        oldest = at if oldest is None else min(oldest, at)
+    return {'kept': n, 'bytes': size, 'oldest_at': oldest}
+
+
+# ── what vLLM wrote (the first time, and every replay) ────────────────────────────────────────────────────────────
+class Heard:
+    """what a completion said, read from its SSE lines or its JSON, raw: before OWUI shaped anything"""
+
+    def __init__(self) -> None:
+        self.buf = bytearray()
+        self.content: list = []
+        self.reasoning: list = []
+        self.finish: Optional[str] = None
+        self.tools: set = set()
+        self.usage: Optional[dict] = None
+        self.ended = False
+
+    def feed(self, chunk: Any) -> None:
+        if isinstance(chunk, str):
+            chunk = chunk.encode('utf-8')
+        if not isinstance(chunk, (bytes, bytearray)):
+            return
+        self.buf += chunk
+        if b'\n' not in chunk:
+            return
+        *lines, rest = bytes(self.buf).split(b'\n')
+        self.buf = bytearray(rest)
+        for line in lines:
+            self._line(line)
+
+    def close(self) -> None:
+        if self.buf:
+            self._line(bytes(self.buf))
+            self.buf = bytearray()
+
+    def _line(self, line: bytes) -> None:
+        line = line.strip()
+        if not line.startswith(b'data:'):
+            return
+        data = line[5:].strip()
+        if data == b'[DONE]':
+            self.ended = True
+            return
+        try:
+            obj = json.loads(data)
+        except ValueError:
+            return
+        self.chunk(obj)
+
+    def chunk(self, obj: Any) -> None:
+        if not isinstance(obj, dict):
+            return
+        if isinstance(obj.get('usage'), dict):
+            self.usage = obj['usage']
+        for ch in obj.get('choices') or []:
+            if not isinstance(ch, dict) or ch.get('index', 0) != 0:
+                continue
+            d = ch.get('delta') if isinstance(ch.get('delta'), dict) else {}
+            if isinstance(d.get('content'), str):
+                self.content.append(d['content'])
+            r = d.get('reasoning_content') if d.get('reasoning_content') is not None else d.get('reasoning')
+            if isinstance(r, str):
+                self.reasoning.append(r)
+            for t in d.get('tool_calls') or []:
+                if isinstance(t, dict):
+                    self.tools.add(t.get('index', len(self.tools)))
+            if ch.get('finish_reason'):
+                self.finish = ch['finish_reason']
+
+    def whole(self, obj: Any) -> None:
+        """a non-streamed answer"""
+        if not isinstance(obj, dict):
+            return
+        if isinstance(obj.get('usage'), dict):
+            self.usage = obj['usage']
+        for ch in obj.get('choices') or []:
+            if not isinstance(ch, dict) or ch.get('index', 0) != 0:
+                continue
+            m = ch.get('message') if isinstance(ch.get('message'), dict) else {}
+            if isinstance(m.get('content'), str):
+                self.content.append(m['content'])
+            r = m.get('reasoning_content') if m.get('reasoning_content') is not None else m.get('reasoning')
+            if isinstance(r, str):
+                self.reasoning.append(r)
+            self.tools.update(range(len(m.get('tool_calls') or [])))
+            self.finish = ch.get('finish_reason') or self.finish
+        self.ended = True
+
+    @property
+    def text(self) -> str:
+        return ''.join(self.content)
+
+    def row(self, **extra) -> dict:
+        text, reasoning = self.text, ''.join(self.reasoning)
+        return {
+            **extra,
+            'content': text,
+            **({'reasoning': reasoning} if reasoning else {}),
+            'finish': self.finish,
+            **({'tool_calls': len(self.tools)} if self.tools else {}),
+            **({'usage': self.usage} if isinstance(self.usage, dict) else {}),
+            'cut': not (self.ended or self.finish),
+            'chars': len(text),
+        }
+
+
+async def tee(gen, sha: str, message_id: Any):
+    """the original's stream, passed through untouched, heard on the way: what came back is kept beside its request"""
+    heard = Heard()
+    try:
+        async for chunk in gen:
+            try:
+                heard.feed(chunk)
+            except Exception:
+                pass
+            yield chunk
+    finally:
+        try:  # the inner stream's own cleanup (its connection let go) runs now, never at garbage collection
+            await gen.aclose()
+        except Exception:
+            pass
+        try:
+            heard.close()
+            _spawn_thread(append_run, sha, heard.row(kind='original', at=round(time.time(), 3), message_id=message_id))
+        except Exception:
+            pass
+
+
+def original_whole(sha: Optional[str], message_id: Any, response: Any) -> None:
+    """a non-streamed original: what came back, kept beside its request"""
+    if not sha:
+        return
+    try:
+        heard = Heard()
+        heard.whole(response)
+        _spawn_thread(append_run, sha, heard.row(kind='original', at=round(time.time(), 3), message_id=message_id))
+    except Exception:
+        pass
+
+
+# ── the same, or how far ──────────────────────────────────────────────────────────────────────────────────────────
+def verdict(original: str, again: str) -> dict:
+    """a replay on the same model against what came back the first time"""
+    a, b = original or '', again or ''
+    if a == b:
+        return {'same': True, 'words': len(a.split())}
+    wa, wb = a.split(), b.split()
+    n = 0
+    while n < min(len(wa), len(wb)) and wa[n] == wb[n]:
+        n += 1
+    alike = difflib.SequenceMatcher(None, wa, wb, autojunk=False).ratio() if (wa or wb) else 1.0
+    out = {'same': False, 'same_words': n, 'words': [len(wa), len(wb)], 'alike': round(alike, 3)}
+    if wa == wb:
+        out['spacing_only'] = True
+    return out
+
+
+# ── another served name: the same bytes, its own `model` ────────────────────────────────────────────────────────────
+def _codec():
+    from open_webui.utils.json_codec import JSONCodec
+
+    return JSONCodec
+
+
+def swap_model(body: bytes, model: str) -> bytes:
+    """the kept bytes with only `model` changed · the codec reads and writes them back identically first, or it's refused"""
+    codec = _codec()
+    obj = codec.loads(body.decode('utf-8'))
+    if not isinstance(obj, dict) or codec.dumps(obj).encode('utf-8') != body:
+        raise ValueError('the kept request does not read back identically, so it is never changed')
+    obj['model'] = model
+    return codec.dumps(obj).encode('utf-8')
+
+
+# ── the served names a request can be sent to ──────────────────────────────────────────────────────────────────────
+async def served(app, rec: dict) -> dict:
+    """the names served where the original went (its connection): the base, the adapters it wears, and the rest"""
+    out: list = []
+    seen: set = set()
+    why = None
+    prefix = None
+    try:
+        import aiohttp
+        from open_webui.routers.openai import get_openai_connection
+        from open_webui.utils.session_pool import get_session
+
+        url, key, api_config = await get_openai_connection(rec['url_idx'])
+        prefix = (api_config or {}).get('prefix_id')
+        headers, _ = await _headers(url, key, api_config)
+        session = await get_session()
+        async with session.get(f'{url.rstrip("/")}/models', headers=headers,
+                               timeout=aiohttp.ClientTimeout(total=4)) as r:
+            data = await r.json(content_type=None) if r.status < 400 else None
+        rows = data.get('data') if isinstance(data, dict) else None
+        for m in rows if isinstance(rows, list) else []:
+            if isinstance(m, dict) and isinstance(m.get('id'), str) and m['id'] not in seen:
+                seen.add(m['id'])
+                out.append({'name': m['id'], 'parent': m.get('parent') if isinstance(m.get('parent'), str) else None})
+    except Exception as e:
+        why = f'the connection did not list its models ({type(e).__name__})'
+    if not out:  # what OWUI last heard from that connection (its own names carry the connection's prefix)
+        from open_webui.utils.model_ids import strip_provider_model_prefix
+
+        for mid, m in (getattr(app.state, 'OPENAI_MODELS', None) or {}).items():
+            if not isinstance(m, dict) or m.get('urlIdx') != rec.get('url_idx'):
+                continue
+            raw = m.get('openai') if isinstance(m.get('openai'), dict) else {}
+            name = strip_provider_model_prefix(str(raw.get('id') or mid), prefix)
+            if name not in seen:
+                seen.add(name)
+                out.append({'name': name, 'parent': raw.get('parent') if isinstance(raw.get('parent'), str) else None})
+    here = rec.get('model')
+    if isinstance(here, str) and here not in seen:
+        out.append({'name': here, 'parent': None, 'unlisted': True})
+    for m in out:
+        m['adapter'] = bool(m.get('parent'))
+        m['here'] = m['name'] == here
+    out.sort(key=lambda m: (not m['here'], m['adapter'], m['name']))
+    return {'model': here, 'served': out, **({'why': why} if why and not seen else {})}
+
+
+async def _headers(url: str, key: Any, api_config: dict) -> tuple:
+    """the connection's own headers (its key, its custom headers), named as the replay that it is"""
+    from open_webui.utils.headers import get_headers_and_cookies
+
+    auth = (api_config or {}).get('auth_type')
+    if auth not in (None, 'bearer', 'none'):
+        raise PermissionError(f"this connection signs in as '{auth}', which a replay can't carry")
+    fake = SimpleNamespace(state=SimpleNamespace(petal_caller=CALLER, token=None, auth_type=None), cookies={},
+                           headers={}, client=None)
+    headers, cookies = await get_headers_and_cookies(fake, url, key, api_config or {}, None, user=None)
+    headers.update({'X-Petal-Kind': 'test', 'X-Petal-Try': 'replay'})
+    return headers, cookies
+
+
+# ── the replays: one at a time, alone ──────────────────────────────────────────────────────────────────────────────
+class Job:
+    def __init__(self, sha: str, name: str, user_id: Any, message_id: Any) -> None:
+        self.id = uuid.uuid4().hex[:12]
+        self.sha, self.served, self.user_id, self.message_id = sha, name, user_id, message_id
+        self.at = round(time.time(), 3)
+        self.state = 'queued'
+        self.why: Optional[str] = None
+        self.started: Optional[float] = None
+        self.ended: Optional[float] = None
+        self.heard = Heard()
+        self.alone: Optional[bool] = None
+        self.verdict: Optional[dict] = None
+        self.against: Optional[str] = None
+        self.task: Optional[asyncio.Task] = None
+        self.stop = False
+        self.known = False  # vLLM's numbers were readable while it waited
+
+    def view(self) -> dict:
+        h = self.heard
+        return {
+            'id': self.id, 'served': self.served, 'state': self.state, 'at': self.at, 'started_at': self.started,
+            'ended_at': self.ended, 'ms': round((self.ended - self.started) * 1000) if self.started and self.ended else None,
+            'content': h.text, **({'reasoning': ''.join(h.reasoning)} if h.reasoning else {}), 'finish': h.finish,
+            **({'tool_calls': len(h.tools)} if h.tools else {}), 'alone': self.alone, 'verdict': self.verdict,
+            'against': self.against, **({'why': self.why} if self.why else {}),
+        }
+
+
+_jobs: dict = {}  # id → Job (the newest KEPT_JOBS)
+_queue: list = []  # ids waiting their turn
+_wake: Optional[asyncio.Event] = None
+_worker: Optional[asyncio.Task] = None
+_counts = {'replays': 0, 'matched': 0, 'differed': 0, 'errors': 0, 'stopped': 0}  # since boot, numbers only
+
+
+def _remember(job: Job) -> None:
+    _jobs[job.id] = job
+    while len(_jobs) > KEPT_JOBS:
+        oldest = next(iter(_jobs))
+        if _jobs[oldest].state in ('queued', 'waiting', 'running'):
+            break
+        _jobs.pop(oldest)
+
+
+def jobs_of(sha: str) -> list:
+    return [j for j in _jobs.values() if j.sha == sha]
+
+
+def queue_numbers() -> dict:
+    states = [j.state for j in _jobs.values()]
+    return {'queued': states.count('queued'), 'waiting': states.count('waiting'), 'running': states.count('running')}
+
+
+def ask(app, sha: str, names: list, user_id: Any, message_id: Any = None) -> list:
+    global _wake, _worker
+    out = []
+    for name in names:
+        job = Job(sha, name, user_id, message_id)
+        _remember(job)
+        _queue.append(job.id)
+        out.append(job)
+    if _wake is None:
+        _wake = asyncio.Event()
+    if _worker is None or _worker.done():
+        _worker = asyncio.get_running_loop().create_task(_work(app))
+    _wake.set()
+    return out
+
+
+def stop(sha: str) -> int:
+    n = 0
+    for job in jobs_of(sha):
+        if job.state in ('queued', 'waiting', 'running'):
+            job.stop = True
+            n += 1
+            if job.task is not None and not job.task.done():
+                job.task.cancel()
+    if _wake is not None:
+        _wake.set()
+    return n
+
+
+async def _work(app) -> None:
+    """the one worker: a replay at a time, each alone"""
+    while True:
+        if not _queue:
+            _wake.clear()
+            try:
+                await asyncio.wait_for(_wake.wait(), timeout=600)
+            except asyncio.TimeoutError:
+                if not _queue:
+                    return  # sleeps until the next press starts it again
+            continue
+        job = _jobs.get(_queue.pop(0))
+        if job is None:
+            continue
+        if job.stop:
+            _end(job, 'stopped', 'stopped before it began')
+            continue
+        job.task = asyncio.get_running_loop().create_task(_one(app, job))
+        try:
+            await job.task
+        except asyncio.CancelledError:
+            if job.state not in ('done', 'error', 'stopped'):
+                _end(job, 'stopped', 'stopped by her')
+        except Exception as e:  # one replay's trouble never stops the next
+            if job.state not in ('done', 'error', 'stopped'):
+                _end(job, 'error', f'it broke ({type(e).__name__})')
+
+
+def _end(job: Job, state: str, why: Optional[str] = None) -> None:
+    job.state, job.ended = state, round(time.time(), 3)
+    if why:
+        job.why = why
+    _counts['stopped' if state == 'stopped' else 'errors' if state == 'error' else 'replays'] += 1
+    if state == 'done' and job.verdict is not None:
+        _counts['matched' if job.verdict.get('same') else 'differed'] += 1
+    append_run(job.sha, {'kind': 'run', 'id': job.id, 'user_id': job.user_id, 'message_id': job.message_id,
+                         **{k: v for k, v in job.view().items() if k != 'id'}})
+
+
+async def _vllm_numbers(session, url: Optional[str]) -> Optional[tuple]:
+    """(running, waiting) at Petal's vLLM, None when there's no /metrics to read"""
+    if not url:
+        return None
+    import aiohttp
+
+    try:
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=2)) as r:
+            if r.status >= 400:
+                return None
+            text = await r.text()
+    except Exception:
+        return None
+    run = wait = None
+    for row in text.splitlines():
+        for name in ('vllm:num_requests_running', 'vllm:num_requests_waiting'):
+            if row.startswith(name):
+                try:
+                    v = float(row.rsplit(' ', 1)[1])
+                except (IndexError, ValueError):
+                    continue
+                if name.endswith('running'):
+                    run = (run or 0) + v
+                else:
+                    wait = (wait or 0) + v
+    return None if run is None and wait is None else (run or 0.0, wait or 0.0)
+
+
+async def _inflight(session, url: Optional[str]) -> Optional[int]:
+    """generations in flight through the wellspring (W-INFLIGHT), None when it doesn't say"""
+    if not url:
+        return None
+    import aiohttp
+
+    try:
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=2)) as r:
+            if r.status >= 400:
+                return None
+            data = await r.json(content_type=None)
+        rows = data.get('inflight') if isinstance(data, dict) else None
+        return len(rows) if isinstance(rows, list) else None
+    except Exception:
+        return None
+
+
+def metrics_url(root: str) -> str:
+    """vLLM's own numbers: beside the connection (through the wellspring when it passes them on), or straight at vLLM
+    when $PETAL_REPLAY_METRICS_URL names it (loopback only)"""
+    own = (os.getenv('PETAL_REPLAY_METRICS_URL') or '').strip()
+    if own:
+        from urllib.parse import urlparse
+
+        if (urlparse(own).hostname or '') in ('127.0.0.1', 'localhost', '::1'):
+            return own
+    return f'{root}/metrics'
+
+
+def _root(url: str) -> str:
+    b = (url or '').rstrip('/')
+    return b[: -len('/v1')] if b.endswith('/v1') else b
+
+
+async def _busy(app, session, urls: dict, job: Optional['Job'] = None) -> Optional[str]:
+    """why vLLM isn't quiet right now, or None"""
+    from open_webui.utils import petal_thanks
+
+    try:
+        if await petal_thanks._live_stop(session):
+            return 'the launcher is tucking Petal in'
+    except Exception:
+        pass
+    try:
+        if await petal_thanks._owui_busy(app):
+            return 'a reply is being written'
+    except Exception:
+        pass
+    n = await _vllm_numbers(session, urls['metrics'])
+    if n is not None and job is not None:
+        job.known = True  # vLLM's own numbers can be read: whether it ran alone can be told
+    if n is not None and (n[0] > 0 or n[1] > 0):
+        return 'vLLM is busy'
+    f = await _inflight(session, urls['inflight'])
+    if f:
+        return 'a request is still on its way'
+    return None
+
+
+async def _wait_quiet(app, job: Job, session, urls: dict) -> bool:
+    t0, quiet_since = time.monotonic(), None
+    while not job.stop:
+        why = await _busy(app, session, urls, job)
+        now = time.monotonic()
+        if why is None:
+            quiet_since = quiet_since or now
+            if now - quiet_since >= QUIET_S:
+                job.why = None
+                return True
+            job.why = 'quiet, a moment more'
+        else:
+            quiet_since = None
+            job.why = why
+        if now - t0 > PATIENCE_S:
+            return False
+        await asyncio.sleep(POLL_S)
+    return False
+
+
+async def _watch_alone(app, job: Job, session, urls: dict) -> None:
+    """while the replay runs: anything else at vLLM (beyond itself), or a reply of OWUI's, means it wasn't alone"""
+    from open_webui.utils import petal_thanks
+
+    while True:
+        n = await _vllm_numbers(session, urls['metrics'])
+        if n is not None and (n[0] > 1 or n[1] > 0):
+            job.alone = False
+        try:
+            if await petal_thanks._owui_busy(app):
+                job.alone = False
+        except Exception:
+            pass
+        await asyncio.sleep(POLL_S / 2)
+
+
+class _Lock:
+    """one replay at a time across OWUI's processes"""
+
+    def __enter__(self):
+        d = _home_dir()
+        self.f = open(d / '.worker.lock', 'a')
+        os.chmod(d / '.worker.lock', 0o600)
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *a):
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_UN)
+        finally:
+            self.f.close()
+
+
+async def _one(app, job: Job) -> None:
+    import aiohttp
+    from open_webui.env import AIOHTTP_CLIENT_SESSION_SSL
+    from open_webui.routers.openai import get_openai_connection
+    from open_webui.utils.session_pool import get_client_timeout, get_session
+
+    rec = load(job.sha)
+    if rec is None:
+        return _end(job, 'error', 'its request is no longer kept')
+    body = str(rec.get('body') or '').encode('utf-8')
+    if hashlib.sha256(body).hexdigest() != job.sha:
+        return _end(job, 'error', 'its kept request changed on disk, so it was never sent')
+    if job.served != rec.get('model'):
+        try:
+            body = swap_model(body, job.served)
+        except Exception as e:
+            return _end(job, 'error', str(e) if isinstance(e, ValueError) else f'the model could not be changed ({type(e).__name__})')
+    try:
+        url, key, api_config = await get_openai_connection(rec['url_idx'])
+        headers, cookies = await _headers(url, key, api_config)
+    except Exception as e:
+        return _end(job, 'error', str(e) if isinstance(e, PermissionError) else f'its connection is gone ({type(e).__name__})')
+    root = _root(url)
+    urls = {'metrics': metrics_url(root), 'inflight': f'{root}/__wellspring/inflight'}
+    session = await get_session()
+    job.state = 'waiting'
+    if not await _wait_quiet(app, job, session, urls):
+        return _end(job, 'stopped' if job.stop else 'error', 'stopped by her' if job.stop else 'vLLM never grew quiet')
+    stream = bool(rec.get('stream'))
+    lock = await asyncio.to_thread(_Lock().__enter__)
+    watcher, outcome = None, ('done', None)
+    try:
+        job.state, job.started = 'running', round(time.time(), 3)
+        job.alone = True if job.known else None  # quiet just before it went; the watcher says if anything joined it
+        watcher = asyncio.get_running_loop().create_task(_watch_alone(app, job, session, urls))
+        async with session.request('POST', f'{url.rstrip("/")}{rec.get("path") or "/chat/completions"}', data=body,
+                                   headers=headers, cookies=cookies, ssl=AIOHTTP_CLIENT_SESSION_SSL,
+                                   timeout=get_client_timeout(stream=stream)) as r:
+            if r.status >= 400:
+                said = ' '.join((await r.text())[:300].split())
+                outcome = ('error', f'the model answered {r.status}' + (f': {said}' if said else ''))
+            elif 'text/event-stream' in r.headers.get('Content-Type', ''):
+                async for data, _ in r.content.iter_chunks():
+                    job.heard.feed(data)
+                job.heard.close()
+            else:
+                job.heard.whole(await r.json(content_type=None))
+        if outcome[0] == 'done' and job.served == rec.get('model'):
+            first = original_for(job.sha, job.message_id) or await saved_for(rec, job.message_id)
+            if first is not None:
+                job.verdict, job.against = verdict(first['content'], job.heard.text), first['against']
+                if first.get('cut'):
+                    job.verdict['original_cut'] = True
+    except asyncio.CancelledError:
+        outcome = ('stopped', 'stopped by her')
+        raise
+    except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+        outcome = ('error', f'Petal was away ({type(e).__name__})')
+    except Exception as e:  # anything else: said, never taken for a finished replay
+        outcome = ('error', f'it broke ({type(e).__name__})')
+    finally:
+        if watcher is not None:
+            watcher.cancel()
+        await asyncio.to_thread(lock.__exit__)
+        _end(job, *outcome)
+
+
+def original_for(sha: str, message_id: Any = None) -> Optional[dict]:
+    """what came back the first time: the raw stream heard at the send (`raw`), for this reply when two shared bytes"""
+    rows = [r for r in runs(sha) if r.get('kind') == 'original']
+    if message_id:
+        mine = [r for r in rows if r.get('message_id') == message_id]
+        rows = mine or rows
+    if not rows:
+        return None
+    row = rows[0]
+    return {'content': str(row.get('content') or ''), 'against': 'raw', 'cut': bool(row.get('cut')),
+            'finish': row.get('finish'), 'chars': row.get('chars')}
+
+
+async def saved_for(rec: dict, message_id: Any = None) -> Optional[dict]:
+    """when nothing was heard the first time: the reply as the chat saved it (`saved`), read only"""
+    try:
+        from open_webui.models.chats import Chats
+
+        chat_id, mid = rec.get('chat_id'), message_id or rec.get('message_id')
+        if not (chat_id and mid):
+            return None
+        m = await Chats.get_message_by_id_and_message_id(chat_id, mid) or {}
+        text = m.get('content')
+        if not isinstance(text, str):
+            from open_webui.utils.misc import get_output_text
+
+            text = get_output_text(m.get('output') or []) if m.get('output') else None
+        return {'content': text, 'against': 'saved', 'cut': False} if isinstance(text, str) else None
+    except Exception:
+        return None
+
+
+def view(sha: str, message_id: Any = None) -> Optional[dict]:
+    """a kept request for her panel: its seed, model, params and what it wore, what came back, every replay"""
+    rec = load(sha)
+    if rec is None:
+        return None
+    first = original_for(sha, message_id)
+    done = [r for r in runs(sha) if r.get('kind') == 'run']
+    live = {j.id: j.view() for j in jobs_of(sha)}
+    rows = {r['id']: {k: v for k, v in r.items() if k not in ('kind', 'user_id', 'message_id')} for r in done if r.get('id')}
+    rows.update(live)  # a job still alive speaks for itself
+    return {
+        'request_sha': sha,
+        'at': rec.get('at'),
+        'model': rec.get('model'),
+        'seed': rec.get('seed'),
+        'drawn': rec.get('drawn'),
+        'params': rec.get('params') or {},
+        'wore': rec.get('wore'),
+        'stream': rec.get('stream'),
+        'chat_id': rec.get('chat_id'),
+        'message_id': rec.get('message_id'),
+        'original': first,
+        'runs': sorted(rows.values(), key=lambda r: r.get('at') or 0),
+    }
+
+
+def status(user=None, keep_days: Any = '') -> dict:
+    uid = getattr(user, 'id', None)
+    hers = keep_days_of(user)
+    if keep_days == '':
+        asked = hers
+    else:
+        asked = keep_days if isinstance(keep_days, int) and keep_days >= KEEP_RANGE[0] else None
+    return {
+        **kept_numbers(uid),
+        'keep_days': hers,
+        **({'would_let_go': prune(uid, asked, dry=True)} if asked is not None else {}),
+        'queue': queue_numbers(),
+        'since_boot': dict(_counts),
+        'on': on(),
+    }

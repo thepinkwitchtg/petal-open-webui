@@ -22,6 +22,13 @@ gateway in front of a model that isn't there answers every chat ask with that st
 
 POST /stub/away {seconds} (A59): the stand-in goes away, its door closed for that long (every new connection refused,
 the way a model that's down refuses it), then opens again on the same port, as it was
+
+A62 (replays): every ask's log line carries `raw_sha256` + `raw_len` (the bytes exactly as they arrived) · with the
+`gauges` knob on, /metrics says `vllm:num_requests_running` (the asks in flight here, plus the `running` knob) and
+`vllm:num_requests_waiting` (the `waiting` knob), as vLLM does (off by default: every other suite's polite guests see
+the stand-in as they always did) · the `adapters` knob lists served adapters ({name: parent}) on /v1/models the way
+vLLM lists a LoRA (`parent`, `root`) · [[seeded]] writes words drawn from the ask's own seed and model (the same seed
+and model, the same words) · [[drift]] keeps its first sentence and changes the rest on every ask
 """
 
 from __future__ import annotations
@@ -155,6 +162,14 @@ def _prefix_usage(msgs: list, keys: list | None = None) -> tuple[int, int]:
     return len(toks), hits
 
 
+INFLIGHT = {'n': 0}  # A62 · asks being answered right now (what vLLM's running gauge counts)
+
+
+def _knob_num(k: dict, name: str) -> float:
+    v = k.get(name)
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1000 else 0.0
+
+
 def knobs() -> dict:
     try:
         k = json.loads(KNOBS.read_text())
@@ -240,13 +255,26 @@ def script(last: str, body: dict) -> tuple[list[str], float]:
         if '[[pickrich]]' in last:  # 🛰️ A59b · each side in her prose (bold, italics, an emoji in every sentence)
             lines = [prose(w) for w in PICK_RICH[n % 2]]
         return lines, pace * (float(slow.group(1)) if slow and n % 2 else 1.0)
+    if '[[seeded]]' in last:  # A62 · the same seed and model, the same words
+        import random as _r
+
+        rng = _r.Random(f'{body.get("seed")}|{body.get("model")}')
+        return [' '.join(rng.choice(RICH) for _ in range(6)).capitalize() + '.' for _ in range(3)], pace
+    if '[[drift]]' in last:  # A62 · its first sentence held, the rest new on every ask
+        n = turns.get('drift', 0)
+        turns['drift'] = n + 1
+        return ['She opens the same way every time.', f'{RICH[n % len(RICH)].capitalize()} light pours through the trees.',
+                f'And it ends somewhere new, number {n}.'], pace
     if '[[think]]' in last:
         return ['<think>a quiet thought first</think>She answers after thinking.'], pace
     return ['A small answer from the stand-in.', 'It has two sentences.'], pace
 
 
 async def models(_req):
-    return web.json_response({'object': 'list', 'data': MODELS})
+    adapters = knobs().get('adapters')  # A62 · {name: parent}: served adapters, the way vLLM lists a LoRA
+    extra = [{'id': n, 'object': 'model', 'owned_by': 'vllm', 'created': 0, 'root': f'/stand-in/adapters/{n}', 'parent': par}
+             for n, par in (adapters.items() if isinstance(adapters, dict) else []) if isinstance(n, str) and isinstance(par, str)]
+    return web.json_response({'object': 'list', 'data': MODELS + extra})
 
 
 async def version(_req):
@@ -269,6 +297,9 @@ async def metrics(_req):
         f"vllm:mm_cache_hits_total{lab} {float(COUNTS['mm_hits'])}",
         f"stub:tower_runs_total {float(COUNTS['tower_runs'])}",
     ]
+    if k.get('gauges') is True:  # A62 · vLLM's own load, for the replay's quiet: in flight here + the knobs
+        lines += [f"vllm:num_requests_running{lab} {float(INFLIGHT['n'] + _knob_num(k, 'running'))}",
+                  f"vllm:num_requests_waiting{lab} {float(_knob_num(k, 'waiting'))}"]
     return web.Response(text='\n'.join(lines) + '\n', content_type='text/plain')
 
 
@@ -278,6 +309,14 @@ async def completions(req: web.Request):
         body = json.loads(raw or b'{}')
     except ValueError:
         return web.json_response({'error': {'message': 'invalid json'}}, status=400)
+    INFLIGHT['n'] += 1  # A62 · counted while it's answered (the running gauge)
+    try:
+        return await _answer(req, raw, body)
+    finally:
+        INFLIGHT['n'] -= 1
+
+
+async def _answer(req: web.Request, raw: bytes, body: dict):
     heads = {h: req.headers.get(h) for h in ('User-Agent', 'X-Petal-Kind', 'X-Petal-Try', 'X-Petal-Asker', 'Authorization')
              if req.headers.get(h) is not None}
     k = knobs()
@@ -285,7 +324,8 @@ async def completions(req: web.Request):
     tower, keys = _tower(body.get('messages') or [], k, cid)  # A58b · what its vision tower did for this ask
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open('a') as f:
-        f.write(json.dumps({'at': time.time(), 'headers': heads, 'body': body, 'tower': tower}, ensure_ascii=False) + '\n')
+        f.write(json.dumps({'at': time.time(), 'headers': heads, 'body': body, 'tower': tower,
+                            'raw_sha256': hashlib.sha256(raw).hexdigest(), 'raw_len': len(raw)}, ensure_ascii=False) + '\n')
     for key, v in (body.get('vllm_xargs') or {}).items():  # vLLM types these as str | int | float | list
         if not isinstance(v, (str, int, float, list)) or isinstance(v, bool):  # (its own name: `k` stays the knobs)
             return web.json_response({'detail': [{'msg': f'{key} Input should be a valid string'}]}, status=422)

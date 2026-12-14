@@ -34,6 +34,8 @@
 	import { isSavedChatId } from '$lib/utils/chatId';
 	import { castOrbit, markMoment, marksFor, markersNow, nowS, vowBrakes } from '$lib/utils/petal-markers'; // 🌙 trip markers · ✧ orbits · 🔥 vows
 	import PetalEyes from './PetalEyes.svelte'; // 👁 what Petal received (slice A10)
+	import PetalReplay from './PetalReplay.svelte'; // 🔁 A62 · replay this reply on the names she picks
+	import { stampOf } from '$lib/utils/petal-replay'; // 🔁 A62
 	import PetalPlayButton from './PetalPlayButton.svelte'; // 🔈 the speaker by her name (slices A19 · A19b)
 	import { chosenVoice, registerReply, replyDone, speakReply, voiceMarkSoon } from '$lib/utils/petal-voice'; // 🎙️ the voice control and the trail find replies here
 	import { mayHoldVoiceTags, voiceShown, voiceTagCounts } from '$lib/utils/petal-voice-tags'; // 🎙️ A51 · her voice by tag
@@ -319,6 +321,8 @@
 	// 👁 her eyes: the raw view of exactly what Petal received for this reply (temp chats too:
 	// the server keeps their last 20 sends in memory)
 	let eyesOpen = false;
+	let replayOpen = false; // 🔁 A62
+	$: replayStamp = stampOf(message); // 🔁 A62 · the rig's stamp: its seed and its kept request
 
 	// 🔋 A48 · while she writes, this reply is watched (petal-sight): off her screen every css animation inside holds
 	// (the shimmer of a status, a word's fade), and its Markdown waits to parse until she can see it again (one parse
@@ -1496,6 +1500,35 @@
 													: [])
 											]}
 											on:close={() => (eyesOpen = false)}
+										/>
+									{/if}
+								{/if}
+
+								<!-- 🔁 A62 · replay this reply on the names she picks (admin) · never inside an open pick (its stamp says
+								     what it wore) · never in a shared view -->
+								{#if $user?.role === 'admin' && message.done && replayStamp && !pickOpen && !readOnly}
+									<Tooltip content="🔁 replay on…" placement="bottom">
+										<button
+											aria-label="Replay on"
+											data-petal-replay-open
+											class="{isLastMessage || ($settings?.highContrastMode ?? false)
+												? 'visible'
+												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition"
+											on:click={() => (replayOpen = true)}
+										>
+											<svg class="size-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+												<path d="M4.6 12.4A7.4 7.4 0 1 0 6.8 6.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+												<path d="M4.4 4.6v3.3h3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+												<path d="M10.4 9.3v5.4l4.4-2.7z" fill="currentColor" />
+											</svg>
+										</button>
+									</Tooltip>
+									{#if replayOpen}
+										<PetalReplay
+											stamp={replayStamp}
+											messageId={message.id}
+											saved={message.content ?? ''}
+											on:close={() => (replayOpen = false)}
 										/>
 									{/if}
 								{/if}

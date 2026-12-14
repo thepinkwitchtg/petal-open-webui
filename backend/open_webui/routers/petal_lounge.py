@@ -53,6 +53,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from open_webui.utils import petal_lounge as L
+from open_webui.utils import petal_replay  # 🔁 A62 · her stream message can be replayed too
 from open_webui.utils.auth import get_admin_user
 from open_webui.utils.chat_id import is_saved_chat_id, is_temporary_chat_id
 
@@ -373,6 +374,7 @@ async def _turn(request, wreq, user, form, model_id: str, models: dict, chat_id:
         'petal_turn': None,
         'petal_stream': {'profile': profile, 'leaf': leaf_id, 'filters': []},  # a filter may tell her turn apart
         'petal_wore': {},  # 🍒 A60 · what her stream message wears, stamped at its send (petal_pick.wore)
+        'petal_replay': {},  # 🔁 A62 · how her stream message can be sent again, stamped at its send
         'automation_id': None,
         'folder_id': None,
         'filter_ids': filter_ids,
@@ -693,6 +695,7 @@ async def speak(request: Request, form: SpeakForm, user=Depends(get_admin_user))
         wore = (form_data.get('metadata') or {}).get('petal_wore')
         if isinstance(wore, dict) and wore:  # 🍒 A60 · the pull it wore, like any reply
             message['petal_wore'] = dict(wore)
+        petal_replay.stamp_message(message, form_data.get('metadata'))  # 🔁 A62 · how it can be sent again
         if isinstance(body.get('usage'), dict):  # the same Info as any reply
             message['usage'] = body['usage']
         if saved and not await _insert(request.app, chat_id, user, leaf_id, message):
