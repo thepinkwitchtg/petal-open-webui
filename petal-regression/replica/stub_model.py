@@ -286,9 +286,9 @@ async def completions(req: web.Request):
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open('a') as f:
         f.write(json.dumps({'at': time.time(), 'headers': heads, 'body': body, 'tower': tower}, ensure_ascii=False) + '\n')
-    for k, v in (body.get('vllm_xargs') or {}).items():  # vLLM types these as str | int | float | list
-        if not isinstance(v, (str, int, float, list)) or isinstance(v, bool):
-            return web.json_response({'detail': [{'msg': f'{k} Input should be a valid string'}]}, status=422)
+    for key, v in (body.get('vllm_xargs') or {}).items():  # vLLM types these as str | int | float | list
+        if not isinstance(v, (str, int, float, list)) or isinstance(v, bool):  # (its own name: `k` stays the knobs)
+            return web.json_response({'detail': [{'msg': f'{key} Input should be a valid string'}]}, status=422)
     msgs = body.get('messages') or []
     last = ''
     for m in reversed(msgs):

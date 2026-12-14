@@ -19,7 +19,7 @@ HERE = FORK / 'petal-regression'
 DEAD = 'http://127.0.0.1:9'  # nothing listens there: a door that must stay shut
 
 # the replica's own ports (high, so they never meet her rig's 3000 · 8000 · 8010 · 8100 · 87xx · 88xx)
-PORTS = {'owui': 18080, 'voice': 18100, 'model': 18200}
+PORTS = {'owui': 18080, 'voice': 18100, 'model': 18200, 'decide': 18300}
 
 
 def isolation(root: Path, voice_url: str = DEAD + '/v1') -> dict:
@@ -65,6 +65,8 @@ def isolation(root: Path, voice_url: str = DEAD + '/v1') -> dict:
         'PETAL_OWUI_KEY': '',
         'OWUI_TOKEN': '',
         'PETAL_ROUTE_URL': '',
+        # 🍒 A60 · the decision service the arms ask: shut (the replica points it at its own stand-in), never her :8800
+        'PETAL_DECIDE_URL': DEAD,
     }
 
 

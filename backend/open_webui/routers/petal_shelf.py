@@ -4,7 +4,8 @@ small doors beside it (A30b).
 
     GET /api/v1/petal/shelf/pulls
       ← {ok, why, from, body, strung, pulls: [{name, kind: 'blend' | 'string', id, ready, waiting?, range?}],
-         search: {'<kind>:<id>': {cap, lo, hi, centre, width, phase, steps, reopens, pull}}}
+         search: {'<kind>:<id>': {cap, lo, hi, centre, width, phase, steps, reopens, pull}},
+         asks: {on, off?, away, since, asked, answered, by_search, told}}   (A60 · the decision service, numbers only)
 
 read where the 💗 filter reads (utils/petal_shelf.py: petal-emotions' home.json → owui_view). nothing is written,
 nothing is asked of vLLM. `search` is each pull's strength search (utils/petal_arms.py): the interval its 90%
@@ -46,7 +47,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from open_webui.utils import petal_arms, petal_homecoming, petal_pick
+from open_webui.utils import petal_arms, petal_decide, petal_homecoming, petal_pick
 from open_webui.utils import petal_shelf as shelf
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.chat_id import is_saved_chat_id
@@ -61,6 +62,7 @@ async def shelf_pulls(user=Depends(get_admin_user)):
         out['search'] = await asyncio.to_thread(petal_arms.views)
     except Exception:  # the search never costs her the shelf
         out['search'] = {}
+    out['asks'] = petal_decide.status()  # 🍒 A60 · whether the moment answers, and how often each one chose
     return out
 
 

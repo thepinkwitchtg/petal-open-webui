@@ -52,6 +52,17 @@ says whether the turn may be a pick, and serves it.
   the dress from what every inlet built, then again at the send from the real request (`baseline_of`,
   `played_baseline`); the feedback row of each side carries the same object. records keep objects; the wire keeps
   `petal_steer` a JSON string (`wire_steer`)
+- **the moment chooses what an arm tries (A60)**: the decision service on her rig (utils/petal_decide.py) is asked for
+  the strength, with her latest message and the turns before it; the global search chooses only while it's away or
+  slow (said once, in the log). **0 is a full answer**: home, both sides plain, the arm kept (its record says 0 on
+  both sides, no tag: nothing pulled). every arm records who chose (`by`: the service's word, else `moment` ·
+  `search`), and a check carries `decision_id` + `check: true` (her 💗 tells it, routers/petal_thumbs.py). the
+  search still learns from every arm that pulled (≥ its smallest try, whoever chose), never from home
+- **what every reply wore (A60)**: `petal_wore {strength, by[, string | blend, strings, unread]}`, read from the
+  reply's first request at the send (`wore`, `baseline_of`'s shape), stamped once on the reply (a continued reply
+  keeps its first), shown as a quiet mark under her name on the page · `by`: the arm's chooser on its pulled side ·
+  `none` on its plain side · `filter` for a pull any filter set (the 💗 slider…) · `none` when nothing pulled.
+  normal replies wear exactly what they wore before A60: the moment chooses only what an arm tries
 """
 
 import asyncio
@@ -64,14 +75,19 @@ import time
 import weakref
 from typing import Any
 
-from open_webui.utils import petal_arms, petal_fusion, petal_shelf
+from open_webui.utils import petal_arms, petal_decide, petal_fusion, petal_shelf
 from open_webui.utils.chat_id import is_saved_chat_id
 
 log = logging.getLogger(__name__)
 
+# 🍒 A60 · who chose what a reply wore (an arm's `by`, a reply's `petal_wore.by`) · the decision service's own word
+# (petal_decide.BY_ASKED, or the word its answer gives) stands beside these
+BY_SEARCH, BY_FILTER, BY_NONE = 'search', 'filter', 'none'
+WORE = 'petal_wore'  # each reply's stamp: the pull it wore, and who chose it
+
 # what the second reply's tool call says instead of running
 HELD = '🍒 a pick sibling never acts: this tool call was not run, so this reply stays a plain sibling'
-OWN = ('message_id', 'task_id', 'petal_pick', 'chat_context')  # what each sibling keeps of its own
+OWN = ('message_id', 'task_id', 'petal_pick', 'chat_context', WORE)  # what each sibling keeps of its own (A60: its stamp)
 # plain data in the metadata each sibling holds its own copy of (its rounds never reach the other's)
 PLAIN = (
     'variables',
@@ -214,7 +230,9 @@ class Frame:
 
     def __init__(self, pair: list, arm: dict | None = None):
         self.pair = list(pair)
-        self.arm = arm if isinstance(arm, dict) and arm.get('side') in (0, 1) and arm.get('steer') else None
+        # an arm pulls one side (its steer), or stays home at 0 (A60: the moment said 0, both sides plain)
+        ok = isinstance(arm, dict) and arm.get('side') in (0, 1) and (arm.get('steer') or arm.get('home') is True)
+        self.arm = arm if ok else None
         loop = asyncio.get_running_loop()
         self._ready: asyncio.Future = loop.create_future()
         self._served: asyncio.Future = loop.create_future()
@@ -228,7 +246,8 @@ class Frame:
 
     def record_for(self, slot: int) -> dict:
         """what a sibling's pick record says of the arm: its pull's name, kind and id, its own strength (0 on the
-        unsteered side), whether it's the steered one, and (that one) its tag · {} for a plain pick."""
+        unsteered side), whether it's the steered one, and (that one, when it pulled) its tag · who chose the strength
+        (`by`, A60) and, for a check, its `decision_id` + `check: true`, on both sides · {} for a plain pick."""
         if not self.arm:
             return {}
         what, steered = self.arm.get('what') or {}, slot == self.arm['side']
@@ -238,20 +257,26 @@ class Frame:
             'id': what.get('id'),
             'strength': what.get('strength') if steered else 0,
             'steered': steered,
+            'by': self.arm.get('by') or BY_SEARCH,
         }
         if steered:
-            rec['tag'] = self.pair[slot]
+            if self.arm.get('steer'):  # home pulls nothing: no tag, no pin note to prove
+                rec['tag'] = self.pair[slot]
             if 'asked' in what:
                 rec['asked'] = what['asked']
+        if self.arm.get('decision_id'):
+            rec['decision_id'] = self.arm['decision_id']
+        if self.arm.get('check') is True:
+            rec['check'] = True
         return {'arm': rec}
 
     def steer_for(self, metadata: dict | None) -> Any:
         """a sibling's pull at the send: as its frame built it (a plain pick), the arm's (its steered side, tagged
-        with its own id), or none at all (its other side: chat's baseline, 0)."""
+        with its own id), or none at all (its other side: chat's baseline, 0 · both sides of an arm at home)."""
         pick = metadata.get('petal_pick') if isinstance(metadata, dict) else None
         if not self.arm or not isinstance(pick, dict) or pick.get('slot') not in (0, 1):
             return _KEEP
-        if pick['slot'] != self.arm['side']:
+        if pick['slot'] != self.arm['side'] or not self.arm.get('steer'):
             return None
         return {**copy.deepcopy(self.arm['steer']), 'tag': self.pair[pick['slot']]}
 
@@ -336,25 +361,52 @@ def arm_rules(raw: Any) -> dict | None:
     return {'every': every, 'pull': pull.strip()}
 
 
-def _choose(pull: str, pair: list, side: int, rng: Any) -> tuple[dict | None, dict | None, str | None]:
-    """the arm's pull at the strength the search tries: its cap read on the shelf (0.5, or where the card ends),
-    the try remembered until her pick (both ids)."""
+def _top(pull: str) -> tuple[dict | None, str | None]:
+    """her pull read on the shelf at its ceiling → ({cap, key, what}, None) · (None, why): no arm"""
     top, top_what, why = petal_shelf.door(pull, petal_arms.CAP)
     if top is None:
-        return None, None, why
-    cap, key = abs(float(top_what['strength'])), f"{top_what['kind']}:{top_what['id']}"
-    m = petal_arms.point(key, cap, rng)
-    steer, what, why = petal_shelf.door(pull, m)
-    if steer is not None:
-        petal_arms.tried(key, cap, m, pair, side)
-    return steer, what, why
+        return None, why
+    return {'cap': abs(float(top_what['strength'])), 'key': f"{top_what['kind']}:{top_what['id']}", 'what': top_what}, None
 
 
-async def draw_arm(raw: Any, pair: list | None, *, user: Any = None, rng: Any = None) -> tuple[dict | None, str | None]:
+def _choose(pull: str, pair: list, side: int, rng: Any, answer: dict | None = None) -> tuple:
+    """the arm's pull at the strength it tries: the moment's (A60 · `answer`, from the decision service) or the
+    search's, inside its cap read on the shelf (0.5, or where the card ends). 0 is home: no steer, both sides plain.
+    a try that pulls (≥ the search's smallest) is remembered until her pick (both ids), so the search learns from it
+    whoever chose it · → (steer, what, why, extra {by, decision_id?, check?, home?})"""
+    top, why = _top(pull)
+    if top is None:
+        return None, None, why, {}
+    cap, key = top['cap'], top['key']
+    if answer is not None:
+        value = float(answer['value'])
+        m = round(min(cap, value), 3) + 0.0
+        extra = {'by': answer.get('by') or petal_decide.BY_ASKED,
+                 **{k: answer[k] for k in ('decision_id', 'check') if k in answer}}
+    else:
+        value, m, extra = None, petal_arms.point(key, cap, rng), {'by': BY_SEARCH}
+    if m <= 0:  # home: the moment says nothing pulls here (an arm still, so her pick says whether home was right)
+        steer, what = None, {**{k: top['what'].get(k) for k in ('name', 'kind', 'id')}, 'strength': 0}
+        extra['home'] = True
+    else:
+        steer, what, why = petal_shelf.door(pull, m)
+        if steer is None:
+            return None, None, why, {}
+    if value is not None and value > cap + 1e-9:
+        what = {**what, 'asked': round(value, 3)}  # the moment asked past her card's end: the card wins
+    if m >= petal_arms.MIN_TRY:
+        petal_arms.tried(key, cap, m, pair, side, by=extra['by'])
+    return steer, what, None, extra
+
+
+async def draw_arm(raw: Any, pair: list | None, *, user: Any = None, rng: Any = None, metadata: Any = None,
+                   moment: dict | None = None) -> tuple[dict | None, str | None]:
     """🍒 A30 · is this pick an arm? 1 in her N: the side drawn, her pull read on the shelf, its strength the
-    search's (A30b). → (arm, why): arm = {side, steer, what} · why = an arm the roll asked for that couldn't be
-    served (her console says it; the pick goes on plain) · (None, None): not an arm this time, nothing says so.
-    the seam the tuning fork (W) can replace later, to choose the strength per moment."""
+    moment's (A60: the decision service, asked with her latest message and the turns before it) or, while that's away
+    or slow, the global search's (A30b). → (arm, why): arm = {side, steer, what, by[, decision_id, check, home]} ·
+    why = an arm the roll asked for that couldn't be served (her console says it; the pick goes on plain) · (None,
+    None): not an arm this time, nothing says so (a search that chose instead says so in the log only: the pick stays
+    blind until her 💗)."""
     rules = arm_rules(raw)
     if not rules or not pair:
         return None, None
@@ -365,13 +417,19 @@ async def draw_arm(raw: Any, pair: list | None, *, user: Any = None, rng: Any = 
         if user is not None and getattr(user, 'role', None) != 'admin':
             return None, "no arm: the shelf is its keeper's (an admin's)"
         side = rng.randrange(2)
-        steer, what, why = await asyncio.to_thread(_choose, rules['pull'], list(pair), side, rng)
+        top, why = await asyncio.to_thread(_top, rules['pull'])
+        if top is None:
+            return None, f'no arm: {why}'
+        if moment is None:  # read from the chat only when the service could hear it
+            moment = await petal_decide.moment_for(metadata) if petal_decide.where()[0] else {}
+        answer = await petal_decide.ask(f"pull:{top['key']}", moment)
+        steer, what, why, extra = await asyncio.to_thread(_choose, rules['pull'], list(pair), side, rng, answer)
     except Exception as e:  # an arm never costs her the pick: it goes on plain
         log.warning(f'🍒 petal pick: no arm ({e!r})')
         return None, 'no arm: the shelf could not be read'
-    if steer is None:
+    if steer is None and not extra.get('home'):
         return None, f'no arm: {why}'
-    return {'side': side, 'steer': steer, 'what': what}, None
+    return {'side': side, 'steer': steer, 'what': what, **extra}, None
 
 
 # ── picks that come to her (A30b): the seam a future trigger asks through ────────────────────────────────────
@@ -518,6 +576,32 @@ def played_baseline(pick: dict, payload: dict) -> dict:
     if dressed and 'replaced' in dressed:
         out['replaced'] = copy.deepcopy(dressed['replaced'])
     return out
+
+
+def wore(metadata: Any, payload: Any) -> None:
+    """🍒 A60 · what a reply wore, stamped from its first request at the send (routers/openai.py, after `serve`): the
+    pull it really sent, read the way vLLM plays it (`baseline_of`: its string or blend and strength, 0 when nothing
+    pulls), and who chose it: an arm's chooser on its pulled side (the moment's word, or `search`) · `none` on its
+    plain side · `filter` for a pull any filter set · `none` when nothing pulled. filled in place into the reply's own
+    `petal_wore` (the router holds a shallow copy of the metadata: the dict itself is shared with the saves), once: a
+    later round of the same reply (its tools ran) keeps the first · a request with no such dict (a task, an ask, a
+    continued reply) is no reply to stamp."""
+    slot = metadata.get(WORE) if isinstance(metadata, dict) else None
+    if not isinstance(slot, dict) or slot:
+        return
+    try:
+        base = baseline_of(payload.get('vllm_xargs') if isinstance(payload, dict) else None)
+        pick = metadata.get('petal_pick')
+        arm = pick.get('arm') if isinstance(pick, dict) and isinstance(pick.get('arm'), dict) else None
+        if arm is not None:
+            by = (arm.get('by') or BY_SEARCH) if arm.get('steered') is True else BY_NONE
+        elif base.get('strength') == 0 and not (base.get('string') or base.get('blend')):
+            by = BY_NONE
+        else:
+            by = BY_FILTER
+        slot.update({**base, 'by': by})
+    except Exception as e:  # a stamp never costs her the reply
+        log.warning(f'🍒 petal pick: what the reply wore went unstamped ({e!r})')
 
 
 def frame_sha(payload: dict, held: dict | None = None) -> str:

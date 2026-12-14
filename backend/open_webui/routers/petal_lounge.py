@@ -372,6 +372,7 @@ async def _turn(request, wreq, user, form, model_id: str, models: dict, chat_id:
         'petal_mode': mode,
         'petal_turn': None,
         'petal_stream': {'profile': profile, 'leaf': leaf_id, 'filters': []},  # a filter may tell her turn apart
+        'petal_wore': {},  # 🍒 A60 · what her stream message wears, stamped at its send (petal_pick.wore)
         'automation_id': None,
         'folder_id': None,
         'filter_ids': filter_ids,
@@ -689,6 +690,9 @@ async def speak(request: Request, form: SpeakForm, user=Depends(get_admin_user))
             'done': True,
             L.STAMP: L.stamp(prof, at, d['gap'], L.in_a_row(branch)),
         }
+        wore = (form_data.get('metadata') or {}).get('petal_wore')
+        if isinstance(wore, dict) and wore:  # 🍒 A60 · the pull it wore, like any reply
+            message['petal_wore'] = dict(wore)
         if isinstance(body.get('usage'), dict):  # the same Info as any reply
             message['usage'] = body['usage']
         if saved and not await _insert(request.app, chat_id, user, leaf_id, message):

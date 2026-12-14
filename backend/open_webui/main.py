@@ -1469,8 +1469,9 @@ async def chat_completion(
             else:
                 pick_pair = [entry['message_id'] for entry in message_ids]
                 # 🍒 A30 · 1 in her N picks is an arm: one reply unsteered (chat's baseline, 0), its sibling under her
-                # pull, the side and the strength drawn here, blind on the page until her 💗
-                pick_arm, arm_said = await petal_pick.draw_arm(petal_arms_asked, pick_pair, user=user)
+                # pull, the side and the strength drawn here, blind on the page until her 💗 · A60: the strength is the
+                # moment's (the decision service, asked with her message and the turns before it), else the search's
+                pick_arm, arm_said = await petal_pick.draw_arm(petal_arms_asked, pick_pair, user=user, metadata=metadata)
         # 🍒 A52 · a side of a pick that didn't finish, written again from its own frame (so the pair stays fair) ·
         # refused out loud: the page keeps the other side instead
         pick_again = None
@@ -2091,6 +2092,8 @@ async def chat_completion(
                     if pick_again
                     else {}
                 ),
+                # 🍒 A60 · what this reply wears, stamped at its send (petal_pick.wore) · a continued reply keeps its first
+                **({} if metadata.get('assistant_message_id') else {petal_pick.WORE: {}}),
             }
 
             # New replies were saved with their task; a continuation is saved before its task runs.
@@ -2178,6 +2181,8 @@ async def chat_completion(
     else:
         # Legacy/direct: single model, synchronous
         metadata['message_id'] = message_ids[0]['message_id']
+        if not metadata.get('assistant_message_id'):  # 🍒 A60 · what it wears, stamped at its send (petal_pick.wore)
+            metadata[petal_pick.WORE] = {}
         try:
             if metadata['message_id']:
                 await continue_assistant_message(metadata['message_id'], message_ids[0]['meta'].get('task_id'))

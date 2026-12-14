@@ -70,6 +70,7 @@ saved = A.get(f'/api/v1/chats/{cid}').json or {}
 landed = ((saved.get('chat') or {}).get('history') or {}).get('messages', {}).get(msg.get('id'), {})
 S.true('lounge · her words landed in the chat, under the leaf, stamped', landed.get('parentId') == leaf and landed.get('content')
        and isinstance(landed.get('petal_stream'), dict), landed)
+S.eq('lounge · it wears its pull like any reply (A60: nothing pulled here)', landed.get('petal_wore'), {'strength': 0, 'by': 'none'})
 off = A.post('/api/v1/petal/stream/off', {'chat_id': cid})
 S.eq('lounge · off', (off.json or {}).get('on'), False)
 S.eq('lounge · off speaks no more', (A.post('/api/v1/petal/stream/speak', {'chat_id': cid, 'page': 'standin-page', 'visible': True}).json or {}).get('status'), 'off')

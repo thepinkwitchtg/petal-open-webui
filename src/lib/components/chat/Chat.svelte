@@ -4533,6 +4533,7 @@
 			usage
 		} = data;
 		if (data?.petal_pick?.pair) message.petal_pick = data.petal_pick; // 🍒 A29 · its seed and pull, at the end
+		if (data?.petal_wore && typeof data.petal_wore === 'object') message.petal_wore = data.petal_wore; // 🍒 A60 · what it wore
 
 		if (error) {
 			if (shared) message.error = error;

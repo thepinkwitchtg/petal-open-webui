@@ -4312,6 +4312,7 @@ async def non_streaming_chat_response_handler(response, ctx):
                                 'done': True,
                                 'output': response_output,
                                 'title': title,
+                                **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60 · its quiet mark
                                 'has_upcoming_reply': save_to_chat
                                 and await has_upcoming_reply(
                                     request, user.id, metadata['chat_id'], metadata['message_id']
@@ -4340,6 +4341,8 @@ async def non_streaming_chat_response_handler(response, ctx):
                                 **({'usage': usage} if usage else {}),
                                 # 🖐️ A59 · what she held for this reply, stamped once at generation
                                 **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
+                                # 🍒 A60 · what it wore (the pull at its send, who chose it), stamped once
+                                **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),
                             },
                         )
 
@@ -6675,6 +6678,7 @@ async def streaming_chat_response_handler(response, ctx):
                     **({'usage': usage} if usage else {}),
                     # 🍒 A29 · a pick's reply tells the page its full record (seed, pull) for the pick's verdict
                     **({'petal_pick': metadata['petal_pick']} if metadata.get('petal_pick') else {}),
+                    **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60 · its quiet mark
                 }
 
                 if save_to_chat:
@@ -6707,6 +6711,8 @@ async def streaming_chat_response_handler(response, ctx):
                             **({'petal_pick': metadata['petal_pick']} if metadata.get('petal_pick') else {}),
                             # 🖐️ A59 · what she held for this reply (pictures whole · as her note · set aside)
                             **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
+                            # 🍒 A60 · what it wore (the pull at its send, who chose it), stamped once
+                            **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),
                             **({'usage': usage} if usage else {}),
                         },
                     )
@@ -6784,6 +6790,7 @@ async def streaming_chat_response_handler(response, ctx):
                                 'output': cancelled_output,
                                 **({'usage': {**usage, 'incomplete': True}} if usage else {}),
                                 **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),  # 🖐️ A59
+                                **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60
                             },
                         )
                     await clear_response_stream(request.app.state.redis, response_stream_task_id)

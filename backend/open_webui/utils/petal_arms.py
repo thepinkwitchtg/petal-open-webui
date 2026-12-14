@@ -14,8 +14,10 @@ answers are close to a coin flip, far from it they are clear, and a few are simp
 - **re-open**: when her answers lean one way the belief doesn't expect (a two-sided CUSUM on her answers'
   surprise), the belief widens again (its shape kept, a floor laid under it) and the search goes on from there:
   it follows who she is now
-- one search per pull (its shelf id), global rather than per moment: the tuning fork (W) can replace the draw
-  later through the same seam, `petal_pick.draw_arm`
+- one search per pull (its shelf id), global rather than per moment. since A60 the decision service chooses what
+  an arm tries (per moment, `petal_pick.draw_arm`); the search chooses only while that's away or slow, and keeps
+  learning from every arm that pulled, whoever chose it (its step lines say `by`) · never from home (0 pulls nothing:
+  its side's answer is a coin flip the edge model would misread)
 - an arm's strength is chosen at the send (`tried`) and learned from when her 💗 lands (`learn`, called by the
   thumbs door with the reply the server recorded): an arm she never picks teaches nothing, a verdict sent twice
   teaches once
@@ -166,14 +168,16 @@ def point(key: str, cap: float, rng: Any = None) -> float:
     return round(min(cap, max(MIN_TRY, m)), 3)
 
 
-def tried(key: str, cap: float, m: float, pair: list, side: int, now: float | None = None) -> None:
-    """an arm left with strength m on `side`: it waits for her pick (both replies' ids name it)."""
+def tried(key: str, cap: float, m: float, pair: list, side: int, now: float | None = None, by: str | None = None) -> None:
+    """an arm left with strength m on `side`: it waits for her pick (both replies' ids name it) · `by` (A60): who
+    chose m (the moment's word, or the search itself), carried to the step's log line."""
     now = time.time() if now is None else now
     cap = max(MIN_TRY, min(CAP, float(cap)))
     with _lock:
         doc = _load()
         pending = {k: v for k, v in doc['pending'].items() if now - float(v.get('at') or 0) < PENDING_DAYS * 86400}
-        trial = {'key': key, 'cap': cap, 'm': m, 'pair': list(pair), 'side': side, 'at': now}
+        trial = {'key': key, 'cap': cap, 'm': m, 'pair': list(pair), 'side': side, 'at': now,
+                 **({'by': str(by)[:24]} if by and by != 'search' else {})}
         for mid in pair:
             pending[str(mid)] = trial
         if len(pending) > PENDING_MAX * 2:
@@ -232,7 +236,8 @@ def learn(message_id: str, steered_won: bool, now: float | None = None) -> dict 
         _save(doc)
         v = _view(key, s)
         _log({'t': round(now, 3), 'pull': v['pull'], 'step': s['steps'], 'm': m, 'steered': 1 if steered_won else 0,
-              'lo': v['lo'], 'hi': v['hi'], 'centre': v['centre'], 'phase': v['phase'], 'reopened': 1 if reopened else 0})
+              'lo': v['lo'], 'hi': v['hi'], 'centre': v['centre'], 'phase': v['phase'], 'reopened': 1 if reopened else 0,
+              'by': str(trial.get('by') or 'search')})  # 🍒 A60 · who chose m: the search learns from every arm that pulled
     return v
 
 

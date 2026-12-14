@@ -114,6 +114,22 @@ class Api:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(k, ensure_ascii=False))
 
+    def decide_knobs(self, **k) -> None:
+        """🍒 A60 · the stand-in decision service's knobs (mode · value · sleep · by · tell), read at every ask"""
+        p = Path(self.state['decide_knobs'])
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(k))
+
+    def decide_log(self, since: int = 0) -> list[dict]:
+        p = Path(self.state.get('decide_log') or '/nonexistent')
+        if not p.exists():
+            return []
+        return [json.loads(x) for x in p.read_text().splitlines()[since:] if x.strip()]
+
+    def decide_mark(self) -> int:
+        p = Path(self.state.get('decide_log') or '/nonexistent')
+        return len(p.read_text().splitlines()) if p.exists() else 0
+
     def ui(self, **k) -> dict:
         """her ui settings, merged (A58: petalPictures, petalFusion…) · → what she has now"""
         cur = (self.get('/api/v1/users/user/settings').json or {}).get('ui') or {}

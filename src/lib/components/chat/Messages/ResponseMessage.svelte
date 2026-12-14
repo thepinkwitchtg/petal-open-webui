@@ -61,6 +61,7 @@
 	import ProfileImage from './ProfileImage.svelte';
 	import Image from '$lib/components/common/Image.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
+	import { besideOf, woreBy, woreOf, woreTip, woreValue } from '$lib/utils/petal-wore'; // 🍒 A60
 	import PetalEye from './PetalEye.svelte'; // 🖐️ A59 · the eye: set a reply aside from what Petal receives, bring it back
 	import RateComment from './RateComment.svelte';
 	import WebSearchResults from './ResponseMessage/WebSearchResults.svelte';
@@ -428,6 +429,10 @@
 	$: if (voiceTagged && message?.id && !readOnly) voiceMarkSoon(message.id, visibleResponseContent ?? '');
 	// 🌊 A41 · words she spoke on her own (Petal Stream): marked by her name, never continued or regenerated as a reply
 	$: streamed = (message as { petal_stream?: { profile?: string } } | undefined)?.petal_stream ?? null;
+	// 🍒 A60 · what this reply wore (its own stamp, never worked out again) · blind inside an open pick; once she
+	// picked, its hover names its sibling's too
+	$: wore = woreOf(message);
+	$: woreTipText = wore ? woreTip(wore, besideOf(history, message.id)) : '';
 	// 🔈 A37 · each change of her words, for the voice that speaks as she writes (it decides; nothing runs when off)
 	const parentOf = (m: unknown) => (m as { parentId?: string | null } | undefined)?.parentId ?? null;
 	const parentWords = () => history?.messages?.[parentOf(message) ?? '']?.content; // read only when asked (a queued send of hers)
@@ -796,6 +801,23 @@
 					</Name>
 					{#if streamed}<span class="text-xs opacity-70 select-none" data-petal-stream-mark
 							title={`${$i18n.t('she spoke on her own')} · ${streamed.profile ?? ''}`}>🌊</span>{/if}
+					<!-- 🍒 A60 · the pull it wore (0 included), quiet · who chose it in its hover · never inside an open pick,
+					     never in a shared view (her pulls are hers, as the pick's reveal) -->
+					{#if wore && !pickOpen && !readOnly}
+						<Tooltip content={woreTipText} placement="top" as="span" className="inline-flex shrink-0">
+							<span
+								class="petal-wore"
+								class:pulled={wore.strength !== 0}
+								data-petal-wore={woreBy(wore)}
+								data-petal-wore-tip={woreTipText}
+								><svg viewBox="0 0 24 24" role="img" aria-label={woreTipText}
+									><path
+										d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"
+									/></svg
+								><span class="pw-n">{woreValue(wore)}</span></span
+							>
+						</Tooltip>
+					{/if}
 					<!-- 🔈 petal (A19b): the speaker by her name, when it's her chosen voice control -->
 					{#if speakerByName}
 						<PetalPlayButton id={message.id} />
@@ -2050,6 +2072,33 @@
 {/key}
 
 <style>
+	/* 🍒 A60 · what a reply wore, by her name: a hollow heart and its 0 at home, a soft candy heart when a pull played ·
+	   drawn, never an emoji glyph (her emoji face sets its own size and spacing), and its label on the heart itself
+	   (the skin dresses every span[role="img"] as an emoji) · still, nothing moves */
+	.petal-wore {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.2rem;
+		font-size: 0.68rem;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		color: var(--whisper, #8a7f88);
+		opacity: 0.85;
+		user-select: none;
+		cursor: default;
+	}
+	.petal-wore svg {
+		width: 0.72rem;
+		height: 0.72rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+	}
+	.petal-wore.pulled svg {
+		fill: var(--candy, #f472b6);
+		stroke: none;
+		opacity: 0.8;
+	}
 	/* 🧵 A54 · her voice tries a line again: one still line in the chat's quiet tones, under the reply's buttons (it
 	   leaves the moment her voice reaches the line, or she stops it) */
 	.petal-voice-retry {

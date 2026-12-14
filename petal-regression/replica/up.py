@@ -5,7 +5,8 @@
     python3 petal-regression/replica/up.py state                            → the running replica's state (json)
 
 everything lives in a throwaway root (her data is never read: HOME, DATA_DIR and Petal-App-Data are the root's own),
-on high ports (OWUI 18080 · voice 18100 · model 18200). the admin is a stand-in with a random password.
+on high ports (OWUI 18080 · voice 18100 · model 18200 · the arms' decision service 18300, A60). the admin is a stand-in
+with a random password.
 """
 
 from __future__ import annotations
@@ -80,6 +81,10 @@ def up(py: str | None = None, root: str | None = None) -> dict:
         'FAKE_VOICE_LOG': str(base_root / 'voice-standin' / 'speech.jsonl'),
         'STUB_MODEL_LOG': str(base_root / 'model-requests.jsonl'),
         'STUB_MODEL_KNOBS': str(base_root / 'model-standin' / 'knobs.json'),
+        # 🍒 A60 · the arms ask a stand-in decision service (away until a suite sets its knobs)
+        'PETAL_DECIDE_URL': f"http://127.0.0.1:{PORTS['decide']}",
+        'STAND_DECIDE_KNOBS': str(base_root / 'decide-standin' / 'knobs.json'),
+        'STAND_DECIDE_LOG': str(base_root / 'decide-standin' / 'asks.jsonl'),
         'ENABLE_OPENAI_API': 'true',
         'OPENAI_API_BASE_URL': f"http://127.0.0.1:{PORTS['model']}/v1",
         'OPENAI_API_KEY': 'stand-in',
@@ -101,6 +106,10 @@ def up(py: str | None = None, root: str | None = None) -> dict:
     pids['model'] = subprocess.Popen([py, str(HERE / 'replica' / 'stub_model.py'), str(PORTS['model'])], env=env,
                                      stdout=open(logs / 'model.log', 'w'), stderr=subprocess.STDOUT,
                                      start_new_session=True).pid
+    (base_root / 'decide-standin').mkdir(parents=True, exist_ok=True)
+    pids['decide'] = subprocess.Popen([py, str(HERE / 'replica' / 'stand_decide.py'), str(PORTS['decide'])], env=env,
+                                      stdout=open(logs / 'decide.log', 'w'), stderr=subprocess.STDOUT,
+                                      start_new_session=True).pid
     pids['owui'] = subprocess.Popen([py, '-m', 'uvicorn', 'open_webui.main:app', '--host', '127.0.0.1', '--port',
                                      str(PORTS['owui']), '--forwarded-allow-ips', '*'], cwd=str(FORK / 'backend'), env=env,
                                     stdout=open(logs / 'owui.log', 'w'), stderr=subprocess.STDOUT,
@@ -121,6 +130,7 @@ def up(py: str | None = None, root: str | None = None) -> dict:
           'password': cred['password'], 'base': base, 'python': py, 'version': version,
           'model_log': env['STUB_MODEL_LOG'], 'voice_log': env['FAKE_VOICE_LOG'], 'voice_knobs': env['FAKE_VOICE_KNOBS'],
           'model_knobs': env['STUB_MODEL_KNOBS'],
+          'decide_knobs': env['STAND_DECIDE_KNOBS'], 'decide_log': env['STAND_DECIDE_LOG'],
           'app': str(base_root / 'app'), 'build': env.get('FRONTEND_BUILD_DIR'), 'made_root': made}
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(st, indent=1))

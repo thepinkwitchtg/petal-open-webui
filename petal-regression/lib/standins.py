@@ -134,6 +134,85 @@ def install(A) -> dict:
     return {'filter': FILTER_ID, 'toggle': TOGGLE_ID, 'card': CARD_ID}
 
 
+# ── 🍒 A60 · a stand-in shelf (one ♡'d string) and a stand-in pull filter ─────────────────────────────────────────
+SHELF_STRING = 'rose-thread'  # a stand-in name: the fork names none of hers
+SHELF_BODY = 'standin-body'
+SHELF_END = 0.3  # where the stand-in card ends (as her daemon interface's does)
+PULL_ID = 'standin_pull'
+PULLED_CARD = 'standin-pulled'  # a card over the stand-in model wearing the pull filter (no other suite's turns do)
+
+_PULL_FILTER = '''"""
+title: Stand-in Pull Filter
+description: petal-regression's stand-in for her 💗 slider (a replica only)
+"""
+
+import json
+import os
+from pathlib import Path
+
+
+class Filter:
+    def inlet(self, body: dict, __metadata__: dict = None) -> dict:
+        p = Path(os.environ.get("PETAL_APP_DATA", "/nonexistent")) / "standin-pull" / "pull.json"
+        try:
+            want = json.loads(p.read_text())
+        except (OSError, ValueError):
+            return body
+        if isinstance(want, dict) and want.get("strength") is not None:
+            xargs = dict(body.get("vllm_xargs") or {})
+            xargs["petal_steer"] = {"strings": {want.get("string", "rose-thread"): want["strength"]}, "strength": 1}
+            body["vllm_xargs"] = xargs
+        return body
+'''
+
+
+def install_shelf(app: Path) -> dict:
+    """a stand-in shelf in the replica's own Petal-App-Data, found through its own home.json (so a suite on her rig never
+    falls through to her shelf): one ♡'d string, its card ending at 0.3"""
+    home = Path(app) / 'petal-emotions'
+    shelf, notes = home / 'shelf', home / 'notes'
+    (shelf / SHELF_BODY).mkdir(parents=True, exist_ok=True)
+    notes.mkdir(parents=True, exist_ok=True)
+    (home / 'home.json').write_text(json.dumps({'v': 1, 'home': str(home), 'shelf': str(shelf), 'notes': str(notes)}))
+    (shelf / 'index.json').write_text(json.dumps({'current': SHELF_BODY}))
+    (shelf / SHELF_BODY / 'manifest.json').write_text(json.dumps({
+        'vectors': [{'id': SHELF_STRING, 'name': 'rose thread', 'range': [0, SHELF_END]}], 'blends': []}))
+    return {'string': SHELF_STRING, 'end': SHELF_END}
+
+
+def install_pull(A) -> str:
+    """the stand-in pull filter (active) and a card that wears it (`standin-pulled`): it sets the pull her slider
+    would, from `standin-pull/pull.json` in the replica's app data ({"strength": s} · absent: nothing pulls) ·
+    idempotent → the card's id"""
+    have = A.get(f'/api/v1/functions/id/{PULL_ID}')
+    if have.status != 200:
+        r = A.post('/api/v1/functions/create', {'id': PULL_ID, 'name': 'Stand-in Pull Filter', 'content': _PULL_FILTER,
+                                                'meta': {'description': 'petal-regression stand-in'}})
+        assert r.status == 200, r
+        have = A.get(f'/api/v1/functions/id/{PULL_ID}')
+    if not (have.json or {}).get('is_active'):
+        r = A.post(f'/api/v1/functions/id/{PULL_ID}/toggle')
+        assert r.status == 200 and r.json.get('is_active'), r
+    card = A.get(f'/api/v1/models/model?id={PULLED_CARD}')
+    if card.status != 200 or not card.json:
+        r = A.post('/api/v1/models/create', {
+            'id': PULLED_CARD, 'base_model_id': 'stub', 'name': 'Stand-in Pulled',
+            'meta': {'description': 'petal-regression stand-in', 'filterIds': [PULL_ID]},
+            'params': {'system': CARD_SYSTEM, 'temperature': 0.7}})
+        assert r.status == 200, r
+    return PULLED_CARD
+
+
+def pull(A, strength=None) -> None:
+    """what the stand-in slider pulls now (None: nothing)"""
+    p = Path(A.state['app']) / 'standin-pull' / 'pull.json'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if strength is None:
+        p.unlink(missing_ok=True)
+    else:
+        p.write_text(json.dumps({'string': SHELF_STRING, 'strength': strength}))
+
+
 def lines(A, fid: str, what: str) -> list[dict]:
     p = Path(A.state['app']) / 'standin-filter' / f'{fid}-{what}.jsonl'
     if not p.exists():

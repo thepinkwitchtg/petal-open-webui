@@ -454,6 +454,10 @@ export type ArmRecord = {
 	steered?: boolean;
 	tag?: string;
 	asked?: number;
+	by?: string; // A60 · who chose its strength (the moment's word, or search)
+	decision_id?: string; // A60 · a check's decision, told after her 💗
+	check?: boolean;
+	told?: string; // A60 · what the decision service made of the check (renewed · confirmed · noted)
 };
 const armOf = (m: Msg | undefined): ArmRecord | null => {
 	const arm = m?.petal_pick?.arm;

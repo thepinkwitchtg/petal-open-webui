@@ -419,7 +419,7 @@ async function send(entry: Entry) {
 		thanks: ask
 	});
 	let res: Response | null = null;
-	let out: { feedback_id?: string; annotation?: Annotation; thanks?: string | null } | null = null;
+	let out: { feedback_id?: string; annotation?: Annotation; thanks?: string | null; told?: string } | null = null;
 	try {
 		res = await fetch(`${WEBUI_API_BASE_URL}/petal/thumbs`, {
 			method: 'POST',
@@ -437,6 +437,7 @@ async function send(entry: Entry) {
 
 	if (res?.ok && out?.feedback_id) {
 		current.feedback_id = out.feedback_id;
+		if (out.told) console.log(`🍒 a check, told: ${out.told}`); // A60 · after her 💗 only (the pick is no longer blind)
 		if (fb && ask && feedbacks.get(entry.message_id) === fb) {
 			fb.line = thanksLine(out.thanks); // even if a newer verdict replaced this one: the line was taken
 			deliver(entry.message_id);

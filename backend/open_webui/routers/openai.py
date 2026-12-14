@@ -1646,6 +1646,7 @@ async def generate_chat_completion(
     # 🍒 A29b · a pick's second reply sends the first one's exact request (its seed and pull its own),
     # and each reply's pick record learns what was sent (seed, pull, frame_sha)
     payload = await petal_pick.serve(metadata, payload)
+    petal_pick.wore(metadata, payload)  # 🍒 A60 · what this reply wears, from the request that really leaves (once)
 
     # 🌸👁 slice A10: serialized once, these exact bytes are sent, and her eyes keep them
     # (req_sha = sha256(bytes), the same hash petal-wellspring keeps at the source)

@@ -41,6 +41,11 @@ never on the note that follows it or a flip while the note is open; unasked, `th
 🍒 A30b · her 💗 on an arm (the chosen reply of a pick whose replies differ only in pull) teaches the strength
 search (utils/petal_arms.py): the reply's arm as the server recorded it says whether the pulled one won. once per
 arm: a verdict sent again teaches nothing more
+🍒 A60 · each pick row's `arm` is the server's own record (who chose: `by`; a check's `decision_id`, `check`), as its
+`baseline` is (A54). her 💗 on a **check** (the decision service asked to verify what she taught in this kind of
+moment) tells it how the check went (utils/petal_decide.py: `{pull as sent, strength, won: pulled | plain}`), once:
+the service answers renewed · confirmed · noted, kept on the chosen reply's record (`arm.told`) and handed back
+(`told`). away: said once in the log, never retried (the arm still reaches it through her ledger)
 
     GET  /api/v1/petal/thumbs/thanks         (admin) → { ready, target, recent, written, shown, writing, last }
     POST /api/v1/petal/thumbs/thanks/refill  (admin) → the same, after waking a refill
@@ -89,7 +94,7 @@ from open_webui.models.chats import ChatResponse, Chats
 from open_webui.models.feedbacks import Feedback, FeedbackForm, Feedbacks
 from open_webui.routers.chats import get_chat_by_id as read_chat_as_the_page_did
 from open_webui.routers.tasks import generate_chat_tags
-from open_webui.utils import petal_arms, petal_fusion, petal_homecoming, petal_pick, petal_thanks
+from open_webui.utils import petal_arms, petal_decide, petal_fusion, petal_homecoming, petal_pick, petal_thanks
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.chat_id import is_saved_chat_id
 from open_webui.utils.misc import get_message_list
@@ -173,6 +178,9 @@ async def land_thumb(
         record = stored.get('petal_pick') if isinstance(stored.get('petal_pick'), dict) else None
         if annotation.get('petal_pick') is True and record and isinstance(record.get('baseline'), dict):
             data['baseline'] = record['baseline']
+        # 🍒 A60 · and its arm as the server recorded it (who chose the strength, a check's decision): never the page's copy
+        if annotation.get('petal_pick') is True and record and isinstance(record.get('arm'), dict):
+            data['arm'] = record['arm']
 
         row = await _row_for(user, form, db)
         tags_only = set(form.annotation) <= {'tags'}
@@ -219,6 +227,7 @@ async def land_thumb(
                 )
 
         # 🍒 A30b · her 💗 on an arm teaches the strength search: the arm as the server recorded it, learned once
+        told = None
         if annotation.get('petal_pick') is True and annotation.get('rating') == 1:
             record = stored.get('petal_pick') if isinstance(stored.get('petal_pick'), dict) else {}
             arm = record.get('arm') if isinstance(record.get('arm'), dict) else None
@@ -227,6 +236,12 @@ async def land_thumb(
                     await asyncio.to_thread(petal_arms.learn, form.message_id, arm['steered'])
                 except Exception as e:  # the search never costs her the verdict
                     log.warning(f'🍒 the strength search did not learn ({e!r})')
+            # 🍒 A60 · a check: the decision service hears how it went, once
+            if arm is not None and arm.get('check') is True and arm.get('decision_id') and not arm.get('told'):
+                try:
+                    told = await _tell_check(form, record, arm, chat_json)
+                except Exception as e:  # a check never costs her the verdict
+                    log.warning(f'🍒 a check could not be told ({e!r})')
 
         return {
             'feedback_id': landed.id,
@@ -236,7 +251,43 @@ async def land_thumb(
             # 💗 A26 · the next line she wrote ahead of time · verdict-blind: only the model id goes along
             # 💗 A27 · taken only when the page asks (a feedback's first landing): one line per feedback
             'thanks': await petal_thanks.take(request, user, model_id=form.model_id) if form.thanks else None,
+            **({'told': told} if told else {}),  # 🍒 A60 · what the decision service made of a check
         }
+
+
+_telling: set = set()  # 🍒 A60 · checks told (or being told) since boot: a verdict sent twice tells once
+
+
+async def _tell_check(form: ThumbForm, record: dict, arm: dict, chat_json: dict) -> str | None:
+    """🍒 A60 · her 💗 on a check, told: the steered side's pull as it was sent (none at home), its strength, and
+    which side won · the answer kept on the chosen reply's record (`arm.told`) · → renewed · confirmed · noted"""
+    did = str(arm['decision_id'])
+    if did in _telling:
+        return None
+    _telling.add(did)
+    if len(_telling) > 512:
+        _telling.clear()
+        _telling.add(did)
+    messages = ((chat_json.get('chat') or {}).get('history') or {}).get('messages') or {}
+    if arm.get('steered') is True:
+        pulled = record
+    else:
+        other = next((m for m in (record.get('pair') or []) if m != form.message_id), None)
+        sib = messages.get(other) if other else None
+        pulled = sib.get('petal_pick') if isinstance(sib, dict) and isinstance(sib.get('petal_pick'), dict) else {}
+    pulled_arm = pulled.get('arm') if isinstance(pulled.get('arm'), dict) else {}
+    outcome = {
+        'pull': pulled.get('pull'),  # the steer as sent (the service reads its played strength itself)
+        'strength': pulled_arm.get('strength', 0),
+        'won': 'pulled' if arm.get('steered') is True else 'plain',
+    }
+    said = await petal_decide.tell(did, outcome)
+    if said is None:  # said once in the log, never retried: the arm still reaches the service through her ledger
+        return None
+    kept = {**record, 'arm': {**arm, 'told': said}}
+    await Chats.upsert_message_to_chat_by_id_and_message_id(form.chat_id, form.message_id, {'petal_pick': kept})
+    log.info(f'🍒 a check was told: {said}')
+    return said
 
 
 async def _land_fusion(request: Request, form: ThumbForm, user, db: AsyncSession):
