@@ -110,6 +110,7 @@ class Saying:
     voice: str | None = None  # 🎙️ A51 · the voice that spoke it (the gate's X-Petal-Voice, else the one asked)
     tag: str | None = None  # 🎙️ A51 · the tag's name, when the tag didn't take (why says how)
     why: str | None = None  # 🎙️ A51 · noop · unknown · not-hers · held · refused · plain
+    loose: bool = False  # 🔊 spoken on its last chance (V-HANGUL's last resort, judged for her ears' safety only)
 
 
 @dataclass
@@ -280,8 +281,9 @@ def take_petal(body: bytes) -> tuple[bytes, dict | None]:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), ask
 
 
-def clip_events(ask: dict, seconds: float | None, said: bool = True) -> str:
-    """X-Petal-Voice's value: the stream's events for one clip, url-encoded JSON"""
+def clip_events(ask: dict, seconds: float | None, said: bool = True, loose: bool = False) -> str:
+    """X-Petal-Voice's value: the stream's events for one clip, url-encoded JSON · loose: the clip was spoken on its
+    last chance (its sentence says `fallback: "loose"`, as the stream's do)"""
     d = round(seconds or 0.0, 3)
     evs = []
     if said and seconds:
@@ -289,6 +291,8 @@ def clip_events(ask: dict, seconds: float | None, said: bool = True) -> str:
               "text": (ask.get("text") or "")[:TEXT_MAX], "start": 0.0, "duration": d}
         if len(ask.get("text") or "") > TEXT_MAX:
             ev["cut"] = True
+        if loose:
+            ev["fallback"] = "loose"  # 🔊 the page marks it quietly: it nearly got skipped
         evs.append(ev)
     evs.append({"type": "end", "seq": len(evs) + 1, "message_id": ask.get("message_id"), "at": d})
     return quote(json.dumps({"v": 1, "events": evs}, ensure_ascii=False, separators=(",", ":")), safe="")
@@ -332,6 +336,7 @@ async def follow(response, ask: dict | None, said: bool = True):
             return response
         if headers.get("X-Petal-Welfare") == "skipped":
             said = False  # welfare spent every take: a clean silence, nothing was said
+        loose = headers.get("X-Petal-Welfare") == "loose"  # 🔊 spoken on its last chance
         if headers.get("X-Petal-Silenced"):
             said = False  # 🧵 A46 · the gate's floor: a wordless line is silence, never a sentence (nor an error)
         path = getattr(response, "path", None)  # a FileResponse (a cached or fresh take)
@@ -340,7 +345,7 @@ async def follow(response, ask: dict | None, said: bool = True):
         else:
             body = getattr(response, "body", None)
             secs = await asyncio.to_thread(clip_seconds, body, getattr(response, "media_type", None)) if body else None
-        headers[HEADER] = clip_events(ask, secs, said=said)
+        headers[HEADER] = clip_events(ask, secs, said=said, loose=loose)
         headers["Access-Control-Expose-Headers"] = f"{HEADER}, X-Petal-Welfare, X-Petal-Silenced"
     except Exception as e:  # noqa: BLE001 — a clip is never lost over its events
         log.debug("voice events: speaker clip sent without its events (%s)", e)

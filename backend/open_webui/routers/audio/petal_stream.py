@@ -565,7 +565,8 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                                                         bool(part.get("cue")),  # 🧵 A46 · her cue, never the reply's
                                                         floor_now,  # 🔓 A48 · the floor she spoke it with
                                                         voice_book.shown(spoke_as),  # 🎙️ A51 · the voice that spoke
-                                                        tag, tag_why))  # 🎙️ the tag it sits in, and why it didn't take
+                                                        tag, tag_why,  # 🎙️ the tag it sits in, and why it didn't take
+                                                        loose=bool(sent and sent.loose)))  # 🔊 its last chance
                     if first:
                         piece, first = fade(piece, head_n, out=False), False
                     if final and shaped and tail_hold:
@@ -839,6 +840,8 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
                 mine["cue"] = True  # 🧵 A46 · her cue (idx -1): said, never in the reply's words
             if getattr(m, "floor", None):
                 mine["floor"] = m.floor  # 🔓 A48 · the floor this sentence was spoken with (open: the veil was up)
+            if getattr(m, "loose", False):
+                mine["fallback"] = "loose"  # 🔊 spoken on its last chance: the page marks it quietly
             events.publish("sentence", idx=m.idx if m.ix is None else m.ix, text=m.text,
                            start=voice_events.clock(s["start"]), duration=round(seconds, 3), **mine, **voiced(m))
 
@@ -852,6 +855,8 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
                 mine["cue"] = True
             if getattr(m, "floor", None):
                 mine["floor"] = m.floor  # 🔓 A48
+            if getattr(m, "loose", False):
+                mine["fallback"] = "loose"  # 🔊 spoken on its last chance
             pace = pace_of(m.voice or OMNI_MODEL) if not m.cue else None  # 🛰️ A55 · its voice's own pace
             if pace:
                 mine["pace"] = pace

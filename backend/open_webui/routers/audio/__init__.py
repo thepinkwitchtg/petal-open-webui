@@ -498,8 +498,10 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
                 await asyncio.to_thread(sent.close)
                 quiet, mime = voice_welfare.skip_clip(care['skip_silence_ms'])
                 return Response(content=quiet, media_type=mime, headers={'X-Petal-Welfare': 'skipped'})
+        loose = bool(sent and sent.loose and sent.kept is not None)  # 🔊 spoken on its last chance (V-HANGUL)
         if sent:
             await asyncio.to_thread(sent.close)
+        said = {'X-Petal-Welfare': 'loose'} if loose else None  # 🔊 the page marks it quietly (voice_events.follow)
 
         # 🛡️ the voice ceiling, welfare awake or asleep: untouched unless the clip runs hot
         audio_data, content_type = await asyncio.to_thread(
@@ -509,7 +511,7 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
         if USE_SLIM:
             await _write_tts_cache(file_path, audio_data, file_body_path, payload, content_type)
             voice_welfare.mark_ceiling(file_path, care)
-            return FileResponse(file_path, media_type=content_type)
+            return FileResponse(file_path, media_type=content_type, headers=said)
 
         if not await asyncio.to_thread(transcode_audio_to_mp3, audio_data, content_type, file_path):
             async with aiofiles.open(file_path, 'wb') as f:
@@ -519,7 +521,7 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
         async with aiofiles.open(file_body_path, 'w') as f:
             await f.write(JSONCodec.dumps(payload))
 
-        return FileResponse(file_path)
+        return FileResponse(file_path, headers=said)
     except Exception as exc:
         log.exception(exc)
         await _raise_tts_error(exc, r)

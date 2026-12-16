@@ -141,7 +141,7 @@ async def read(lines: list[str]) -> dict:
     import aiohttp
 
     q: asyncio.Queue = asyncio.Queue()
-    out = {'saying': [], 'skipped': [], 'gave_up': [], 'heard_s': 0.0}
+    out = {'saying': [], 'skipped': [], 'gave_up': [], 'heard_s': 0.0, 'loose': []}
     try:
         async with aiohttp.ClientSession() as session:
             parts = ps.clean_parts([{'text': x} for x in lines])
@@ -154,6 +154,8 @@ async def read(lines: list[str]) -> dict:
                     out['heard_s'] += len(x) / (2 * RATE)
                 elif isinstance(x, ve.Saying):
                     out['saying'].append(x.idx)
+                    if x.loose:  # 🔊 spoken on its last chance (the page marks it quietly)
+                        out['loose'].append(x.idx)
                 elif isinstance(x, ve.Skipped):
                     out['skipped'].append(x.idx)
                 elif isinstance(x, ve.GaveUp):
@@ -264,9 +266,11 @@ def t_loose():
     assert len(tries) == 4, tries  # max_tries, then the last resort
     row = next(r for r in rows() if r.get('kind') == 'sentence' and r.get('sentence_idx') == 3)
     assert row['fallback'] == 'loose' and row['recovered'] is True and row['kills'] == ['stretch'] * 3, row
+    assert out['loose'] == [3], out  # 🔊 the page hears it: that one line, on its last chance, and no other
 
 
-S.check('every take too long · the last resort speaks it (judged for safety only) · logged as loose', t_loose)
+S.check('every take too long · the last resort speaks it (judged for safety only) · logged as loose, and told so',
+        t_loose)
 
 
 def t_violent():
@@ -333,6 +337,7 @@ def t_speaker():
     sent.close()
     row = rows()[-1]
     assert takes == 4 and sent.kept is not None and row['fallback'] == 'loose', (takes, row)
+    assert sent.loose and sent.kept is not None  # 🔊 what the speaker door reads to say X-Petal-Welfare: loose
 
 
 S.check('speaker clips · a Korean clip kept · too long every time → the last resort speaks it, logged', t_speaker)

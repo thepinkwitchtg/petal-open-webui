@@ -17,6 +17,9 @@
 //   · a date in a title or description keeps its hyphens whole (U+2011) on a narrow pill
 //   · ✍🏻 A33 · its words type in as it appears (and again when they change in place), through petal type at her
 //     speed, and it stays as much longer as the typing takes
+//   · 🌸 a toast that asks (it carries a button) is drawn at the size its whole words give it from its first frame,
+//     and its words type in inside that size: its buttons never move under her thumb (dec 16 · they used to slide
+//     right and then down as the words wrapped on the phone's narrow pill, so a tap mid-move met nothing)
 //
 // one delegated set of listeners, passive where they can be, nothing runs idle (a toast's typing steps on
 // frames only while it types).
@@ -204,8 +207,41 @@ export const installPetalToasts = (host?: HTMLElement | null): (() => void) => {
 
 	// ✍🏻 A33 · each toast's words type in as they appear, and again when they change in place (one toast per
 	// reply, A23b). only the toaster's own text is watched (characters and children, never styles)
-	type Typed = { full: string; last: string; job: { cancel(): void } | null };
+	type Typed = { full: string; last: string; job: { cancel(): void } | null; box: HTMLElement | null };
 	const typed = new WeakMap<Text, Typed>();
+	// 🌸 a toast that asks keeps its whole words' size while they type: its words' box held at the width and height
+	// the whole words give it (measured before the first letter is taken away), let go once every line of it is typed
+	const holds = new WeakMap<HTMLElement, number>(); // its words' box → how many of its lines are typing
+	const holdBox = (el: Element): HTMLElement | null => {
+		if (!el.closest('[data-sonner-toast]')?.querySelector('[data-button], [data-cancel]')) return null;
+		const box = el.closest('[data-content]') as HTMLElement | null;
+		if (!box) return null;
+		const n = holds.get(box) ?? 0;
+		if (n === 0) {
+			box.style.removeProperty('min-width');
+			box.style.removeProperty('min-height');
+			// its layout size to the fraction (a rounded size would shift it by a hair when let go), never its transform
+			const cs = getComputedStyle(box);
+			const w = parseFloat(cs.width);
+			const h = parseFloat(cs.height);
+			if (w > 0 && h > 0) {
+				box.style.minWidth = `${w}px`;
+				box.style.minHeight = `${h}px`;
+			}
+		}
+		holds.set(box, n + 1);
+		return box;
+	};
+	const letGo = (t: Typed) => {
+		const box = t.box;
+		t.box = null; // once per typing
+		if (!box) return;
+		const n = (holds.get(box) ?? 1) - 1;
+		if (n > 0) return void holds.set(box, n);
+		holds.delete(box);
+		box.style.removeProperty('min-width');
+		box.style.removeProperty('min-height');
+	};
 	const onlyText = (el: Element): Text | null => {
 		const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
 		let found: Text | null = null;
@@ -225,12 +261,18 @@ export const installPetalToasts = (host?: HTMLElement | null): (() => void) => {
 			const now = node.data;
 			if (was && (now === was.last || now === was.full)) continue; // our own step, or the same words again
 			was?.job?.cancel();
-			const t: Typed = { full: now, last: now, job: null };
+			if (was) letGo(was);
+			const t: Typed = { full: now, last: now, job: null, box: null };
 			typed.set(node, t);
-			t.job = typeIn(now, (part) => {
-				if (!node.isConnected || (node.data !== t.last && node.data !== t.full)) return t.job?.cancel(); // gone, or new words
+			t.box = holdBox(el); // 🌸 before the first letter is taken away: its whole words' size
+			t.job = typeIn(now, (part, done) => {
+				if (!node.isConnected || (node.data !== t.last && node.data !== t.full)) {
+					letGo(t);
+					return t.job?.cancel(); // gone, or new words
+				}
 				t.last = part;
 				node.data = part;
+				if (done) letGo(t);
 			});
 		}
 	};

@@ -241,6 +241,7 @@ export type VoiceSentence = {
 	voice?: string; // 🎙️ A51 · the voice that spoke it
 	tag?: string; // 🎙️ A51 · the voice tag around it, when that tag didn't take
 	why?: string; // 🎙️ A51 · why not: noop · unknown · not-hers · held · refused · plain
+	loose?: true; // 🔊 spoken on its last chance (the fork's welfare guard said `fallback: "loose"`): it nearly got skipped
 };
 export type VoiceEvent =
 	| ({ type: 'sentence' } & VoiceSentence)
@@ -278,6 +279,7 @@ export function voiceEvent(raw: unknown, type?: string): VoiceEvent | null {
 			...(o.cue === true ? { cue: true } : {}),
 			...(o.floor === 'open' || o.floor === 'closed' ? { floor: o.floor } : {}),
 			...(plausible(num(o.pace)) ? { pace: num(o.pace) as number } : {}), // 🛰️ A55
+			...(o.fallback === 'loose' ? { loose: true as const } : {}), // 🔊 its last chance
 			...voicedOf(o)
 		};
 	}
@@ -296,6 +298,7 @@ export function voiceEvent(raw: unknown, type?: string): VoiceEvent | null {
 		duration: Math.max(0, duration),
 		...(o.cue === true ? { cue: true } : {}),
 		...(o.floor === 'open' || o.floor === 'closed' ? { floor: o.floor } : {}),
+		...(o.fallback === 'loose' ? { loose: true as const } : {}), // 🔊 its last chance
 		...voicedOf(o)
 	};
 }
@@ -328,7 +331,26 @@ export type VoiceRow = {
 	take?: number; // 🧵 A47 · counts the times its audio begins: a take made again (or a healed stream) says it anew
 	floor?: 'open' | 'closed'; // 🔓 A48 · the floor the gate spoke it with
 	voice?: string; // 🎙️ A51 · the voice that spoke it
+	loose?: true; // 🔊 spoken on its last chance: marked quietly once her player reaches it
 };
+/** 🔊 lines spoken on their last chance that her player has reached, per reply (this page's memory only, never saved):
+ *  the reply wears a small, quiet line about it, plain words, nothing in the bar */
+export const voiceLoose = writable<Record<string, number>>({});
+const looseHeard = new Set<string>(); // each line counted once, whatever plays it again
+export const looseKey = (mid: string | null, idx: number) => `${mid ?? ''}#${idx}`;
+function reachedLoose(row: { mid: string | null; idx: number }) {
+	const k = looseKey(row.mid, row.idx);
+	if (!row.mid || looseHeard.has(k)) return;
+	looseHeard.add(k);
+	voiceLoose.update((all) => ({ ...all, [row.mid as string]: (all[row.mid as string] ?? 0) + 1 }));
+}
+/** 🔊 the small line a reply wears once a line of it was spoken on its last chance · '' for none */
+export const looseWords = (n: number | null | undefined): string =>
+	!n || n < 1
+		? ''
+		: n === 1
+			? 'one line nearly got skipped: her voice said it on its last chance'
+			: `${n} lines nearly got skipped: her voice said them on their last chance`;
 /** a line the voice gave up (said in the trail once the player reaches it) */
 export type VoiceSkip = { mid: string | null; idx: number; text: string; at: number; why: string; told?: boolean };
 export type Sounding = {
@@ -370,7 +392,13 @@ export const soundingDoor = () => ({ consumers: soundingConsumer ? 1 : 0, refuse
 
 // ── an ask ───────────────────────────────────────────────────────────────────────────────────────────────
 /** where a clip comes from (the speaker path when none is given): one per part, asked in order */
-export type Clip = { url: string; seg: { start: number; duration: number } | null; skip?: string | null; silent?: boolean };
+export type Clip = {
+	url: string;
+	seg: { start: number; duration: number } | null;
+	skip?: string | null;
+	silent?: boolean;
+	loose?: boolean; // 🔊 spoken on its last chance (X-Petal-Welfare: loose)
+};
 export type ClipSource = {
 	count: number;
 	idx?: (i: number) => number; // its place in its reply (default: first + i)
@@ -1571,6 +1599,7 @@ function addRow(a: Ask, raw: unknown, type: string) {
 		had.estimated = false;
 		if (e.floor) had.floor = e.floor;
 		if (e.voice) had.voice = e.voice;
+		if (e.loose) had.loose = true; // 🔊
 	} else if (had) {
 		// told again (a take made again, a healed stream telling it on its own clock): the later start wins, its order stays
 		if (!had.stale && e.start <= had.start) return;
@@ -1582,6 +1611,7 @@ function addRow(a: Ask, raw: unknown, type: string) {
 		had.take = (had.take ?? 1) + 1; // its audio begins again from its start: the trail begins it again too
 		if (e.floor) had.floor = e.floor;
 		if (e.voice) had.voice = e.voice;
+		if (e.loose) had.loose = true; // 🔊
 	} else
 		a.rows.set(k, {
 			mid,
@@ -1593,7 +1623,8 @@ function addRow(a: Ask, raw: unknown, type: string) {
 			order: ++a.order,
 			take: 1,
 			...(e.floor ? { floor: e.floor } : {}),
-			...(e.voice ? { voice: e.voice } : {})
+			...(e.voice ? { voice: e.voice } : {}),
+			...(e.loose ? { loose: true as const } : {}) // 🔊
 		});
 	voiceNote(a, e); // 🎙️ A51 · a tag that didn't take, for her trace
 	if (!e.cue && e.duration > 0.3 && e.text) {
@@ -1677,6 +1708,7 @@ function addSaying(a: Ask, raw: unknown) {
 		had.take = (had.take ?? 1) + 1;
 		if (e.floor) had.floor = e.floor;
 		if (e.voice) had.voice = e.voice;
+		if (e.loose) had.loose = true; // 🔊
 	} else
 		a.rows.set(k, {
 			mid,
@@ -1689,7 +1721,8 @@ function addSaying(a: Ask, raw: unknown) {
 			estimated: true,
 			take: 1,
 			...(e.floor ? { floor: e.floor } : {}),
-			...(e.voice ? { voice: e.voice } : {})
+			...(e.voice ? { voice: e.voice } : {}),
+			...(e.loose ? { loose: true as const } : {}) // 🔊
 		});
 	voiceNote(a, e); // 🎙️ A51
 	look(a);
@@ -1748,6 +1781,7 @@ function look(a: Ask) {
 		if (!r.stale && r.start <= t && (r.estimated || t < r.start + r.duration) && (!cur || r.order > cur.order)) cur = r;
 	if (cur && a.sounding && cur.order < a.sounding.order) cur = null; // forward only: never back to an earlier sentence
 	if (cur && cur !== a.sounding) a.sounding = cur;
+	if (cur?.loose && !cur.cue) reachedLoose(cur); // 🔊 a line spoken on its last chance, now in her ears
 	// 🧵 A54 · her player is inside a piece again (never only told of one): nothing is failing any more
 	if (cur && !el.paused && (a.tries || get(voiceThread).retry)) flowsAgain(a);
 	let reached: VoiceSkip | undefined;
@@ -1810,10 +1844,11 @@ async function speechClip(a: Ask, i: number, signal: AbortSignal): Promise<Clip 
 	}).catch(() => null);
 	if (!res?.ok) return null;
 	let seg: Clip['seg'] = null;
+	let looseClip = false; // 🔊 spoken on its last chance
 	try {
 		const h = res.headers.get('X-Petal-Voice');
 		const told = h ? JSON.parse(decodeURIComponent(h)) : null;
-		const events: { type?: string; start?: number; duration?: number }[] = Array.isArray(told)
+		const events: { type?: string; start?: number; duration?: number; fallback?: string }[] = Array.isArray(told)
 			? told
 			: Array.isArray(told?.events)
 				? told.events
@@ -1821,13 +1856,15 @@ async function speechClip(a: Ask, i: number, signal: AbortSignal): Promise<Clip 
 		const said = events.find((e) => e?.type === 'sentence') ?? (Array.isArray(told) ? told[0] : null);
 		if (said && Number.isFinite(said.start) && Number.isFinite(said.duration))
 			seg = { start: said.start as number, duration: Math.max(0, said.duration as number) };
+		if (said?.fallback === 'loose') looseClip = true; // 🔊 its last chance, told in its events too
 	} catch {}
 	const silent = !!res.headers.get('X-Petal-Silenced');
 	const skip = res.headers.get('X-Petal-Welfare') === 'skipped' ? 'welfare spent every take' : null;
+	if (res.headers.get('X-Petal-Welfare') === 'loose') looseClip = true; // 🔊
 	if (silent) return { url: '', seg: null, silent: true };
 	const blob = await res.blob().catch(() => null);
 	if (!blob) return null;
-	return { url: URL.createObjectURL(blob), seg, skip };
+	return { url: URL.createObjectURL(blob), seg, skip, ...(looseClip ? { loose: true } : {}) };
 }
 
 /** 🧵 A54 · the wait before a clip's next try (never quicker than A46's 0.7 s) */
@@ -1921,7 +1958,8 @@ async function playClip(a: Ask, i: number): Promise<boolean> {
 		start: got.seg?.start ?? 0,
 		duration: got.seg?.duration ?? Infinity,
 		cue: false,
-		order: ++a.order
+		order: ++a.order,
+		...(got.loose ? { loose: true as const } : {}) // 🔊 its last chance: marked once her player reaches it
 	};
 	a.rows.set(rowKey(row.mid, row.idx), row);
 	attach(a, got.url);

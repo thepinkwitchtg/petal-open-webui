@@ -26,6 +26,7 @@
 	import { config, settings, TTSWorker, user, visibleControls } from '$lib/stores';
 	import { synthesizeOpenAISpeech } from '$lib/apis/audio';
 	import { flagPetalVoice, spokenMessages as spokenAll, stopVoice, voiceThread as threadAll } from '$lib/utils/petalStream'; // 🧵 A46 · the one thread
+	import { looseWords, voiceLoose } from '$lib/utils/petalStream'; // 🔊 a line spoken on its last chance
 	import { everAlive, gate, type PetalScreen } from '$lib/utils/petal-screen'; // 🪟 A49 · its voice listeners live only while its chat is seen
 	import { goto as petalGoto } from '$app/navigation'; // 🎧 A48 · a kept incident opens in her voice's diary
 	import { setContext as petalSetContext } from 'svelte';
@@ -286,6 +287,9 @@
 	// 🧵 A54 · her voice tries a line again (the rig inside the stream, or the page asking the stream again): said quietly
 	const retryLine = (r: { tries: number; wait_s: number; by: 'rig' | 'page' }) =>
 		`${$i18n.t('her voice is trying that line again')}${r.wait_s >= 3 ? ` · ${$i18n.t('in')} ${Math.round(r.wait_s)} s` : ''} · ${r.tries + 1}`;
+	// 🔊 a line of this reply her voice said on its last chance (welfare's `fallback: "loose"`), once her player reached it:
+	// one small quiet line in plain words, so she knows it nearly got skipped (nothing in the bar)
+	$: looseN = $voiceLoose[message.id] ?? 0;
 
 	let showRateComment = false;
 
@@ -2082,6 +2086,14 @@
 						</div>
 					{/if}
 
+					{#if looseN}
+						<!-- 🔊 a line spoken on its last chance: it stays on the reply, quiet, after her voice moves on -->
+						<div class="petal-voice-retry petal-voice-loose" data-petal-voice-loose={message.id}>
+							<span aria-hidden="true">🔊</span>
+							<span>{looseWords(looseN)}</span>
+						</div>
+					{/if}
+
 					{#if message.done && showRateComment}
 						{#key noteMessage?.annotation?.rating}
 							<RateComment
@@ -2152,6 +2164,10 @@
 		font-size: 0.72rem;
 		line-height: 1.3;
 		color: var(--mist, #9a8f98);
+	}
+	/* 🔊 a line spoken on its last chance: the same quiet tones, a touch softer (it is a note, not a state) */
+	.petal-voice-loose {
+		opacity: 0.85;
 	}
 	/* 👍🏻 A23 · the thumb's quiet mark. saving: a gradient dot that only appears if the save takes longer than
 	   a blink (most land before it shows). failed: a hollow ring; tapping the thumb tries again */

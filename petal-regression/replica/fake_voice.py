@@ -10,7 +10,8 @@
 
 each voice speaks at its own pace (letters a second) and is made at its own speed (rtf); a knob file (JSON, read on
 every ask) changes them live: {"pace": {"petal": 15}, "rtf": {"petal": 0.25}, "first_ms": 120, "chunk_ms": 40,
-"jitter": 0, "zero_rate_once": "<line start>", "nonce": …, "fail_once": "<line start>"}. every speech ask is logged
+"jitter": 0, "zero_rate_once": "<line start>", "nonce": …, "fail_once": "<line start>", "slow": {"<line start>": x}}
+(a line spoken x times too long, every take: what her welfare guard kills). every speech ask is logged
 as one JSON line (voice, letters, seconds, user agent, petal headers) for the suites to read.
 
 🎧 A62b · /health counts the readings in flight, by this voice's own clock: `reading: {now, since}`. a reading is one
@@ -98,6 +99,11 @@ def knobs() -> dict:
 def take(text: str, voice: str, k: dict) -> np.ndarray:
     pace = float(k['pace'].get(voice, k['pace']['petal']))
     secs = max(0.35, len(text) / pace)
+    slow = k.get('slow') if isinstance(k.get('slow'), dict) else {}  # 🔊 {"<line start>": x}: that line runs x times long
+    for start, x in slow.items():
+        if isinstance(start, str) and start and text.startswith(start) and isinstance(x, (int, float)) and 1 <= x <= 10:
+            secs *= float(x)
+            break
     n = int(secs * RATE)
     t = np.arange(n) / RATE
     words = max(1, len(text.split()))

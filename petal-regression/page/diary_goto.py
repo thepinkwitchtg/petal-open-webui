@@ -2,7 +2,9 @@
 the newest siblings), a climax on her path is scrolled to with every turn's selection unchanged and nothing saved,
 and her next message still lands on her own leaf · a climax on a branch she left is said and asked about first
 ("Stay here" changes nothing; "Go to it" shows that branch where she last wrote on it), and still nothing is saved
-· desktop and phone"""
+· item 4 (dec 16): that ask waits until her chat is drawn (her leaf at rest, and on the phone its header), and once
+it has slid in its yes never moves (in her skin its words type in inside the size they will have), so her tap the
+moment it can be pressed lands · desktop and phone, and in her petal skin"""
 
 import sys
 import time
@@ -91,6 +93,31 @@ async def still(p, sel: str, timeout: float = 5.0) -> None:
         await p.p.wait_for_timeout(100)
 
 
+# every frame from her tap on: the moment the ask shows (was her chat drawn? on the phone, its header?), then for a
+# while after, where it sits and where its yes sits ([ms since it showed, its top, yes left, yes top])
+WATCH = """(a) => { window.__ask = null; window.__askAt = []; const t0 = performance.now();
+  const header = () => [...document.querySelectorAll('nav')].some((n) => { const r = n.getBoundingClientRect();
+    return r.height > 0 && r.top <= 8 && r.bottom > 0; });
+  const look = () => { const el = document.querySelector(a.sel);
+    if (el) { const r = el.getBoundingClientRect();
+      const y = el.querySelector('[data-button]:not([data-cancel])')?.getBoundingClientRect();
+      if (!window.__ask) window.__ask = {drawn: !!document.querySelector('#message-' + a.mid), header: header(),
+        after_ms: Math.round(performance.now() - t0), t: performance.now()};
+      window.__askAt.push([Math.round(performance.now() - window.__ask.t), Math.round(r.top),
+        y ? Math.round(y.left) : null, y ? Math.round(y.top) : null]); }
+    if (window.__ask ? performance.now() - window.__ask.t < a.ms : performance.now() - t0 < 20000) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look); }"""
+
+
+def slid_in(at: list) -> int:
+    """the first frame from which the ask sits where it ends (its slide-in over): -1 if it never came to rest"""
+    for i in range(len(at)):
+        if all(abs(f[1] - at[-1][1]) <= 1 for f in at[i:]):
+            return i
+    return -1
+
+
 def in_view(mid: str) -> str:
     return f"""(() => {{ const r = document.querySelector('#message-{mid}')?.getBoundingClientRect();
       return !!r && r.bottom > 60 && r.top < innerHeight - 60; }})()"""
@@ -165,15 +192,59 @@ async def on_another_branch(p):
     return 'asked first · stay kept her path · yes showed a1b · 0 writes'
 
 
+async def drawn_first(p):
+    rhythm(False)
+    cid, ids = regen_chat(f'drawn first {p.device}')
+    climax(cid, ids['a1b'])
+    sent = listen(p, cid)
+    want = [ids[k] for k in HERS]
+    sel = f'[data-petal-jump="{ids["a1b"]}"]'
+    await p.p.goto(f'{B}/diary', wait_until='domcontentloaded')
+    await p.p.wait_for_selector(sel, timeout=30000)
+    await p.p.evaluate(f"document.querySelector('{sel}').scrollIntoView({{block: 'center'}})")
+    await p.js(WATCH, {'sel': ASK, 'mid': ids['a4'], 'ms': 2500})
+    await tap(p, sel)
+    seen = await p.until('window.__ask', 15, every=0.02, what='the ask')
+    assert seen['drawn'] and (seen['header'] or p.device != 'phone'), f'the ask came before her chat was drawn: {seen}'
+    assert seen['after_ms'] < 3000, f"the ask kept her waiting {seen['after_ms']} ms"
+    await p.until('(window.__askAt.at(-1) ?? [0])[0] >= 2500', 10, what='the ask, watched untouched (its words typing)')
+    at = await p.js('window.__askAt')
+    k = slid_in(at)
+    assert k >= 0 and at[-1][0] - at[k][0] >= 1500, f'the ask never came to rest: {at[:3]} … {at[-3:]}'
+    yes = sorted({(f[2], f[3]) for f in at[k:]})
+    spread = max(max(x for x, _ in yes) - min(x for x, _ in yes), max(y for _, y in yes) - min(y for _, y in yes))
+    moves = [(f[0], f[2], f[3]) for i, f in enumerate(at[k:]) if i == 0 or f[2:] != at[k + i - 1][2:]]
+    assert spread <= 1, f'its yes moved after it slid in (under her thumb): {moves}'  # (1 px: the slide's last rounding)
+    assert await p.js(SHOWN) == want, 'her path moved before she said yes'
+    await tap(p, f'{ASK} [data-cancel]')
+    await p.until(f"!document.querySelector('{ASK}')", 10, what='the ask gone')
+    # again: her thumb on its yes the moment it can be pressed (no waiting for her chat, nor for its words)
+    await p.p.goto(f'{B}/diary', wait_until='domcontentloaded')
+    await p.p.wait_for_selector(sel, timeout=30000)
+    await p.p.evaluate(f"document.querySelector('{sel}').scrollIntoView({{block: 'center'}})")
+    await tap(p, sel)
+    await p.p.wait_for_selector(ASK, timeout=15000)
+    await tap(p, f'{ASK} [data-button]:not([data-cancel])')
+    await p.until(f"!!document.querySelector('#message-{ids['a1b']}')", 10, what='the other branch, shown')
+    assert await p.js(SHOWN) == [ids['u1'], ids['a1b']], 'her yes showed the other branch'
+    await p.p.wait_for_timeout(600)
+    assert not sent, sent
+    assert kept(cid).get('currentId') == ids['a4'], kept(cid).get('currentId')
+    return (f"asked {seen['after_ms']} ms after her tap, her chat drawn · slid in by {at[k][0]} ms, then its yes "
+            f"still for {at[-1][0] - at[k][0]} ms · her tap at once landed")
+
+
 SCENARIOS = [
     ('a climax on her path: scrolled to, every selection kept, nothing saved', on_her_path),
     ('a climax on a branch she left: said and asked first, nothing saved', on_another_branch),
+    ('the ask waits for her chat: drawn first, never moving, her tap at once lands', drawn_first),
 ]
 
 try:
     run(S, SCENARIOS, fresh_chat=False)
     # her skin, as on her rig: its toaster lets a tap on the toast's body dismiss it, never one on its buttons
-    run(S, [('in her petal skin · a climax on a branch she left: asked first, nothing saved', on_another_branch)],
+    run(S, [('in her petal skin · a climax on a branch she left: asked first, nothing saved', on_another_branch),
+            ('in her petal skin · the ask waits for her chat, her tap at once lands', drawn_first)],
         fresh_chat=False, storage={'theme': 'petal'})
 finally:
     rhythm(False)

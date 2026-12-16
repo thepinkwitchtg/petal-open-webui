@@ -172,6 +172,45 @@ def t_station_hint():
 S.check("station · saying carries its voice's pace (never on her cue, never from a cut take)", t_station_hint)
 
 
+def t_station_loose():
+    """🔊 a line spoken on its last chance: its `saying` and its `sentence` say `fallback: "loose"`, no other line does;
+    a clip told the same way carries it on its sentence"""
+    reset()
+    pcm = b'\x00\x01' * 24000
+
+    async def fake_produce(session, parts, voice, q, c, tr=None, flow=None, vbox=None, words=None, plain=False):
+        for i, (text, loose) in enumerate((('A line said on its first take.', False),
+                                           ('A line that nearly got skipped.', True))):
+            await q.put(ve.Saying(i, text, None, 'm1', i, False, None, 'petal', None, None, loose=loose))
+            await q.put(pcm)
+            await q.put(ve.Said(i, 1.0))
+            await q.put(ps.BOUNDARY)
+        await q.put(None)
+
+    real = ps.produce
+    ps.produce = fake_produce
+    ev = Events()
+
+    async def run():
+        async for _chunk in ps.station(None, [{'text': 'x'}], 'petal', None, ev):
+            pass
+
+    try:
+        asyncio.run(run())
+    finally:
+        ps.produce = real
+    told = [(e['type'], e.get('idx'), e.get('fallback')) for e in ev.got if e['type'] in ('saying', 'sentence')]
+    assert sorted(told) == [('saying', 0, None), ('saying', 1, 'loose'), ('sentence', 0, None), ('sentence', 1, 'loose')], told
+    assert ve.Saying(0, 'x', None).loose is False
+    from urllib.parse import unquote
+    clip = json.loads(unquote(ve.clip_events({'message_id': 'm1', 'idx': 2, 'text': 'x'}, 1.5, loose=True)))
+    plain = json.loads(unquote(ve.clip_events({'message_id': 'm1', 'idx': 2, 'text': 'x'}, 1.5)))
+    assert clip['events'][0].get('fallback') == 'loose' and 'fallback' not in plain['events'][0], (clip, plain)
+
+
+S.check('station · a line on its last chance is told so (saying · sentence · a clip), no other', t_station_loose)
+
+
 def t_keep_trail():
     app = ROOT / 'trailcase'
     doc = {'v': 1, 'kind': 'petal-trail-sent', 'trail': {'kind': 'petal-trail', 'moves': []}}

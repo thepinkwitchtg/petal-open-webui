@@ -1707,9 +1707,46 @@
 			revealedSearchMessage = key;
 			autoScroll = false;
 			if (onPath(history, target)) tick().then(() => messagesRef?.scrollToMessage(target));
-			else askElsewhere(chat.id, target);
+			else {
+				const chatOf = chat.id;
+				void drawnAndStill(chatOf).then((still) => still && askElsewhere(chatOf, target)); // 🌸 once her chat is drawn
+			}
 		} else if (!target) revealedSearchMessage = '';
 	}
+
+	// 🌸 the ask about another branch waits for her chat to be drawn: her leaf on screen and at rest for a few frames,
+	// and on the phone the header over it too (it arrives with the chat there). the ask used to come while her chat
+	// was still being drawn, and slide and grow under her thumb as everything settled · it never waits longer than
+	// ELSEWHERE_WAIT_MS (then it asks all the same), and a chat she left by then is asked nothing · frames only while
+	// waiting, nothing runs after (the ask itself holds still once shown: petal-toast-touch.ts keeps its size)
+	const ELSEWHERE_WAIT_MS = 4000;
+	const ELSEWHERE_STILL_FRAMES = 5;
+	const drawnAndStill = async (chatOf: string): Promise<boolean> => {
+		const t0 = performance.now();
+		let last = '';
+		let same = 0;
+		while (performance.now() - t0 < ELSEWHERE_WAIT_MS) {
+			await new Promise((ok) => requestAnimationFrame(() => ok(null)));
+			if (chat?.id !== chatOf) return false; // she left before her chat was drawn
+			const leaf = history.currentId ? document.getElementById(`message-${history.currentId}`) : null;
+			const header = $mobile
+				? [...document.querySelectorAll('nav')].find((n) => {
+						const r = n.getBoundingClientRect();
+						return r.height > 0 && r.top <= 8 && r.bottom > 0;
+					})
+				: null;
+			if (!leaf || ($mobile && !header)) {
+				same = 0;
+				continue;
+			}
+			const lr = leaf.getBoundingClientRect();
+			const now = `${header ? Math.round(header.getBoundingClientRect().bottom) : '-'}|${Math.round(lr.top)}|${Math.round(lr.height)}`;
+			same = now === last ? same + 1 : 0;
+			last = now;
+			if (same >= ELSEWHERE_STILL_FRAMES) return true;
+		}
+		return chat?.id === chatOf;
+	};
 
 	// 🌸 A61 · a message on a branch she isn't on: said, and asked, before anything moves (the ask leaves with the
 	// chat it was about: another chat, or the page closing, lets it go)
