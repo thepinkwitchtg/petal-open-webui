@@ -23,12 +23,13 @@ gateway in front of a model that isn't there answers every chat ask with that st
 POST /stub/away {seconds} (A59): the stand-in goes away, its door closed for that long (every new connection refused,
 the way a model that's down refuses it), then opens again on the same port, as it was
 
-A62 (replays): every ask's log line carries `raw_sha256` + `raw_len` (the bytes exactly as they arrived) · with the
-`gauges` knob on, /metrics says `vllm:num_requests_running` (the asks in flight here, plus the `running` knob) and
-`vllm:num_requests_waiting` (the `waiting` knob), as vLLM does (off by default: every other suite's polite guests see
-the stand-in as they always did) · the `adapters` knob lists served adapters ({name: parent}) on /v1/models the way
-vLLM lists a LoRA (`parent`, `root`) · [[seeded]] writes words drawn from the ask's own seed and model (the same seed
-and model, the same words) · [[drift]] keeps its first sentence and changes the rest on every ask
+A62 (replays): every ask's log line carries `raw_sha256` + `raw_len` (the bytes exactly as they arrived) · /metrics
+says `vllm:num_requests_running` (the asks in flight here, plus the `running` knob) and `vllm:num_requests_waiting`
+(the `waiting` knob), as vLLM does: every polite guest sees real load (A62b: on by default again, now that titles
+yield to her voice; `"gauges": false` hides them, the stand-in as it was before A62) · the `adapters` knob lists
+served adapters ({name: parent}) on /v1/models the way vLLM lists a LoRA (`parent`, `root`) · [[seeded]] writes words
+drawn from the ask's own seed and model (the same seed and model, the same words) · [[drift]] keeps its first
+sentence and changes the rest on every ask
 """
 
 from __future__ import annotations
@@ -297,7 +298,7 @@ async def metrics(_req):
         f"vllm:mm_cache_hits_total{lab} {float(COUNTS['mm_hits'])}",
         f"stub:tower_runs_total {float(COUNTS['tower_runs'])}",
     ]
-    if k.get('gauges') is True:  # A62 · vLLM's own load, for the replay's quiet: in flight here + the knobs
+    if k.get('gauges') is not False:  # A62 · vLLM's own load: in flight here + the knobs (A62b: on unless hidden)
         lines += [f"vllm:num_requests_running{lab} {float(INFLIGHT['n'] + _knob_num(k, 'running'))}",
                   f"vllm:num_requests_waiting{lab} {float(_knob_num(k, 'waiting'))}"]
     return web.Response(text='\n'.join(lines) + '\n', content_type='text/plain')

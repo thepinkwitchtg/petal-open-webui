@@ -36,6 +36,7 @@ async def at(p, mid, part=None, timeout=40):
 
 async def keep(p, mid):
     sel = f'[data-pick-this="{mid}"]'
+    await p.p.wait_for_selector(sel, state="attached", timeout=30000)  # drawn once both sides finish typing (A62b)
     if p.device == "phone":  # one side at a time: her swipe to it (the pick's own dot), then her tap
         await p.p.evaluate(f"document.querySelector('{sel}').scrollIntoView({{block: 'nearest', inline: 'nearest'}})")
         await asyncio.sleep(0.15)

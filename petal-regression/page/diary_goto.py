@@ -77,6 +77,20 @@ async def jump(p, cid: str, mid: str) -> None:
                   what='the chat, open at the climax')
 
 
+async def still(p, sel: str, timeout: float = 5.0) -> None:
+    """the element in place: the same spot for three looks in a row, a tenth of a second apart"""
+    look = f"(() => {{ const r = document.querySelector('{sel}')?.getBoundingClientRect(); " \
+           f"return r ? [Math.round(r.left), Math.round(r.top)].join(',') : null; }})()"
+    last, same, t0 = None, 0, time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        now = await p.js(look)
+        same = same + 1 if now is not None and now == last else 0
+        if same >= 3:
+            return
+        last = now
+        await p.p.wait_for_timeout(100)
+
+
 def in_view(mid: str) -> str:
     return f"""(() => {{ const r = document.querySelector('#message-{mid}')?.getBoundingClientRect();
       return !!r && r.bottom > 60 && r.top < innerHeight - 60; }})()"""
@@ -123,6 +137,7 @@ async def on_another_branch(p):
     await p.p.wait_for_timeout(600)
     assert await p.js(SHOWN) == want, 'her path moved before she said yes'
     assert not await p.js(f"!!document.querySelector('#message-{ids['a1b']}')"), 'the other branch showed unasked'
+    await still(p, ASK)  # (her thumb meets a still ask)
     await tap(p, f'{ASK} [data-cancel]')
     await p.until(f"!document.querySelector('{ASK}')", 10, what='the ask gone')
     await p.p.wait_for_timeout(400)
@@ -132,6 +147,10 @@ async def on_another_branch(p):
     await p.p.wait_for_selector(sel, timeout=30000)
     await tap(p, sel)
     await p.p.wait_for_selector(ASK, timeout=15000)
+    # A62b · her yes once the ask has come to rest: on the phone it lands before her chat is drawn, then moves down
+    # under the chat's header as it arrives (a tap mid-move met nothing), so her chat under it first, then a still ask
+    await p.until(f"!!document.querySelector('#message-{ids['a4']}')", 15, what='her chat drawn under the ask')
+    await still(p, ASK)
     await tap(p, f'{ASK} [data-button]:not([data-cancel])')
     await p.until(f"!!document.querySelector('#message-{ids['a1b']}')", 10, what='the other branch, shown')
     await p.until(in_view(ids['a1b']), 10, what='the climax in view')

@@ -12,6 +12,12 @@ each voice speaks at its own pace (letters a second) and is made at its own spee
 every ask) changes them live: {"pace": {"petal": 15}, "rtf": {"petal": 0.25}, "first_ms": 120, "chunk_ms": 40,
 "jitter": 0, "zero_rate_once": "<line start>", "nonce": …, "fail_once": "<line start>"}. every speech ask is logged
 as one JSON line (voice, letters, seconds, user agent, petal headers) for the suites to read.
+
+🎧 A62b · /health counts the readings in flight, by this voice's own clock: `reading: {now, since}`. a reading is one
+`X-Petal-Group`, in flight from its first take until the audio it gave has been heard end to end (its takes laid one
+after another from their first bytes) and `reading_margin_s` more, or until its `heard` lands; a take with no group
+is a reading of its own. knobs: "reading": "absent" (a gate that doesn't count readings) · "reading_now": n (readings
+held in flight by hand, on top of the real ones) · "reading_margin_s": 1.0
 """
 
 from __future__ import annotations
@@ -43,8 +49,37 @@ VOICES = [
 ]
 FLOOR = {'state': 'closed', 'why': None, 'via': None, 'left_s': 0, 'scope': 'anywhere', 'groups': [], 'until': None}
 INCIDENTS: dict[str, dict] = {}
+READINGS: dict[str, dict] = {}  # 🎧 A62b · group → {since, live, heard_end}
 _once: set[str] = set()
 _n = 0
+
+
+def _reading_opens(key: str) -> dict:
+    r = READINGS.setdefault(key, {'since': time.time(), 'live': 0, 'heard_end': 0.0})
+    r['live'] += 1
+    return r
+
+
+def _reading_took(key: str, first_at: float | None, audio_s: float) -> None:
+    """a take is over: its audio is laid after the reading's last one (or from its first byte, if that came later)"""
+    r = READINGS.get(key)
+    if r is None:
+        return
+    r['live'] = max(0, r['live'] - 1)
+    if audio_s > 0:
+        r['heard_end'] = max(r['heard_end'], first_at or time.time()) + audio_s
+
+
+def reading_now(k: dict) -> dict:
+    now = time.time()
+    margin = k.get('reading_margin_s')
+    margin = float(margin) if isinstance(margin, (int, float)) and not isinstance(margin, bool) else 1.0
+    for key in [key for key, r in READINGS.items() if r['live'] <= 0 and now >= r['heard_end'] + margin]:
+        READINGS.pop(key, None)
+    held = k.get('reading_now')
+    held = held if isinstance(held, int) and not isinstance(held, bool) and held > 0 else 0
+    since = min((r['since'] for r in READINGS.values()), default=None)
+    return {'now': len(READINGS) + held, 'since': round(since, 3) if since else (round(now, 3) if held else None)}
 
 
 def knobs() -> dict:
@@ -108,7 +143,18 @@ async def speech(req: web.Request) -> web.StreamResponse:
     if isinstance(fail, str) and fail and text.startswith(fail) and f'f|{fail}|{nonce}' not in _once:
         _once.add(f'f|{fail}|{nonce}')
         return web.json_response({'detail': 'a stand-in failure'}, status=500)
+    group = req.headers.get('X-Petal-Group') or f'take-{_n}'
+    _reading_opens(group)
+    gave = {'first': None, 'audio_s': 0.0}  # when its first audio left, and how much audio it gave (so far)
+    try:
+        return await _speak(req, text, voice, asked, fmt, k, headers, gave)
+    finally:
+        _reading_took(group, gave['first'], gave['audio_s'])
+
+
+async def _speak(req: web.Request, text: str, voice: str, asked: str, fmt: str, k: dict, headers: dict, gave: dict):
     pcm = take(text, voice, k)
+    nonce = f"{k.get('nonce')}"
     out_headers = {'X-Petal-Voice': voice, 'X-Petal-Floor': FLOOR['state'], 'X-Petal-Floor-Version': 'floor-2'}
     if asked != voice:
         out_headers['X-Petal-Voice-Fallback'] = asked
@@ -117,7 +163,9 @@ async def speech(req: web.Request) -> web.StreamResponse:
         _once.add(f'z|{zero}|{nonce}')
         resp = web.StreamResponse(status=200, headers={'Content-Type': 'audio/pcm', 'X-Audio-Sample-Rate': '0', **out_headers})
         await resp.prepare(req)
+        gave['first'] = time.time()
         await resp.write(pcm[:2400].tobytes())
+        gave['audio_s'] = 2400 / RATE
         await resp.write_eof()
         return resp
     if fmt in ('wav', 'mp3'):
@@ -138,6 +186,7 @@ async def speech(req: web.Request) -> web.StreamResponse:
                 pass
         _log({'at': time.time(), 'voice': voice, 'letters': len(text), 'audio_s': round(len(pcm) / RATE, 3),
               'format': fmt, 'headers': headers})
+        gave['first'], gave['audio_s'] = time.time(), len(pcm) / RATE
         return web.Response(body=data, headers={'Content-Type': ctype, **out_headers})
     rtf = float(k['rtf'].get(voice, k['rtf']['petal']))
     chunk = max(1, int(RATE * float(k['chunk_ms']) / 1000))
@@ -155,7 +204,9 @@ async def speech(req: web.Request) -> web.StreamResponse:
             await resp.write(piece.tobytes())
         except (ConnectionResetError, RuntimeError):
             break
+        gave['first'] = gave['first'] or time.time()
         sent += len(piece)
+        gave['audio_s'] = sent / RATE
     _log({'at': time.time(), 'voice': voice, 'letters': len(text), 'audio_s': round(sent / RATE, 3),
           'wall_s': round(time.monotonic() - t0, 3), 'format': 'pcm', 'headers': headers})
     await resp.write_eof()
@@ -163,7 +214,11 @@ async def speech(req: web.Request) -> web.StreamResponse:
 
 
 async def health(_req):
-    return web.json_response({'ok': True, 'floor': FLOOR, 'version': 'stand-in'})
+    k = knobs()
+    out = {'ok': True, 'floor': FLOOR, 'version': 'stand-in'}
+    if k.get('reading') != 'absent':  # 🎧 A62b · the readings in flight, as the voice counts them
+        out['reading'] = reading_now(k)
+    return web.json_response(out)
 
 
 async def models(_req):
@@ -190,6 +245,14 @@ async def flag(req: web.Request):
 
 
 async def group_ok(_req):
+    return web.json_response({'ok': True})
+
+
+async def heard(req: web.Request):
+    """what reached her ears: the reading is over (🎧 A62b)"""
+    r = READINGS.get(req.match_info['g'])
+    if r is not None and r['live'] <= 0:
+        READINGS.pop(req.match_info['g'], None)
     return web.json_response({'ok': True})
 
 
@@ -300,7 +363,7 @@ def main(port: int) -> None:
     app.router.add_get('/v1/petal/recent', recent)
     app.router.add_post('/v1/petal/flag', flag)
     app.router.add_post('/v1/petal/groups/{g}/station', group_ok)
-    app.router.add_put('/v1/petal/groups/{g}/heard', group_ok)
+    app.router.add_put('/v1/petal/groups/{g}/heard', heard)
     app.router.add_post('/v1/petal/floor/open', floor_open)
     app.router.add_post('/v1/petal/floor/close', floor_close)
     app.router.add_route('*', '/v1/petal/incidents', incidents)

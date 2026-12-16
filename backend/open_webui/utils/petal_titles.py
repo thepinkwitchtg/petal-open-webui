@@ -17,6 +17,13 @@ as a placeholder) and Petal writes the names herself:
   or right after a return from a rest of `gap_h` hours · a look waits until vLLM is quiet (the polite guest) and
   a gentle stop just costs that title (contract 8) · chats from before A53 only with `older` on (or the chat's own
   "evolve again"): her old renames can't be told apart from OWUI's titles, so they keep their names unless she says
+- **🎧 her listening comes first (A62b, Lily's choice dec 15).** titles are written one at a time, in the order they
+  became due (the lane: a lock here + `titles/.lane.lock` across OWUI's processes), never in a burst: each waits for
+  its own quiet stretch after the one before. while her voice says a reading is in flight (utils/petal_listening.py,
+  the voice's own count: never guessed from timing), the title at the head of the lane waits and the rest wait
+  behind it; that time never spends the guest's patience (up to `PETAL_TITLES_LISTEN_FREE_S`, 12 h). a voice that
+  can't say (away, or not counting readings) changes nothing: titles go as before. a title that waited is due again
+  only if it still is (her own ask may have named the chat meanwhile). her own "ask Petal now" never waits
 - **her rename is a lock.** a title set from the page (any rename: routers/chats.py calls `renamed`) locks the
   chat; so does a title that changed by any other road (the look's backstop) and a title she restores. Petal never
   names a locked chat again until its "evolve again" hands it back (a new rename locks it again). her own "ask
@@ -87,9 +94,16 @@ _VOICE_TAG = re.compile(r'</?voice\b[^>]*>', re.I)
 _LABEL = re.compile(r'^(?:(?:chat|new|a)\s+)?(?:title|name)\s*[:：–—-]\s*', re.I)
 _MARK = re.compile(r'^(?:#{1,6}\s+|>\s*|[-*•]\s+)')
 
-_INFLIGHT: set = set()
+LISTEN_FREE_S = float(os.getenv('PETAL_TITLES_LISTEN_FREE_S') or 12 * 3600)  # 🎧 her listening never spends patience
+LANE_POLL_S = 0.2  # how often a title waiting on another OWUI process's lane looks again
+
+_INFLIGHT: set = set()  # chats with a quiet look underway (in the lane or waiting for it): one look per chat
+_ASKING: set = set()  # chats with her own ask underway
+_WRITING: set = set()  # chats whose title is being written right now (her ask answers 409 only then)
 _TASKS: set = set()  # strong refs: a look in the background is never collected mid-way
 _STATS: dict = {'looks': 0, 'written': 0, 'kept': 0, 'failed': 0, 'last': None}
+_LANE: dict = {'lock': None, 'loop': None, 'queued': 0, 'chat': None, 'waits': None, 'since': None, 'through': 0,
+               'held': 0}
 
 
 # ── where her titles live ───────────────────────────────────────────────────────────────────────────────────────────
@@ -530,6 +544,88 @@ def clean_title(raw) -> tuple[str | None, str | None]:
 
 
 # ── the look (the end of a reply) ───────────────────────────────────────────────────────────────────────────────────
+# ── 🎧 the lane: one title at a time, her listening first (A62b) ─────────────────────────────────────────────────
+def _lane_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    if _LANE['lock'] is None or _LANE['loop'] is not loop:
+        _LANE['lock'], _LANE['loop'] = asyncio.Lock(), loop
+    return _LANE['lock']
+
+
+class _Lane:
+    """one title at a time, in the order they became due: a lock in this process (fair: first come, first written)
+    and `titles/.lane.lock` across OWUI's processes (a title waiting on another process looks again every
+    LANE_POLL_S)"""
+
+    def __init__(self, chat_id: str):
+        self.chat_id, self.lock, self.f = chat_id, None, None
+
+    async def __aenter__(self):
+        lock = _lane_lock()
+        _LANE['queued'] += 1
+        try:
+            await lock.acquire()
+        finally:
+            _LANE['queued'] -= 1
+        self.lock = lock
+        try:
+            if fcntl is not None:
+                path = _ready(store()) / '.lane.lock'
+                self.f = open(path, 'a+')
+                try:
+                    os.chmod(path, 0o600)
+                except OSError:
+                    pass
+                while True:
+                    try:
+                        fcntl.flock(self.f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        await asyncio.sleep(LANE_POLL_S)
+        except BaseException:
+            self._let_go()
+            raise
+        _LANE.update({'chat': self.chat_id[:8], 'waits': 'quiet', 'since': int(time.time())})
+        return self
+
+    async def __aexit__(self, *exc):
+        self._let_go()
+        return False
+
+    def _let_go(self) -> None:
+        if self.f is not None:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
+            finally:
+                self.f.close()
+                self.f = None
+        if self.lock is not None:
+            _LANE.update({'chat': None, 'waits': None, 'since': None})
+            _LANE['through'] += 1
+            self.lock.release()
+            self.lock = None
+
+
+def _her_listening(chat_id: str):
+    """the held check the lane's head gives the polite guest: True while her voice says it's reading"""
+    from open_webui.utils import petal_listening
+
+    said = {'once': False}
+
+    async def held(session) -> bool:
+        now = await petal_listening.reading(session)
+        _LANE['waits'] = 'her voice' if now else 'quiet'
+        if now and not said['once']:
+            said['once'] = True
+            _LANE['held'] += 1
+            log.info('📜 petal titles: her voice is reading · this title waits (chat %s · %d more in line)',
+                     chat_id[:8], _LANE['queued'])
+        return now is True
+
+    return held
+
+
 def after_reply(ctx) -> None:
     """middleware, after OWUI's own background tasks: a look whether this chat's title is due, in the background
     (it never holds the reply) · never for a temporary chat · never raises"""
@@ -556,20 +652,22 @@ def spawn(coro) -> asyncio.Task:
 
 
 def writing(chat_id: str) -> bool:
-    return chat_id in _INFLIGHT
+    """a title being written for this chat right now (a quiet look still waiting in the lane isn't writing yet)"""
+    return chat_id in _WRITING
 
 
 async def _look(app, user, chat_id: str, leaf: str | None, wanted: str | None, *, asked: bool = False) -> dict:
-    if chat_id in _INFLIGHT:
+    marks = _ASKING if asked else _INFLIGHT  # 🎧 A62b · her ask never waits behind a quiet look of the same chat
+    if chat_id in marks or chat_id in _WRITING:
         return {'state': 'busy'}
-    _INFLIGHT.add(chat_id)
+    marks.add(chat_id)
     try:
         out = await _look_once(app, user, chat_id, leaf, wanted, asked=asked)
     except Exception as e:
         out = {'state': 'failed', 'why': type(e).__name__}
         log.warning('📜 petal titles: a look failed (chat %s · %s)', chat_id[:8], type(e).__name__)
     finally:
-        _INFLIGHT.discard(chat_id)
+        marks.discard(chat_id)
     _STATS['looks'] += 1
     _STATS['last'] = {'at': int(time.time()), 'state': out.get('state'), 'why': out.get('why')}
     if out.get('state') in ('written', 'kept', 'failed'):
@@ -633,6 +731,23 @@ async def _look_once(app, user, chat_id: str, leaf: str | None, wanted: str | No
 
 
 async def _write(app, user, chat_id: str, leaf: str | None, wanted: str | None, why: str, *, asked: bool) -> dict:
+    """her ask writes at once · a quiet look takes its turn in the lane (🎧 A62b: one title at a time, her listening
+    first)"""
+    mark = {'writing': asked}
+    if asked:
+        _WRITING.add(chat_id)
+    try:
+        if asked:
+            return await _write_now(app, user, chat_id, leaf, wanted, why, asked=True, mark=mark)
+        async with _Lane(chat_id):
+            return await _write_now(app, user, chat_id, leaf, wanted, why, asked=False, mark=mark)
+    finally:
+        if mark['writing']:
+            _WRITING.discard(chat_id)
+
+
+async def _write_now(app, user, chat_id: str, leaf: str | None, wanted: str | None, why: str, *, asked: bool,
+                     mark: dict) -> dict:
     import aiohttp
 
     from open_webui.models.chats import Chats
@@ -648,7 +763,8 @@ async def _write(app, user, chat_id: str, leaf: str | None, wanted: str | None, 
     async with aiohttp.ClientSession() as session:
         if await T._live_stop(session):
             return {'state': 'resting', 'why': 'gentle stop: Petal is resting'}  # contract 8: it costs this title
-    if not asked and not await T._wait_quiet(app, request, user, model_id):
+    if not asked and not await T._wait_quiet(app, request, user, model_id, held=_her_listening(chat_id),
+                                             held_free_s=LISTEN_FREE_S):
         return await _failed(chat_id, 'vLLM never went quiet', count=True)
 
     # what she reads is the chat as it stands now (it may have grown while she waited, or been renamed)
@@ -662,6 +778,16 @@ async def _write(app, user, chat_id: str, leaf: str | None, wanted: str | None, 
             return {'state': 'locked', 'why': 'changed'}
         if rec.get('locked') and not rec.get('evolve'):
             return {'state': 'locked', 'why': 'renamed'}
+        # 🎧 A62b · a title that waited is written only if it's still due (her own ask may have named it meanwhile)
+        if chat_id in _WRITING:
+            return {'state': 'not due', 'why': 'her own ask is writing it'}
+        still, note = due(rec, prefs=prefs_of(user), path=path, legacy=chat.created_at < since(), now=time.time())
+        if not still:
+            return {'state': 'not due', 'why': note}
+        why = still
+        _WRITING.add(chat_id)
+        mark['writing'] = True
+        _LANE['waits'] = 'writing'
     leaf_msg = path[-1] if path else {}
     if leaf_msg.get('role') == 'assistant' and isinstance(leaf_msg.get('model'), str) and leaf_msg['model'] in models:
         model_id = leaf_msg['model']  # the model that answered last (her voice there)
@@ -953,5 +1079,11 @@ async def ask_now(app, user, chat) -> dict:
 
 
 def status() -> dict:
-    """numbers only"""
-    return {**_STATS, 'writing': len(_INFLIGHT), 'ask': ask_state()['by'], 'silent': ask_words() is None}
+    """numbers only · 🎧 A62b: the lane (who's in it, what it waits for, how many wait behind) and what her voice
+    said last"""
+    from open_webui.utils import petal_listening
+
+    lane = {'queued': _LANE['queued'], 'chat': _LANE['chat'], 'waits': _LANE['waits'], 'since': _LANE['since'],
+            'through': _LANE['through'], 'held': _LANE['held']}
+    return {**_STATS, 'writing': len(_WRITING), 'looking': len(_INFLIGHT), 'lane': lane,
+            'listening': petal_listening.status(), 'ask': ask_state()['by'], 'silent': ask_words() is None}

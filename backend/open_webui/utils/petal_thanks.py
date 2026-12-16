@@ -440,8 +440,12 @@ async def _live_stop(session: aiohttp.ClientSession) -> bool:
     return await petal_gentle_stop._ok(session, petal_gentle_stop.LAUNCHER_HEALTH)
 
 
-async def _wait_quiet(app, request: Request, user, model_id: str) -> bool:
-    """the polite guest: True once vLLM stayed quiet for QUIET_S, False after PATIENCE_S of waiting"""
+async def _wait_quiet(app, request: Request, user, model_id: str, *, held=None, held_free_s: float = 0.0) -> bool:
+    """the polite guest: True once vLLM stayed quiet for QUIET_S, False after PATIENCE_S of waiting
+
+    🎧 A62b · `held`: an async callable (given the session) that answers True while something of hers holds the floor
+    (her voice reading to her): nothing is quiet while it holds, and up to `held_free_s` of the time it holds never
+    spends PATIENCE_S (her listening is never the reason a guest gives up)"""
     from open_webui.utils import petal_gentle_stop
 
     try:
@@ -449,21 +453,31 @@ async def _wait_quiet(app, request: Request, user, model_id: str) -> bool:
     except Exception:
         base = None
     url = _metrics_url(base) if base else None
-    t0, quiet_since = time.monotonic(), None
+    quiet_since, spent, free = None, 0.0, max(0.0, float(held_free_s or 0))
+    last = time.monotonic()
     async with aiohttp.ClientSession() as session:
         while True:
+            holding = False
             quiet = not await _live_stop(session) and await _owui_busy(app) == 0
+            if quiet and held is not None:
+                holding = await held(session) is True
+                quiet = not holding
             if quiet:
                 load = await _vllm_load(session, url)
                 quiet = load is None or load == 0
             now = time.monotonic()
+            step, last = now - last, now
+            if holding and free > 0:
+                free -= step  # her listening: free time, until the guest's own ceiling for it is reached
+            else:
+                spent += step
             if quiet:
                 quiet_since = quiet_since or now
                 if now - quiet_since >= QUIET_S:
                     return True
             else:
                 quiet_since = None
-            if now - t0 > PATIENCE_S:
+            if spent > PATIENCE_S:
                 return False
             await asyncio.sleep(POLL_S)
 

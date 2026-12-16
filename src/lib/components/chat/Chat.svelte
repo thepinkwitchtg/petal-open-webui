@@ -1084,7 +1084,8 @@
 
 	const restoreChatInput = async (
 		storageChatInput: string | null,
-		key = getChatInputKey(chatIdProp || embeddedDraftKey) // the same key OWUI's own copy was read from
+		key = getChatInputKey(chatIdProp || embeddedDraftKey), // the same key OWUI's own copy was read from
+		hers: () => boolean = () => false // 🩷 A62b · she wrote in the field while this waited
 	) => {
 		if ($temporaryChat) return false;
 		storageChatInput = await petalDraft.recall(key, storageChatInput); // 📷 A33 · what this browser kept
@@ -1094,8 +1095,12 @@
 
 		try {
 			const input = JSON.parse(storageChatInput);
-			prompt = input.prompt ?? '';
-			messageInput?.setText(prompt);
+			// 🩷 A62b · letters she typed while it waited stay: the kept words never write over them (files and
+			// switches still come back)
+			if (!hers()) {
+				prompt = input.prompt ?? '';
+				messageInput?.setText(prompt);
+			}
 			files = input.files ?? [];
 			applyChatInputControls(input);
 			// Ignore approval modes in older drafts. Restoring input must not overwrite chat
@@ -3409,11 +3414,20 @@
 		autoScroll = true;
 
 		const input = preserveInput ? { prompt, files, controls: getChatInputControls() } : null;
+		// 🩷 A62b · the set-up has taken its look at her field: whatever she writes in it from here on is hers, and
+		// the set-up never puts an older copy of the field back over it (on her phone the field is on screen and
+		// takes her letters while the set-up still waits on her kept draft and her model's defaults)
+		const field = messageInput;
+		const fieldEdits = field?.edited?.() ?? 0;
+		const hers = () => {
+			const now = messageInput; // a field drawn since then counts her letters from nothing
+			return !!now && (now.edited?.() ?? 0) !== (now === field ? fieldEdits : 0);
+		};
 		// resetInput() must stay last: the selected model's defaults override the draft's selection.
 		prompt = '';
 		files = [];
 		const newChatKey = getChatInputKey(); // 📷 A33 · OWUI's copy and the one this browser kept share it
-		const chatInputPrompt = (await restoreChatInput(sessionStorage.getItem(newChatKey), newChatKey))
+		const chatInputPrompt = (await restoreChatInput(sessionStorage.getItem(newChatKey), newChatKey, hers))
 			? prompt
 			: null;
 		if (input) files = [...input.files, ...files];
@@ -3519,7 +3533,9 @@
 		await tick();
 		if (signal.aborted) return;
 		// The new-chat input stays mounted through set-up, so set its text either way.
-		messageInput?.setText(input?.prompt || chatInputPrompt || '');
+		// 🩷 A62b · …unless she wrote in it meanwhile: then the field stays as she has it, every letter hers
+		if (hers()) console.info('🩷 petal: her letters typed while this chat set up stay as she wrote them');
+		else messageInput?.setText(input?.prompt || chatInputPrompt || '');
 		if (modelSearch) await openModelSelectorWithSearch(modelSearch);
 
 		// Consume call requests or the acknowledged Tether handoff.

@@ -123,6 +123,9 @@ async def a_pick(p):
         assert kept == ['0o600', '0o600'], kept
         second = slot[1]
         sel = f'[data-pick-this="{second}"]'
+        # her keep buttons come once the two sides finish typing together on the page, which can end after their
+        # stamps are already kept (A62b: the phone's swipe below used to look before they were drawn)
+        await p.p.wait_for_selector(sel, state='attached', timeout=30000)
         if p.device == 'phone':  # one side at a time: her swipe to it, then her tap
             await p.p.evaluate(f"document.querySelector('{sel}').scrollIntoView({{block: 'nearest', inline: 'nearest'}})")
             await p.p.wait_for_timeout(150)

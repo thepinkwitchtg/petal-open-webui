@@ -554,7 +554,7 @@
 	};
 
 	export const setText = (text: string = '') => {
-		chatInputElement?.setText(text);
+		writeField(text);
 		if (!$mobile && !$voiceCall) {
 			focus();
 		}
@@ -765,6 +765,21 @@
 		['/', '#', '@', '$', ':'].includes(command?.charAt(0)) || '\\#' === command?.slice(0, 2);
 	let suggestions = null;
 	let seededEditor: unknown = null; // 📷 A33 · the editor whose first word has been heard
+	// 🩷 A62b · her own changes to the field's words (her letters, a paste, her phone's keyboard), counted · the page's
+	// own writes (setText, a draft seeded into a new editor) aren't hers and never count · a chat's set-up reads this
+	// to never write over letters she typed while it ran
+	let writing = 0;
+	let edits = 0;
+	let lastWords = '';
+	export const edited = () => edits;
+	const writeField = (text: string) => {
+		writing += 1;
+		try {
+			chatInputElement?.setText(text);
+		} finally {
+			writing -= 1;
+		}
+	};
 	$: atSelectedModelName = resolveLocalizedModelName(atSelectedModel, $i18n.language);
 
 	let showTools = false;
@@ -2473,8 +2488,10 @@
 														// first, empty word never erases it; the draft is written into it instead
 														if (seededEditor !== chatInputElement) {
 															seededEditor = chatInputElement;
-															if (!content.md && prompt) return void chatInputElement?.setText(prompt);
+															if (!content.md && prompt) return void writeField(prompt);
 														}
+														if (!writing && content.md !== lastWords) edits += 1; // 🩷 A62b · hers
+														lastWords = content.md;
 														prompt = content.md;
 														inputContent = content;
 														command = getCommand();
