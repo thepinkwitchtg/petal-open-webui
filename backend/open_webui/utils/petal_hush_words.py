@@ -4,6 +4,8 @@
 the hush block (routers/tasks.py) asks here for the words of each moment:
 
   open · reply · linger · open_linger  the asks for her line (a new chat · after a reply · a quiet chat · a quiet new chat)
+  thumb                                the whisper after her thumb (HUSH-THUMB): read only when her filter holds the valve,
+                                       else her thanks-ask.md (utils/petal_hush_thumb.py)
   pin · pulse                          the notes that ride on her next message (the whisper she answered · how she wrote)
   facts                                her lines for what hush knows right now (her voice reading · a pick open)
   avoid · again                        the fresh-words tail · the second ask, shorter (the guard's ask mode only)
@@ -33,7 +35,8 @@ import time
 log = logging.getLogger(__name__)
 
 FILTER_MARK = 'PETAL_HUSH_FILTER = True'
-WORDS = ('open', 'reply', 'linger', 'open_linger', 'pin', 'pulse', 'facts', 'avoid', 'again')
+WORDS = ('open', 'reply', 'linger', 'open_linger', 'pin', 'pulse', 'facts', 'avoid', 'again',
+         'thumb')  # ✍🏻 HUSH-THUMB · her thumb's whisper, when her filter holds that valve (else her thanks-ask.md)
 TTL_S = 10.0
 _cache: dict = {'at': -1e9, 'got': None}
 

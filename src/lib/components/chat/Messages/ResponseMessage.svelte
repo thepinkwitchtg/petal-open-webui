@@ -21,7 +21,7 @@
 
 	const dispatch = createEventDispatcher();
 
-	import { thumbMarks, thumbNote, thumbVerdict } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23) · her thank-you (A27)
+	import { thumbMarks, thumbNote, thumbVerdict } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23) · her whisper (HUSH-THUMB)
 
 	import { config, settings, TTSWorker, user, visibleControls } from '$lib/stores';
 	import { synthesizeOpenAISpeech } from '$lib/apis/audio';
@@ -635,8 +635,8 @@
 				base_models
 			},
 			askTags: fromThumb && !annotation?.tags && (message?.content ?? '') !== '',
-			thumb: fromThumb, // 💗 A27 · a tap begins a feedback: her thank-you follows it, once
-			note: fromThumb && !!message.done // the note window opens with it: her line waits for its save or close
+			thumb: fromThumb, // 💗 A27 · a tap begins a feedback (✍🏻 HUSH-THUMB: Petal's whisper begins with it, live)
+			note: fromThumb && !!message.done // the note window opens with it: the feedback stays open until it closes
 		});
 
 		const id = message.id;

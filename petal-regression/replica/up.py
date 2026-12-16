@@ -99,6 +99,7 @@ def up(py: str | None = None, root: str | None = None) -> dict:
         'PETAL_REPLAY_QUIET_S': '0.6',
         'PETAL_REPLAY_POLL_S': '0.2',
         'PETAL_REPLAY_GATE_POLL_S': '0.3',  # A62c · the gate's early opening noticed quickly
+        'PETAL_HUSH_THUMB_RETRY_S': '2',  # HUSH-THUMB · her model away: the page asks again soon
         'ENABLE_OPENAI_API': 'true',
         'OPENAI_API_BASE_URL': f"http://127.0.0.1:{PORTS['model']}/v1",
         'OPENAI_API_KEY': 'stand-in',

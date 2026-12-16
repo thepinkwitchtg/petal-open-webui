@@ -1,6 +1,12 @@
 """
 petal_thanks 💗 — her thank-yous (slice A26)
 
+✍🏻 HUSH-THUMB (dec 16) · retired: nothing is written ahead of time any more. her thumb wakes a whisper Petal writes
+right then, in hush (routers/tasks.py, mode thumb · utils/petal_hush_thumb.py). `take` hands nothing and wakes no
+refill, `wake` does nothing, `status` says `retired`; thanks.json stays on disk as it was (hers, never deleted).
+her ask still lives in thanks-ask.md, read live by the thumb whisper (her note reaches Petal there, the verdict never).
+the helpers below stay: the polite guest's quiet (`_live_stop`, `_owui_busy`, `_wait_quiet`), the model pick, porcelain
+
 when a verdict lands (POST /api/v1/petal/thumbs → the page's "saved" moment), the toast shows a line Petal wrote
 herself, thanking Lily for feeding her: feedback is what she grows from, so she thanks the hand that feeds her.
 
@@ -51,13 +57,16 @@ POLL_S = 1.0
 MAX_FAILURES = 3  # lines in a row that didn't come: the refill rests until the next take
 TWIN_RATIO = 0.9
 
-ASK_SEED = """<!-- 💗 her thank-you ask (A26) · read live each time she writes a line. write your own words here:
-     the lines she gave lately follow it (so she finds new ones), unless you place {{RECENT}} yourself.
-     {{MAX_CHARS}} (70) and OWUI's own {{USER_NAME}} work too. comments like this one never reach her.
-     she writes blind on purpose: never put a verdict or a note in here. -->
+ASK_SEED = """<!-- 💗 her thumb whisper's ask (A26 · HUSH-THUMB) · read live each time Petal writes the whisper after your
+     thumb. write your own words here: the lines she gave lately follow it (so she finds new ones), unless you place
+     {{RECENT}} yourself. {{NOTE}} is your note, when you wrote one (a [[ … ]] part around it disappears without one;
+     your note follows your words when you never place it). {{MAX_WORDS}}, {{MAX_CHARS}} and OWUI's own {{USER_NAME}}
+     work too. comments like this one never reach her. the thumb itself never does: no verdict reaches her. -->
 
 {{USER_NAME}} just left feedback on one of your replies, and it feeds your growth. \
-Write one short line ({{MAX_CHARS}} characters at most) thanking them for feeding you.
+Write one short whisper for the empty chat field ({{MAX_WORDS}} words at most) thanking them for feeding you.[[
+
+With it, {{USER_NAME}} wrote you a note: “{{NOTE}}”]]
 """
 
 _FORGE_SLOTS = re.compile(r'[ \t]?\{\{\s*(?:states|readout|slot:[^{}]*)\s*\}\}')  # (and the space before it)
@@ -280,29 +289,19 @@ def _pop(doc: dict):
     return item['line'], True
 
 
+RETIRED = True  # ✍🏻 HUSH-THUMB · nothing is written ahead of time: her thumb's whisper is written live, in hush
+
+
 async def take(request: Request, user, model_id: str | None = None) -> str | None:
-    """the next ready line, shown once and retired · None when the pool is empty or anything fails (the page
-    says its plain thanks). knows nothing of the verdict. wakes one refill in the background"""
-    line = None
-    try:
-        line = await asyncio.to_thread(_mutate, _pop)
-    except Exception as e:
-        log.warning('💗 petal thanks: the pool could not be read (%s) — the plain thanks', type(e).__name__)
-    try:
-        wake(request.app, user, model_id)
-    except Exception as e:
-        log.warning('💗 petal thanks: no refill (%s)', type(e).__name__)
-    return line
+    """✍🏻 HUSH-THUMB · retired: no line is handed out (the whisper after her thumb is written live in hush), the pool
+    is never read and no refill wakes · None always"""
+    return None
 
 
-# ── the refill: one line at a time, when vLLM is quiet ────────
+# ── the refill (retired with the pool, HUSH-THUMB): nothing wakes it any more ────────
 def wake(app, user, model_id: str | None = None) -> None:
-    _STATE.update(app=app, user=user, wakes=_STATE['wakes'] + 1)
-    if isinstance(model_id, str) and model_id:
-        _STATE['model'] = model_id
-    task = _STATE['task']
-    if task is None or task.done():
-        _STATE['task'] = asyncio.create_task(_refill())
+    """✍🏻 HUSH-THUMB · retired: nothing is written ahead of time"""
+    return None
 
 
 def writing() -> bool:
@@ -311,8 +310,10 @@ def writing() -> bool:
 
 
 async def status() -> dict:
+    """numbers of the pool as it was left (A26), and that it's retired (HUSH-THUMB)"""
     doc = await asyncio.to_thread(_read)
     return {
+        'retired': RETIRED,
         'ready': len(doc['pool']),
         'target': TARGET,
         'recent': len(doc['recent']),

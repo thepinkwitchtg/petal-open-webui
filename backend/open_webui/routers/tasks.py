@@ -747,6 +747,18 @@ async def generate_moa_response(request: Request, form_data: dict, user=Depends(
 #           a chat id · GET /petal_hush/share?days=N (admin) → per day: written, answered by origin, the reply-after
 #           share (answered live / written)
 #
+# v0.24 · her thumb, answered live (HUSH-THUMB, utils/petal_hush_thumb.py):
+#         · mode 'thumb' {chat_id, message_id, note?}: on her thumb (and her note's save) Petal writes a whisper right
+#           then, streamed like every live line. nothing is written ahead of time (A26's pool is retired)
+#         · asked through the ask door (A56): her turn built the way a reply of hers is (her card, her system prompt,
+#           her filters, her state, her memories), on the model of the reply she rated, named petal-open-webui/hush
+#           and a whisper at the wellspring, a numbers-only row in the door's log. her note rides along when she wrote
+#           one; the verdict never does (no slot, no field: the page never sends it)
+#         · her words: the Petal Hush filter's `thumb` valve when it has one (emptied: silent), else her thanks-ask.md
+#         · her model away (no answer at its door, a gateway saying it isn't there, the gentle stop): no line at all,
+#           the last word says {away: true, retry_s} and the page asks again then (never a canned line)
+#         · hush's store keeps it as mode 'thumb'; answered, it pins as kind 'thumb' with trains: false
+#
 ##################################
 
 import asyncio as _petal_asyncio
@@ -773,6 +785,7 @@ from open_webui.utils.task import replace_prompt_variable as _petal_replace_prom
 from fastapi.responses import StreamingResponse as _PetalStreamingResponse
 from open_webui.utils import petal_hush_stream as _petal_hush_stream  # 🌸 A47 · her line as she writes it
 from open_webui.utils import petal_hush_words as _petal_hush_words  # 🌸 A52 · her words, from her phone
+from open_webui.utils import petal_hush_thumb as _petal_hush_thumb  # ✍🏻 HUSH-THUMB · her thumb, answered live
 
 # your lenses — hand-tuned, never generated, never served. git-invisible by your own .gitignore.
 # (this file is grafted into backend/open_webui/routers/tasks.py → parents[3] is the fork root)
@@ -869,6 +882,14 @@ def _petal_hush_share(days=30, now=None):
     return {'days': dict(sorted(per.items())), 'written': written, 'answered': sum(d['answered'] for d in per.values()),
             'answered_live': live, 'share': round(live / written, 4) if written else None,
             'store': 'Petal-App-Data/petal-hush/whispers-YYYY-MM.jsonl'}
+
+
+def _petal_hush_thumb_wait(stop):
+    """✍🏻 HUSH-THUMB · while she's being tucked in, her thumb's whisper waits: the page asks again soon"""
+    why = (stop or {}).get('reason')
+    return {'whisper': None, 'mode': 'thumb', 'away': True, 'gentle_stop': True,
+            'why': 'gentle stop — Petal is being tucked in' + (f' ({why})' if why else ''),
+            'retry_s': _petal_hush_thumb.RETRY_S}
 
 
 def _petal_hush_resting(mode, stop):
@@ -1426,6 +1447,72 @@ async def _petal_hush_ask_stream(request, user, models, model_id, content):
     return code, body, None
 
 
+async def _petal_hush_door_ask(request, user, models, model_id, content, stream=True):
+    """✍🏻 HUSH-THUMB · her thumb whisper, asked through the ask door (A56): her turn built the way a reply of hers is
+    (her card, her system prompt, the filters a new chat of hers runs, her state, her memories), thinking off, named
+    petal-open-webui/hush and a whisper at the wellspring · the door's log keeps a numbers-only row · (code, body,
+    response) as _petal_hush_ask_stream · her model away: 503 {away: True, why, retry_s}, never a line of ours"""
+    from open_webui.routers import petal_ask as _door_route
+    from open_webui.utils import petal_ask as _door
+    from open_webui.utils.chat import generate_chat_completion as _petal_generate
+
+    who = _petal_hush_thumb.CALLER
+    t0 = _petal_time.monotonic()
+    row = {'at': int(_petal_time.time()), 'from': who, 'kind': _petal_hush_thumb.KIND, 'dry': False, 'stream': bool(stream),
+           'hush': 'thumb'}
+
+    def finish(state, **extra):
+        _door.keep({**row, 'status': state, 'ms': round((_petal_time.monotonic() - t0) * 1000), **extra})
+
+    if _petal_gentle_stop() is not None:  # she's being tucked in: the page asks again soon
+        return 503, {'away': True, 'why': 'gentle stop — Petal is resting', 'retry_s': _petal_hush_thumb.RETRY_S}, None
+    try:
+        _door.take_turn(who)
+    except _door.Refused as e:
+        _door.keep({**row, 'status': 'refused', 'code': e.code, 'counted': False})
+        return 429, {'error': e.detail, 'refused': e.code, 'retry_s': e.retry_after or None}, None
+    row['counted'] = True
+    model = (dict(request.app.state.MODELS.items()) or models).get(model_id)
+    if not model:
+        finish('refused', code='no-model')
+        return 404, {'error': f'no model called {str(model_id)[:80]} here'}, None
+    row['model'] = model_id
+    wreq = _door_route._worker_request(request.app, who)
+    ask = {'from': who, 'kind': _petal_hush_thumb.KIND, 'dry': False, 'messages': [{'role': 'user', 'content': content}]}
+    door = _door.Door(who, _petal_hush_thumb.KIND, False, ask['messages']).__enter__()
+    try:
+        try:
+            form_data, _ran = await _door_route._turn(wreq, user, ask, model_id, model, door)
+        except Exception as e:
+            finish('error', code='turn')
+            return 502, {'error': f'her turn could not be built · {type(e).__name__}'}, None
+        form_data.pop('tools', None)  # a whisper is words: no tool loop rides on it
+        form_data.pop('tool_choice', None)
+        form_data['stream'] = bool(stream)
+        form_data['chat_template_kwargs'] = {**(form_data.get('chat_template_kwargs') or {}), 'enable_thinking': False}
+        form_data['max_tokens'] = 512  # roomy for a whisper, as hush's own asks
+        try:
+            res = await _petal_generate(wreq, form_data=form_data, user=user)
+        except Exception as e:
+            if _door.away_of(e):  # 🌙 nobody at her model's door: the page waits and asks again
+                finish('away', code='away')
+                return 503, {'away': True, 'why': 'her model is away', 'retry_s': _petal_hush_thumb.RETRY_S}, None
+            finish('error', code='model')
+            return 502, {'error': _petal_hush_reason(e)}, None
+    finally:
+        door.__exit__(None, None, None)
+    if hasattr(res, 'body_iterator') and getattr(res, 'status_code', 200) < 400:
+        finish('answered')
+        return 200, {}, res
+    code, body = _petal_hush_unwrap(res)
+    if code in _door.AWAY_STATUS:  # a gateway in front of her model says she isn't there
+        finish('away', code='away')
+        return 503, {'away': True, 'why': f'her model is away (its door answered {code})',
+                     'retry_s': _petal_hush_thumb.retry_s(getattr(res, 'headers', None))}, None
+    finish('answered' if code < 400 else 'error', **({} if code < 400 else {'code': 'model'}))
+    return code, body, None
+
+
 async def _petal_hush_let_go(iterator) -> None:
     """stop the model mid-line: closing her stream closes its request (the voice of the GPU goes quiet)"""
     close = getattr(iterator, 'aclose', None)
@@ -1438,7 +1525,7 @@ async def _petal_hush_let_go(iterator) -> None:
 
 
 async def _petal_hush_stream_body(request, user, models, form_data, model_id, picked_by, content, mode, stats,
-                                  device, max_chars, max_words, guard='ask', again='', cap=None):
+                                  device, max_chars, max_words, guard='ask', again='', cap=None, asker=None):
     """🌸 A47 · application/x-ndjson: her line as it becomes certain, then the same answer the JSON route gives ·
     A52: under her length guard (measure: whole words only, a graceful trim, never a second ask · ask: as before ·
     off: no limit) · a quote rides as a flag on each line · A53: her markdown rides as marks on each line, and off
@@ -1461,19 +1548,24 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
     # 🌸 A53 · off with a cap: the line streams as measure does, at the grown field's cap
     cut_guard, cut_chars, cut_words = ('measure', cap[0], cap[1]) if guard == 'off' and cap else (guard, max_chars, max_words)
     for attempt in ((1, 2) if guard == 'ask' else (1,)):
-        code, body, res = await _petal_hush_ask_stream(request, user, models, model_id, prompt)
+        code, body, res = await (asker or _petal_hush_ask_stream)(request, user, models, model_id, prompt)
         cut = _petal_hush_stream.LineCut(cut_chars, cut_words, cut_guard)
         seen = {}
         steps, step_first, step_last, answered_whole = 0, None, None, False
         if res is None:
+            if code >= 400 and body.get('away'):  # ✍🏻 HUSH-THUMB · her model away: no line, the page asks again
+                log.info('petal hush[%s]: %s — %s, asked again in %ss', mode, label, body.get('why'), body.get('retry_s'))
+                yield _petal_hush_stream.event('done', whisper=None, mode=mode, away=True, why=body.get('why'),
+                                               retry_s=body.get('retry_s'))
+                return
             if code >= 400:
                 err = _petal_hush_err(body)
                 log.warning('petal hush[%s]: %s failed → %s', mode, label, err)
                 if attempt == 2:  # the shorter ask failed: the first line was too big, and that's the reason
                     whisper, why = None, f'{retried} · the second ask failed ({err})'
                     break
-                out = {'whisper': None, 'mode': mode, 'status': 502, 'detail': 'petal hush: no whisper',
-                       'tried': [{'model': label, 'error': err}]}
+                out = {'whisper': None, 'mode': mode, 'status': code if code in (404, 429) else 502,
+                       'detail': 'petal hush: no whisper', 'tried': [{'model': label, 'error': err}]}
                 if code == 503 and 'gentle stop' in err:
                     out = _petal_hush_resting(mode, _petal_gentle_stop())
                 yield _petal_hush_stream.event('done', **out)
@@ -1709,6 +1801,51 @@ async def _petal_hush_wait_reply(request, chat_id, message_id, ticket):
         await _petal_asyncio.sleep(1.0)
 
 
+async def _petal_hush_thumb_context(request, form_data, user, models, admin_defaults):
+    """✍🏻 HUSH-THUMB · → (model_id, picked_by, content, stats) for the whisper after her thumb, or an early answer ·
+    the model of the reply she rated · her words (the Petal Hush filter's `thumb` valve, else her thanks-ask.md) with
+    her note when she wrote one · never the verdict"""
+    from open_webui.utils import petal_thanks as _petal_thanks
+
+    chat_id = str(form_data.get('chat_id') or '')
+    message_id = str(form_data.get('message_id') or '')
+    if not chat_id or not message_id:
+        return {'whisper': None, 'mode': 'thumb', 'reason': 'a thumb names its chat and the reply it rated'}
+    if not _petal_is_saved_chat_id(chat_id):
+        return {'whisper': None, 'mode': 'thumb', 'reason': 'temporary chat — it keeps no feedback'}
+    chat = await _PetalChats.get_chat_by_id_and_user_id(chat_id, user.id)
+    if not chat:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='petal hush: chat not found (or not yours)')
+    row = await _PetalChats.get_message_by_id_and_message_id(chat_id, message_id)
+    if not isinstance(row, dict) or row.get('role') != 'assistant':
+        return {'whisper': None, 'mode': 'thumb', 'reason': 'a thumb rates one of her replies, and this is none'}
+    rated = row.get('model') if isinstance(row.get('model'), str) else None
+    if rated and rated in models:
+        model_id, picked_by = rated, 'the reply she rated'
+    else:
+        model_id, picked_by = _petal_hush_pick_model(models, form_data.get('model'), user, admin_defaults)
+    if not model_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='petal hush: no visible model to ask')
+    got = await _petal_hush_words.words(request.app)
+    valve = got['values'].get('thumb') if got['installed'] else None
+    file_text = None if isinstance(valve, str) else await _petal_asyncio.to_thread(_petal_thanks.ask_text)
+    words, lens = _petal_hush_thumb.words_from(valve, file_text)
+    if not words.strip():
+        return _petal_hush_silent('thumb', 'thumb', lens)
+    note = _petal_hush_thumb.note_of(form_data.get('note'))
+    stats = {'lens': lens, 'note_chars': len(note), 'recent_placed': '{{RECENT}}' in words}
+    values = dict(_petal_hush_limit_values(form_data))
+    values['RECENT'] = _petal_hush_thumb.recent_of(form_data.get('avoid'))
+    template = _petal_hush_thumb.compose(words, note, values)
+    fact_values, fact_stats = _petal_hush_words.facts(form_data, None)  # 🌸 A52 · facts by slot, as every mode
+    facts_words, _facts_src = await _petal_hush_words_for(request, 'facts')
+    template, composed = _petal_hush_words.compose(template, facts_words, fact_values)
+    stats.update(fact_stats, **composed)
+    template = _petal_hush_fill(template, fact_values)
+    content = await _petal_hush_template(template, user, stats)
+    return model_id, picked_by, content, stats
+
+
 async def _petal_hush_reply_context(request, form_data, user, models, admin_defaults, mode='reply'):
     """→ (model_id, picked_by, content, stats) or an early dict answer.
     reply  · waits for her reply to finish, then reads the exchange
@@ -1813,15 +1950,21 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     if not models:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='petal hush: no models loaded at all')
     admin_defaults = [m.strip() for m in ((await Config.get('ui.default_models')) or '').split(',') if m.strip()]
-    mode = form_data.get('mode') if form_data.get('mode') in ('reply', 'linger') else 'open'
+    mode = form_data.get('mode') if form_data.get('mode') in ('reply', 'linger', 'thumb') else 'open'
     if mode == 'linger' and not form_data.get('chat_id'):
         mode = 'open-linger'  # the new-chat page — you haven't begun yet
     stop = _petal_gentle_stop()
     if stop is not None:
         log.info('petal hush[%s]: gentle stop — nothing asked', mode)
-        return _petal_hush_resting(mode, stop)
+        return _petal_hush_thumb_wait(stop) if mode == 'thumb' else _petal_hush_resting(mode, stop)
 
-    if mode in ('reply', 'linger'):
+    if mode == 'thumb':  # ✍🏻 HUSH-THUMB · her thumb, answered live through the ask door
+        got = await _petal_hush_thumb_context(request, form_data, user, models, admin_defaults)
+        if isinstance(got, dict):
+            log.info('petal hush[thumb]: no whisper — %s', got.get('reason'))
+            return got
+        model_id, picked_by, content, stats = got
+    elif mode in ('reply', 'linger'):
         try:
             got = await _petal_hush_reply_context(request, form_data, user, models, admin_defaults, mode=mode)
         except HTTPException:
@@ -1874,6 +2017,8 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
         content = await _petal_hush_template(template, user, stats)
 
     avoid = [a for a in (form_data.get('avoid') or []) if isinstance(a, str)][:8]
+    if mode == 'thumb' and stats.get('recent_placed'):
+        avoid = []  # ✍🏻 her thumb words placed the lines she saw lately themselves ({{RECENT}})
     if avoid:  # 🌸 A52 · her avoid words (Petal Hush); emptied: no tail at all
         avoid_words, _avoid_src = await _petal_hush_words_for(request, 'avoid')
         joined = {'AVOID': ' / '.join(avoid)}
@@ -1891,18 +2036,25 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     stop = _petal_gentle_stop()  # a reply wait can be long: look again right before asking
     if stop is not None:
         log.info('petal hush[%s]: gentle stop began while reading — nothing asked', mode)
-        return _petal_hush_resting(mode, stop)
+        return _petal_hush_thumb_wait(stop) if mode == 'thumb' else _petal_hush_resting(mode, stop)
+    asker = _petal_hush_door_ask if mode == 'thumb' else None  # ✍🏻 HUSH-THUMB · her thumb asks through the ask door
     if form_data.get('stream') is True:  # 🌸 A47 · her line as she writes it
         return _PetalStreamingResponse(
             _petal_hush_stream_body(request, user, models, form_data, model_id, picked_by, content, mode, stats,
-                                    device, max_chars, max_words, guard, again, cap),
+                                    device, max_chars, max_words, guard, again, cap, asker=asker),
             media_type='application/x-ndjson',
             headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'},
         )
     t0 = _petal_time.monotonic()
-    code, body = await _petal_hush_ask(request, user, models, model_id, content)
+    if asker is not None:
+        code, body, _res = await asker(request, user, models, model_id, content, stream=False)
+    else:
+        code, body = await _petal_hush_ask(request, user, models, model_id, content)
     label = f'{_petal_hush_base(models, model_id)} · picked from {picked_by}'
 
+    if code >= 400 and body.get('away'):  # ✍🏻 her model away: no line at all, the page asks again later
+        log.info('petal hush[%s]: %s — %s, asked again in %ss', mode, label, body.get('why'), body.get('retry_s'))
+        return {'whisper': None, 'mode': mode, 'away': True, 'why': body.get('why'), 'retry_s': body.get('retry_s')}
     if code >= 400:
         ms = round((_petal_time.monotonic() - t0) * 1000)
         err = _petal_hush_err(body)
@@ -1925,7 +2077,10 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
         _PETAL_HUSH_GUARD['asked'] += 1
         nudge = _petal_hush_fill(again, {'MAX_WORDS': max_words, 'MAX_CHARS': max_chars, 'DEVICE': device}).strip()
         shorter = content + (f'\n\n{nudge}' if nudge else '')
-        code2, body2 = await _petal_hush_ask(request, user, models, model_id, shorter)
+        if asker is not None:  # ✍🏻 a thumb's second ask goes through the door too
+            code2, body2, _res2 = await asker(request, user, models, model_id, shorter, stream=False)
+        else:
+            code2, body2 = await _petal_hush_ask(request, user, models, model_id, shorter)
         if code2 < 400:
             try:
                 choice2 = body2['choices'][0]
@@ -2012,7 +2167,7 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
     if not whisper:
         return {'note': None, 'recorded': False, 'reason': 'no whisper was glowing'}
 
-    kind = form_data.get('kind') if form_data.get('kind') in ('open', 'reply', 'linger', 'thanks') else 'open'
+    kind = form_data.get('kind') if form_data.get('kind') in ('open', 'reply', 'linger', 'thanks', 'thumb') else 'open'
     origin = form_data.get('origin') if form_data.get('origin') in ('petal', 'queue', 'pool') else 'petal'
     device = 'phone' if form_data.get('device') == 'phone' else 'computer'
     waited_s = _petal_hush_int(form_data.get('waited_seconds'))
@@ -2026,6 +2181,7 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
         'reply': 'your whisper after your last reply',
         'linger': 'a line you rewrote while she was quiet',
         'thanks': 'your thank-you for the feedback she just gave you',
+        'thumb': 'your whisper after the feedback she just gave you',  # ✍🏻 HUSH-THUMB
     }
     if lingers == 0:
         lingered = 'your first line there — no rewrites'
@@ -2080,6 +2236,7 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
             'note': note,  # exactly what rides in her system prompt
             'whisper': whisper,  # 🌸 A59 · the line itself: what glowed in her field when she began writing
             'kind': kind,
+            **({'trains': False} if kind == 'thumb' else {}),  # ✍🏻 HUSH-THUMB · her thumb's whisper never trains
             'origin': origin,
             'waited_seconds': waited_s,
             'wrote_seconds': wrote_s,

@@ -1,9 +1,25 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.22 · open + reply + linger + pin + pulse + reflex · she writes it in
+   🌸 petal · hush  ·  v0.23 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
-   needs the server's hush block ≥ 0.21 (routers/tasks.py: her words from Petal Hush, the guard (off first),
-   the quote flag, her markdown as marks and the facts by slot; the server's startup check reads this line
-   and names an older block)
+   needs the server's hush block ≥ 0.24 (routers/tasks.py: her words from Petal Hush, the guard (off first),
+   the quote flag, her markdown as marks, the facts by slot and her thumb answered live; the server's startup
+   check reads this line and names an older block)
+
+   v0.23 · her thumb, answered live (HUSH-THUMB):
+          · petalHush.thumb({chatId, messageId, model, note}): on her thumb (petal-thumbs, the moment she taps it)
+            Petal writes a whisper right then, through the ask door, and it streams into the field with the same
+            typing as every live line; whatever hush was showing or writing gives way. on her note's save it asks
+            again with her note's words (the thumb itself never goes along). a new thumb lets the one in flight go
+          · nothing is written ahead of time: while her model is away (or she's being tucked in) the field keeps what
+            it showed, and hush asks again when the server says (retry_s), never a canned line; hidden, it waits for
+            her to come back before asking again
+          · a live line draws only while the page is shown: hidden, her words gather and nothing moves; back, the
+            line is drawn where it has reached (every live line, the thumb's too)
+          · answered, it pins as kind 'thumb' (the server records trains: false)
+          · where she reads a long line is kept when the same line is drawn again: her field made anew as the page
+            wakes, or the quote door arriving after her quote was written, no longer sends a line she watched being
+            written back to its top (the full test run's "a long quote scrolls" flake: on a busy page her open quote
+            was whole before the app installed the door, and the late redraw reset the glass to its top)
 
    v0.22 · a whisper is read whole, every emoji whole (A57, lily dec 11):
           · her marks are read in characters (as the server counts them) and drawn in the page's own units:
@@ -435,6 +451,16 @@
 	};
 	let glass = null; // { el, field, words: [Element], text, quote, marks, ro, pq, pqMo, pqOn } · the glass by the field she can see
 	let glassLine = null; // { text, marks, quote, done } · what the glass holds
+	/* v0.23 · where she reads her line, kept apart from the glass itself: the same line drawn again (her field made anew
+	   as the page wakes, the quote door arriving after her quote was written) keeps it, so a line she watched being
+	   written stays at her newest words instead of jumping back to its top · a new line resets it */
+	let reading = { text: '', follow: true };
+	const readingOf = (text, done) => {
+		const same = !!reading.text && !!text && (text.startsWith(reading.text) || reading.text.startsWith(text));
+		if (same) reading.text = text;
+		else reading = { text, follow: !done }; // a new line: a live one follows her newest words, a whole one reads from its top
+		return reading.follow;
+	};
 	let glassFrame = 0;
 	const glassUp = () => 'pHushGlass' in root.dataset;
 	const glassLayer = (quote) => {
@@ -493,7 +519,7 @@
 	const pqSeenSoon = () => {
 		if (!pqFrame) pqFrame = requestAnimationFrame(pqSeen);
 	};
-	const glassQuote = (g, door, text, marks, done) => {
+	const glassQuote = (g, door, text, marks, done, follow = !done) => {
 		const line = { runs: runsOf(text, marks, 0, text.length), raw: text, done };
 		const fresh = !(g.pq && g.text && text.startsWith(g.text)); // v0.22 · a new quote, not more of the same one
 		try {
@@ -514,8 +540,9 @@
 			return false;
 		}
 		if (fresh) {
-			// v0.22 · as a plain line: a new quote begins at its top, a live one follows her newest words
-			g.follow = !done;
+			// v0.22 · as a plain line: a new quote begins at its top, a live one follows her newest words · v0.23: the
+			// same quote drawn again (the door arriving after it was written) keeps where she was reading it
+			g.follow = follow;
 			g.el.scrollTop = 0;
 			g.autoTop = 0;
 		}
@@ -601,6 +628,7 @@
 	};
 	const glassClear = () => {
 		glassLine = null;
+		reading = { text: '', follow: true }; // v0.23 · the next line is a new one
 		return glassRest();
 	};
 	/* v0.22 · the glass's edges while it scrolls: a soft fade where more of her words wait (below, above), and whether
@@ -613,7 +641,10 @@
 		const scrolls = 'phScroll' in el.dataset;
 		const above = scrolls && el.scrollTop > 1;
 		const below = scrolls && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-		if (byScroll && scrolls && Math.abs(el.scrollTop - (g.autoTop ?? -1)) > 1) g.follow = !below; // hers
+		if (byScroll && scrolls && Math.abs(el.scrollTop - (g.autoTop ?? -1)) > 1) {
+			g.follow = !below; // hers
+			if (g.text && g.text === reading.text) reading.follow = g.follow; // v0.23 · kept if the line is drawn again
+		}
 		if (above !== ('phAbove' in el.dataset)) {
 			if (above) el.dataset.phAbove = '';
 			else delete el.dataset.phAbove;
@@ -712,6 +743,7 @@
 		const quote = line.quote === true;
 		const done = line.done !== false; // v0.21 · a live line isn't whole yet (its quote's light waits)
 		glassLine = { text, marks: given, quote, done }; // kept as the server sent them: a redraw converts them once again
+		const follow = readingOf(text, done); // v0.23 · the same line drawn again keeps where she reads it
 		const f = field();
 		if (!f || unmeasured(f)) {
 			// no field yet (or one without its width): the dial holds her words, the glass takes them the frame her
@@ -724,7 +756,7 @@
 		const g = glassFor(f);
 		if (!g) return glassRest();
 		const door = quote ? quoteDoor() : null;
-		if (door && glassQuote(g, door, text, marks, done)) return true; // v0.21 · her reply quotes' own honeyfeed
+		if (door && glassQuote(g, door, text, marks, done, follow)) return true; // v0.21 · her reply quotes' own honeyfeed
 		if (g.pq) {
 			// a quote the door drew gives way to a plain line (or a style that changed): drawn again whole below
 			pqDrop(g);
@@ -749,7 +781,8 @@
 			g.el.replaceChildren(...layers.map(([layer]) => layer));
 			g.words = layers.map(([, words]) => words);
 			// v0.22 · a new line begins at its top; a live one follows her newest words until she scrolls up to read
-			g.follow = !done;
+			// v0.23 · …and the same line drawn again keeps where she was reading it (her newest words, or her own place)
+			g.follow = follow;
 			g.el.scrollTop = 0;
 			g.autoTop = 0;
 		}
@@ -877,8 +910,19 @@
 		f.marks = marks; // v0.20 · her markdown so far (closed spans only)
 		shown.line = text;
 		if (quote !== f.quote) quoteAs((f.quote = quote)); // v0.19 · a quote from its first word (v0.20: in the glass)
+		// v0.23 · hidden, her words gather and nothing moves: the line is drawn where it has reached once she's back
+		if (document.visibilityState !== 'visible') {
+			f.held = true;
+			return;
+		}
 		if (!f.raf) f.raf = requestAnimationFrame(flowDraw);
 	};
+	document.addEventListener('visibilitychange', () => {
+		const f = flowing;
+		if (document.visibilityState !== 'visible' || !f || !f.held) return;
+		f.held = false;
+		if (!f.raf) f.raf = requestAnimationFrame(flowDraw);
+	});
 	/* her line is whole: the dial holds it this instant (no frame to wait for) · false when it was let go */
 	const flowEnd = (f, line, from, how = null, quote = false, marks = []) => {
 		if (flowing !== f) return false;
@@ -1391,6 +1435,7 @@
 
 	const enterChat = (chatId) => {
 		const cached = replyCache.get(chatId);
+		if (tw && tw.chatId !== chatId) thumbStop('a different page');
 		lingerStop('a different page');
 		readStop('a different page');
 		anchor = { at: Date.now(), kind: 'open' };
@@ -1415,6 +1460,7 @@
 	const onSend = (chatId, messageId) => {
 		note('send seen', { chat: short(chatId) });
 		clearTimeout(openTimer);
+		thumbStop('you sent a message');
 		lingerStop('you sent a message');
 		readStop('you sent a message');
 		anchor = { at: Date.now(), kind: 'send' }; // until she's done and hush hears when
@@ -1652,7 +1698,8 @@
 	   beforeinput fires before the first letter lands, so the field is still
 	   empty and her line is still the one glowing. typing into silence holds
 	   nothing; clearing the field and beginning again re-holds. */
-	const kindOf = (s) => (s.mode === 'thanks' ? 'thanks' : s.lingered ? 'linger' : s.mode === 'reply' ? 'reply' : 'open');
+	const kindOf = (s) =>
+		s.mode === 'thumb' ? 'thumb' : s.mode === 'thanks' ? 'thanks' : s.lingered ? 'linger' : s.mode === 'reply' ? 'reply' : 'open';
 	const originOf = (from) => (/pool/.test(from ?? '') ? 'pool' : /queue/.test(from ?? '') ? 'queue' : 'petal');
 	document.addEventListener(
 		'beforeinput',
@@ -1970,6 +2017,7 @@
 		if (chatId) enterChat(chatId);
 		else {
 			clearTimeout(openTimer);
+			thumbStop('left the chat');
 			lingerStop('left the chat');
 			readStop('left the chat');
 			anchor = { at: Date.now(), kind: 'new' };
@@ -2150,9 +2198,150 @@
 		return true; // no linger is armed: it stays until you type
 	};
 
+	/* ── her thumb, answered live (v0.23 · HUSH-THUMB) ───────────────
+	   her thumb wakes a whisper Petal writes right then, through the ask door, streamed into the field like every live
+	   line. whatever hush was showing or writing gives way. nothing is written ahead of time: while her model is away
+	   the field keeps what it showed and hush asks again when the server says, never a canned line. a new thumb (or her
+	   note's save) lets the one in flight go. it stays until you type, as her thank-you did (no linger follows it) */
+	let tw = null; // { chatId, messageId, model, note, ctrl, timer, tries, due }
+	const thumbStop = (why) => {
+		if (!tw) return;
+		clearTimeout(tw.timer);
+		const ctrl = tw.ctrl;
+		tw = null;
+		ctrl?.abort();
+		note('thumb whisper let go', { why });
+	};
+	const shownAgain = () =>
+		document.visibilityState === 'visible'
+			? Promise.resolve()
+			: new Promise((ok) => {
+					const back = () => {
+						if (document.visibilityState !== 'visible') return;
+						document.removeEventListener('visibilitychange', back);
+						ok();
+					};
+					document.addEventListener('visibilitychange', back);
+				});
+	/* can the field show her line right now? (her 🌸 skin draws the dial, a chat field, nothing written in it) */
+	const canWhisper = () => {
+		const root = document.documentElement;
+		if (!root.classList.contains('petal') || getComputedStyle(root).getPropertyValue('--abyss').trim() === '')
+			return 'no 🌸 skin';
+		if (!field()) return 'no chat field';
+		if (!fieldIsEmpty()) return 'words already in the field';
+		return null;
+	};
+	const thumbAsk = async (t) => {
+		if (tw !== t) return;
+		t.timer = 0;
+		if (document.visibilityState !== 'visible') {
+			t.due = true; // hidden: asked again once she's back
+			return note('thumb whisper waits for you to come back');
+		}
+		t.due = false;
+		const why = canWhisper();
+		if (why) return thumbStop(why);
+		if (chatIdOf() !== t.chatId) return thumbStop('left the chat');
+		// whatever hush had on its way lets go: her thumb's whisper takes the field
+		replyCtrl?.abort();
+		replyCtrl = null;
+		replyFor = null;
+		clearTimeout(openTimer);
+		readStop('her thumb');
+		lingerStop('her thumb');
+		const before = { ...shown };
+		const ctrl = new AbortController();
+		t.ctrl = ctrl;
+		const f = flowStart('thumb (petal, as she writes it)', 'thumb', 0, ctrl);
+		const res = await askLive(
+			t.note ? 'her note' : 'her thumb',
+			{
+				mode: 'thumb',
+				chat_id: t.chatId,
+				message_id: t.messageId,
+				...(t.model ? { model: t.model } : {}),
+				...(t.note ? { note: t.note } : {})
+			},
+			ctrl.signal,
+			(text, quote, marks) => flowLine(f, text, quote, marks)
+		);
+		if (tw !== t) return; // a newer thumb or her note took the field
+		if (res.aborted) {
+			tw = null; // her own words took the field: the whisper lets go (it was hers to answer, not to wait on)
+			return;
+		}
+		t.ctrl = null;
+		const { ok, status, data } = res;
+		const line = data?.whisper;
+		if (line) {
+			await shownAgain(); // hidden: her line lands once she's back (nothing moves while she's away)
+			if (tw !== t || flowing !== f) return;
+			tw = null;
+			misses = 0;
+			flowEnd(f, line, 'thumb (petal, as she wrote it)', data?.how, data?.quote === true, data?.marks);
+			return note('thumb whisper', { chars: line.length, note: !!t.note });
+		}
+		if (flowing === f) {
+			stopFlow(false);
+			if (before.line != null && chatIdOf() === t.chatId)
+				paint(before.line, before.from, before.mode, before.lingered, before.at, { why: 'her thumb whisper has not come yet: the field kept what it said', quote: before.quote === true, marks: before.marks ?? [] });
+		}
+		if (data?.away || status === 0) {
+			// her model away, the rig out of reach, or she's being tucked in: she waits and comes later, never a line of ours
+			t.tries++;
+			const asked = Number(data?.retry_s);
+			const wait = Math.min(600, Math.max(1, Number.isFinite(asked) && asked > 0 ? asked : 5 * 2 ** Math.min(t.tries - 1, 4)));
+			note('thumb whisper waits: Petal is away', { wait_s: wait, tries: t.tries, why: data?.why ?? lastAsk?.body?.detail ?? null });
+			t.timer = setTimeout(() => thumbAsk(t), wait * 1000);
+			return;
+		}
+		tw = null;
+		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
+		else if (ok && data?.reason) tellOnce('thumb-' + data.reason, 'no thumb whisper —', data.reason);
+	};
+	const thumb = ({ chatId = null, messageId = null, model = null, note: words = '' } = {}) => {
+		if (!chatId || !messageId) return false;
+		const why = canWhisper();
+		if (why) return note('thumb not seen', { why }), false;
+		const was = tw;
+		if (was) thumbStop(words ? 'her note' : 'a new thumb'); // the one in flight lets go
+		tw = {
+			chatId,
+			messageId,
+			model: typeof model === 'string' && model ? model : null,
+			note: typeof words === 'string' ? words.trim().slice(0, 2000) : '',
+			ctrl: null,
+			timer: 0,
+			tries: 0,
+			due: false
+		};
+		void thumbAsk(tw);
+		return true;
+	};
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible' && tw?.due && !tw.timer) void thumbAsk(tw);
+	});
+
 	window.petalHush = {
 		/** her thank-you (A27), whole at once over whatever was showing or streaming (A47) · true when the field shows it */
 		reflex,
+		/** v0.23 · HUSH-THUMB · her thumb (and her note's save) answered live: Petal writes a whisper right then, streamed
+		 *  into the field · {chatId, messageId, model?, note?} · true when it began (the field can show it) */
+		thumb,
+		/** what the thumb whisper is doing: waiting for her model, asking, or nothing · numbers only */
+		thumbNow: () =>
+			tw ? { asking: !!tw.ctrl, waiting: !!tw.timer, due: !!tw.due, tries: tw.tries, note: !!tw.note } : null,
+		/** v0.23 · what the field holds right now, names and numbers only: its mode and where it came from, its length,
+		 *  and a live line's steps (drawn so far, held while the page is hidden) */
+		now: () => ({
+			mode: shown.mode ?? null,
+			from: shown.from ?? null,
+			chars: shown.line ? shown.line.length : 0,
+			live: !!flowing,
+			held: !!flowing?.held,
+			drawn: flowing ? flowing.drawn : null
+		}),
 		/** v0.21 · what the glass holds: rows · marks · quote, and how a quote is drawn (honeyfeed: her reply quotes'
 		 *  own, through the door · gilded: v0.20's copy) · v0.22: whether it scrolls · numbers and words of the page only */
 		glass() {
@@ -2249,6 +2438,7 @@
 			save(K.queue, []);
 			replyCache.clear();
 			replyRecent.clear();
+			thumbStop('reset');
 			lingerStop('reset');
 			readStop('reset');
 			pulse = null;

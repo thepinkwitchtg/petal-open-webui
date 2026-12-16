@@ -5,7 +5,9 @@
   a cut stream        her line arriving with every character cut across network chunks: never a "�"
   read whole          a long whisper (past the rows her field grows to) is kept whole by the server and scrolls in the
                       glass: it follows her newest words while Petal writes, her scroll reads the rest, a tap writes
-  a long quote        her display quote, as long: kept whole and scrolled the same way"""
+  a long quote        her display quote, as long: kept whole and scrolled the same way
+  a late door         her quote written before the app installed its door (a busy page): drawn again through the door
+                      once it arrives, it keeps her place at her newest words (the full run's flake, made to happen)"""
 
 import json
 import sys
@@ -110,6 +112,36 @@ async def long_quote_read_whole(p):
     return f"{g['chars']} chars · {g['quote']} · scrolls"
 
 
+# the quote door held back until the test opens it: the page installs it as it always does, hush sees none
+LATE_DOOR = """(() => {
+    let door, open = false;
+    Object.defineProperty(window, 'petalQuote', { configurable: true, get() { return open ? door : undefined; },
+                                                 set(v) { door = v; } });
+    window.__openQuoteDoor = () => { open = true; window.dispatchEvent(new CustomEvent('petal:quote', { detail: { v: 1 } })); };
+})();"""
+
+
+async def late_door_keeps_her_place(p):
+    g = await p.until(f"(() => {{ const g = {GLASS}; return g && g.done === true && g.quote && g.chars > 500 ? g : null; }})()",
+                      90, every=0.2, what='her long quote, written before the door')
+    assert g['quote'] == 'gilded' and g['follow'] is True and g['below'] is False, f'written live, at her newest words: {g}'
+    await p.js('window.__openQuoteDoor()')
+    await p.until(f"(() => {{ const g = {GLASS}; return g && g.quote === 'honeyfeed' ? g : null; }})()", 10,
+                  what='her quote, drawn again through the door')
+    await p.p.wait_for_timeout(400)  # the door's quote laid out (its size settles), the glass placed again
+    g2 = await p.js(GLASS)
+    assert g2['follow'] is True and g2['below'] is False and g2['above'] is True, \
+        f'her place kept when the door came late (never back to its top): {g2}'
+    return f"{g2['chars']} chars · drawn again through the door · still at her newest words"
+
+
+def _late(fn):
+    async def go(p):
+        await p.p.add_init_script(LATE_DOOR)
+        return await fn(p)
+    return go
+
+
 def _with(whisper, fn, chunk=0):
     async def go(p):
         model_knobs(whisper=whisper, **({'chunk_bytes': chunk} if chunk else {}))
@@ -126,6 +158,7 @@ SCENARIOS = [
     ('a stream cut mid-character never shows a �', _with('🌸 a tiny bloom 💗', cut_stream_whole, chunk=3)),
     ('a long whisper is kept whole and scrolls', _with(LONG, long_whisper_read_whole)),
     ('a long quote scrolls the same way', _with(QUOTE_LONG, long_quote_read_whole)),
+    ('a quote drawn again when its door comes late keeps her place', _late(_with(QUOTE_LONG, late_door_keeps_her_place))),
 ]
 
 knobs()

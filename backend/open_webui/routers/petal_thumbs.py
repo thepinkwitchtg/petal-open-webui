@@ -37,6 +37,8 @@ it wakes one refill in the background, written when vLLM is quiet. it is handed 
 the verdict, never the note
 💗 A27 · one line per feedback: the page asks (`"thanks": true`) only on a feedback's first landing (the thumb),
 never on the note that follows it or a flip while the note is open; unasked, `thanks` is null and nothing is taken
+✍🏻 HUSH-THUMB · retired: `thanks` is always null (the field is still read, so an older page lands as before). Petal
+writes the whisper after her thumb right then, in hush (routers/tasks.py, mode thumb), never ahead of time
 
 🍒 A30b · her 💗 on an arm (the chosen reply of a pick whose replies differ only in pull) teaches the strength
 search (utils/petal_arms.py): the reply's arm as the server recorded it says whether the pulled one won. once per
@@ -250,9 +252,9 @@ async def land_thumb(
             'created': created,
             'annotation': annotation,
             'updated_at': landed.updated_at,
-            # 💗 A26 · the next line she wrote ahead of time · verdict-blind: only the model id goes along
-            # 💗 A27 · taken only when the page asks (a feedback's first landing): one line per feedback
-            'thanks': await petal_thanks.take(request, user, model_id=form.model_id) if form.thanks else None,
+            # 💗 A26 · A27 · ✍🏻 HUSH-THUMB: retired. nothing is written ahead of time any more: her thumb's whisper is
+            # written live in hush, so a landing never hands a line
+            'thanks': None,
             **({'told': told} if told else {}),  # 🍒 A60 · what the decision service made of a check
         }
 
@@ -465,7 +467,8 @@ async def thanks_status(user=Depends(get_admin_user)):
 
 @router.post('/thumbs/thanks/refill')
 async def thanks_refill(request: Request, user=Depends(get_admin_user)):
-    """top the pool up now (one line at a time, when vLLM is quiet), e.g. right after installing"""
+    """✍🏻 HUSH-THUMB · retired: nothing is written ahead of time any more, so this wakes nothing · the pool's numbers
+    as it was left, with `retired`"""
     petal_thanks.wake(request.app, user)
     return await petal_thanks.status()
 

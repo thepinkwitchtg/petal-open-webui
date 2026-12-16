@@ -37,7 +37,8 @@ ask but a replay waits here (held, never refused) until it opens; replays (`X-Pe
 once the asks begun before the close are done · it opens itself after max_s (capped by the `gate_cap_s` knob, 3600) ·
 knob `gate: "absent"` takes the door away (404) · [[seeded]] at temperature 0 writes the same words for every seed
 (greedy) · knob `crowd`: a [[seeded]] answer written while another ask is being answered beside it changes from that
-word on (the drift a crowded batch causes: what the gate keeps away)
+word on (the drift a crowded batch causes: what the gate keeps away) · knob `whisper_pace_ms`: a whisper's words come
+this slowly (HUSH-THUMB's page tests watch one arrive)
 """
 
 from __future__ import annotations
@@ -418,6 +419,9 @@ async def _answer(req: web.Request, raw: bytes, body: dict):
         whisper = k.get('whisper') if isinstance(k.get('whisper'), str) and k.get('whisper') else 'a soft little whisper'
         said = k.get('task') if isinstance(k.get('task'), str) and k.get('task') else 'A Small Pink Title'  # A58 · `task`
         sentences, pace = ([whisper] if req.headers.get('X-Petal-Kind') == 'whisper' else [said]), 5.0
+        wp = k.get('whisper_pace_ms')  # HUSH-THUMB · a whisper written slowly (the page's tests watch it arrive)
+        if req.headers.get('X-Petal-Kind') == 'whisper' and isinstance(wp, (int, float)) and 0 < wp <= 2000:
+            pace = float(wp)
         wait = k.get('task_delay_s')
         if req.headers.get('X-Petal-Kind') == 'task' and isinstance(wait, (int, float)) and 0 < wait <= 30:
             await asyncio.sleep(wait)  # A58 · `task_delay_s`: a background ask that answers late

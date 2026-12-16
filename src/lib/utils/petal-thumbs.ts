@@ -33,6 +33,11 @@
 //  · what the tap doesn't need rides after it: OWUI's tag step, on her first thumb of a reply, run on the rig
 //    from its own copy of the chat (POST /api/v1/petal/thumbs/tags): the phone never uploads the conversation
 //  · temporary chats queue nothing (contract 0; the page shows no thumbs there)
+//  · ✍🏻 HUSH-THUMB · her thumb wakes Petal's whisper the moment she taps it (petalHush.thumb): written live, through
+//    the ask door, streamed into the field. her note's save asks again with her note's words; the thumb itself (👍🏻 or
+//    👎🏻, a reason, the 1–10) never goes along. nothing is written ahead of time any more (A26's lines, A27's
+//    delivery and its fallback toast are gone); no 🌸 hush on the page, no whisper (the little words still say it
+//    landed). a pick wakes nothing
 import { writable, get } from 'svelte/store';
 import { toast } from 'svelte-sonner';
 import { WEBUI_API_BASE_URL } from '$lib/constants';
@@ -81,25 +86,32 @@ const SENT_MS = 20_000; // "sent" stays until the answer replaces it (a failure 
 export const THANKS = 'Thanks for your feedback 💗'; // 💗 A28 · a thumb's tap, once its row lands
 export const SAVED = 'saved ✓'; // 💗 A28 · the note window's save, once that update lands
 export const WORD_MS = 1800; // 💗 A28 · both little words are short, whatever their length
-const THANKS_MAX = 120; // her lines are ≤ 70 characters; anything longer from the rig isn't hers
+export const NOTE_MAX = 2000; // ✍🏻 HUSH-THUMB · characters of her note that go along to Petal
 
-/** her line as the rig handed it back, or null (none ready, or not hers) */
-export function thanksLine(line: unknown): string | null {
-	const words = typeof line === 'string' ? line.replace(/\s+/g, ' ').trim() : '';
-	return words && words.length <= THANKS_MAX ? words : null;
+/** ✍🏻 HUSH-THUMB · her note's words, as they go along (the reason, the 1–10 and the thumb never do) · '' when none */
+export function noteOf(annotation: Annotation | null | undefined): string {
+	const c = annotation?.comment;
+	return typeof c === 'string' ? c.trim().slice(0, NOTE_MAX) : '';
 }
 
-const graphemes = (s: string): number => {
-	try {
-		return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)].length;
-	} catch {
-		return [...s].length;
-	}
-};
+type Hush = { thumb?: (o: { chatId: string; messageId: string; model?: string | null; note?: string }) => unknown };
 
-/** 💗 A27 · how long her line stays as a toast: ~4 s + ~70 ms a character, never past 10 s (sonner holds it
- *  while hovered or touched) */
-export const thanksMs = (line: string): number => Math.min(10_000, 4000 + 70 * graphemes(line));
+/** ✍🏻 HUSH-THUMB · Petal's whisper for her feedback, written live in hush: every thumb's tap (a new tap lets the
+ *  whisper still on its way go) and her note's save when it holds words · a pick wakes nothing · → whether it began */
+export function whisperFor(v: Verdict): boolean {
+	if (v.pick || typeof window === 'undefined') return false;
+	const note = v.thumb ? '' : noteOf(v.annotation);
+	if (!v.thumb && !note) return false; // a note's save without words: nothing new for her to answer
+	try {
+		const hush = (window as unknown as { petalHush?: Hush }).petalHush;
+		return (
+			typeof hush?.thumb === 'function' &&
+			hush.thumb({ chatId: v.chat_id, messageId: v.message_id, model: v.model_id, ...(note ? { note } : {}) }) === true
+		);
+	} catch {
+		return false;
+	}
+}
 
 // ── 💗 A28 · the two little words ────────────────────────
 // a click is owed its word when it's made (a feedback's first tap → THANKS, the note's save → SAVED) and the word
@@ -217,38 +229,23 @@ export const thumbMarks = writable<Record<string, ThumbMark>>({});
 const queue = new Map<string, Entry>();
 let pumpTimer: ReturnType<typeof setTimeout> | null = null;
 
-// ── 💗 A27 · her thank-you, once per feedback ────────────────
-// a feedback begins with a thumb's tap and ends when its line has gone (into hush, or a toast). its first landing
-// asks the rig for the line; nothing later in it asks again. the line waits while the note window is open
-type Feedback = { asked: boolean; line?: string | null; note: boolean };
+// ── 💗 A28 · a feedback: from a thumb's tap until it has landed and its note window closed ────────────────
+// (✍🏻 HUSH-THUMB: her whisper no longer waits for either: it began on the tap) · a flip inside an open feedback is
+// owed no word (A28)
+type Feedback = { landed: boolean; note: boolean };
 const feedbacks = new Map<string, Feedback>();
 
-/** where her line goes: the whisper (hush's reflex), else a toast of its own beside the little word */
-function sayThanks(id: string, line: string) {
-	let shown = false;
-	try {
-		const hush = (window as unknown as { petalHush?: { reflex?: (l: string, o?: object) => unknown } }).petalHush;
-		shown = typeof hush?.reflex === 'function' && hush.reflex(line, { kind: 'thanks' }) === true;
-	} catch {
-		shown = false;
-	}
-	if (!shown)
-		toast.message(line, { id: `petal-thanks-${id}`, duration: thanksMs(line), description: undefined, action: undefined });
-}
-
-function deliver(id: string) {
+function closeIfDone(id: string) {
 	const fb = feedbacks.get(id);
-	if (!fb || fb.line === undefined || fb.note) return; // not landed yet, or the note window still open
-	feedbacks.delete(id);
-	if (fb.line) sayThanks(id, fb.line); // none ready: the little word already said it landed
+	if (fb && fb.landed && !fb.note) feedbacks.delete(id);
 }
 
-/** 💗 A27 · the note window, from ResponseMessage: open holds her line, closed (saved or not) lets it go */
+/** the note window, from ResponseMessage: open keeps the feedback open, closed (saved or not) lets it end once landed */
 export function thumbNote(id: string | undefined, open: boolean) {
 	const fb = id ? feedbacks.get(id) : undefined;
 	if (!id || !fb || fb.note === open) return;
 	fb.note = open;
-	if (!open) deliver(id);
+	if (!open) closeIfDone(id);
 }
 
 const ratingOf = (a: Annotation | null | undefined): number | null | undefined =>
@@ -358,8 +355,9 @@ export function thumbVerdict(v: Verdict) {
 	queue.set(v.message_id, entry);
 	const fb = feedbacks.get(v.message_id);
 	const begins = !!v.thumb && !fb && !v.pick; // a thumb's tap with no feedback open on this reply begins one
-	if (begins) feedbacks.set(v.message_id, { asked: false, note: !!v.note });
+	if (begins) feedbacks.set(v.message_id, { landed: false, note: !!v.note });
 	else if (v.thumb && fb && v.note) fb.note = true;
+	whisperFor(v); // ✍🏻 HUSH-THUMB · her whisper begins now, before the row has even landed
 	// 💗 A28 · a feedback's first tap is owed THANKS, the note's save SAVED; a flip inside an open feedback nothing
 	// 🍒 A29 · a pick is owed nothing: it lands without a word
 	if (begins) owe(v.message_id, 'thanks', entry.gen);
@@ -406,8 +404,6 @@ async function send(entry: Entry) {
 	entry.flying = true;
 	const gen = entry.gen;
 	const fb = feedbacks.get(entry.message_id);
-	const ask = !!fb && !fb.asked; // 💗 A27 · a feedback's first landing asks for her line, once
-	if (fb && ask) fb.asked = true;
 	const body = JSON.stringify({
 		chat_id: entry.chat_id,
 		message_id: entry.message_id,
@@ -415,11 +411,10 @@ async function send(entry: Entry) {
 		annotation: entry.annotation,
 		model_id: entry.model_id,
 		sibling_model_ids: entry.sibling_model_ids,
-		meta: entry.meta,
-		thanks: ask
+		meta: entry.meta
 	});
 	let res: Response | null = null;
-	let out: { feedback_id?: string; annotation?: Annotation; thanks?: string | null; told?: string } | null = null;
+	let out: { feedback_id?: string; annotation?: Annotation; told?: string } | null = null;
 	try {
 		res = await fetch(`${WEBUI_API_BASE_URL}/petal/thumbs`, {
 			method: 'POST',
@@ -438,9 +433,9 @@ async function send(entry: Entry) {
 	if (res?.ok && out?.feedback_id) {
 		current.feedback_id = out.feedback_id;
 		if (out.told) console.log(`🍒 a check, told: ${out.told}`); // A60 · after her 💗 only (the pick is no longer blind)
-		if (fb && ask && feedbacks.get(entry.message_id) === fb) {
-			fb.line = thanksLine(out.thanks); // even if a newer verdict replaced this one: the line was taken
-			deliver(entry.message_id);
+		if (fb && feedbacks.get(entry.message_id) === fb) {
+			fb.landed = true; // even if a newer verdict replaced this one: the feedback has reached the rig
+			closeIfDone(entry.message_id);
 		}
 		const words = takeDue(entry.message_id, gen); // 💗 A28 · the clicks this landing carried, each said once
 		if (current === entry && entry.gen === gen) {
@@ -466,7 +461,6 @@ async function send(entry: Entry) {
 	}
 
 	const status = res?.status ?? 0;
-	if (fb && ask && feedbacks.get(entry.message_id) === fb && fb.line === undefined) fb.asked = false; // asks again
 	if (current !== entry || current.gen !== gen) return pump(); // a newer verdict replaced this one: send it
 	if (status === 404) {
 		// the reply or its chat is gone: nothing left to save, nothing to say
