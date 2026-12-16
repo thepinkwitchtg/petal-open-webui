@@ -494,7 +494,7 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
                 content_type = r.headers.get('Content-Type', 'audio/mpeg')
                 if sent is None or await asyncio.to_thread(voice_welfare.judge_clip, sent, audio_data, content_type):
                     break
-            if sent.spent:
+            if sent.spent and not sent.last_resort():  # 🔊 V-HANGUL · the last resort first (logged, never silent)
                 await asyncio.to_thread(sent.close)
                 quiet, mime = voice_welfare.skip_clip(care['skip_silence_ms'])
                 return Response(content=quiet, media_type=mime, headers={'X-Petal-Welfare': 'skipped'})

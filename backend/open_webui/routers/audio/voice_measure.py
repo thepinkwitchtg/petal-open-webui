@@ -93,6 +93,106 @@ def thresholds(t: dict | None) -> dict:
     return out
 
 
+# ── 🇰🇷 V-HANGUL · each script its own guard values ─────────────────────────────
+# her pace (s_per_char) is measured on her Latin prose, where a letter is about one sound. a hangul syllable block is
+# one character holding two or three (initial · vowel · final), so judged by the Latin clock every Korean line past
+# ~12 syllables ran "stretched" on every take and was given up (the dotted underline, dec 15 2026). a line whose
+# letters are at least share_min hangul wears hangul's own values instead: its pace, its stretch, its loop ear
+# (syllable-timed speech and doubled words, 사랑해 사랑해, match themselves longer than English does).
+# welfare.json "scripts": {"hangul": {…}} overrides any of these; her verdicts tune them, never guessing.
+HANGUL_RANGES = ((0xAC00, 0xD7A3), (0x1100, 0x11FF), (0x3130, 0x318F), (0xA960, 0xA97F), (0xD7B0, 0xD7FF))
+DEFAULT_SCRIPTS = {
+    "hangul": {
+        "share_min": 0.3,  # this much of a line's letters in hangul → the line wears hangul's guard
+        "s_per_char": None,  # her hangul pace, seconds a syllable block · None: her Latin pace × pace_x
+        "pace_x": 3.0,  # a syllable block carries about three Latin letters of sound
+        "stretch_x": 2.4,  # a take this many times longer than her hangul pace says…
+        "stretch_min_s": 4.0,  # …and never judged stretched below this
+        "stretch_min_chars": 2,  # syllable blocks before a line is judged at all
+        "loop_run_s": 1.8,
+        "loop_sim": 0.93,
+        "loop_cover": 0.9,
+        "max_tries": None,  # takes before the last resort · None: her own max_tries
+    },
+}
+_NULLABLE = {"s_per_char", "max_tries"}
+
+
+def is_hangul(ch: str) -> bool:
+    cp = ord(ch)
+    return any(lo <= cp <= hi for lo, hi in HANGUL_RANGES)
+
+
+def script_mix(text: str) -> dict:
+    """numbers only: how many letters, how many of them hangul, the share"""
+    letters = [ch for ch in text if ch.isalpha()]
+    h = sum(1 for ch in letters if is_hangul(ch))
+    return {"letters": len(letters), "hangul": h, "share": round(h / len(letters), 3) if letters else 0.0}
+
+
+def scripts(raw: dict | None) -> dict:
+    """her script values over the defaults · a broken value keeps the default (it never disarms a rule)"""
+    out = {k: dict(v) for k, v in DEFAULT_SCRIPTS.items()}
+    for name, vals in (raw or {}).items():
+        if name not in out or not isinstance(vals, dict):
+            continue
+        for k, v in vals.items():
+            if k not in out[name]:
+                continue
+            if v is None and k in _NULLABLE:
+                out[name][k] = None
+            elif k == "max_tries":
+                if isinstance(v, int) and not isinstance(v, bool):
+                    out[name][k] = max(1, min(8, v))
+            elif isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0:
+                out[name][k] = v
+    return out
+
+
+class Guard:
+    """the guard values one line wears: its script, its stretch limit, its loop ear"""
+
+    def __init__(self, text: str, t: dict, sc: dict | None, s_per_char: float | None, *,
+                 counts: tuple[int, int, int] | None = None):
+        """counts: (chars, hangul, letters) when only numbers are kept (the calibration's rows), never the words"""
+        sc = sc or scripts(None)
+        h = sc["hangul"]
+        if counts is not None:
+            chars, n_h, n_l = counts
+            self.mix = {"letters": n_l, "hangul": n_h, "share": round(n_h / n_l, 3) if n_l else 0.0}
+        else:
+            chars, n_h = len(text or ""), sum(1 for ch in (text or "") if is_hangul(ch))
+            self.mix = script_mix(text or "")
+        self.script = "hangul" if self.mix["hangul"] and self.mix["share"] >= h["share_min"] else "latin"
+        self.t = dict(t)
+        self.sim = SIM
+        self.max_tries = None
+        self.spc = s_per_char
+        self.h_spc = None
+        if self.script == "hangul":  # the loop ear and the tries follow the line's main script
+            self.t["loop_run_s"], self.t["loop_cover"] = h["loop_run_s"], h["loop_cover"]
+            self.sim = float(h["loop_sim"])
+            self.max_tries = h["max_tries"]
+        if not n_h:
+            self.limit_s = allowed_s(chars, s_per_char, t)
+            return
+        # every syllable block is timed by hangul's clock, wherever it sits (사랑해 — I love you: both clocks at once)
+        self.h_spc = h["s_per_char"] or ((s_per_char or FALLBACK_S_PER_CHAR) * h["pace_x"])
+        if not s_per_char and not h["s_per_char"]:
+            self.limit_s = None  # no pace known at all: nothing to measure a stretch against
+        elif n_h < h["stretch_min_chars"] and chars < t["stretch_min_chars"]:
+            self.limit_s = None
+        else:
+            other = chars - n_h
+            budget = h["stretch_x"] * self.h_spc * n_h + t["stretch_x"] * (s_per_char or FALLBACK_S_PER_CHAR) * other
+            floor_s = h["stretch_min_s"] if self.script == "hangul" else t["stretch_min_s"]
+            self.limit_s = max(t["stretch_min_s"], floor_s, budget)
+
+    def numbers(self) -> dict:
+        return {"script": self.script, "hangul_share": self.mix["share"],
+                "limit_s": round(self.limit_s, 2) if self.limit_s is not None else None}
+
+
 # ── the ear ───────────────────────────────────────────────────────────────────
 _BANDS = None
 
@@ -112,7 +212,7 @@ def pcm_to_float(pcm: bytes) -> np.ndarray:
     return np.frombuffer(pcm[:n], dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def _loop(feats: np.ndarray, voiced: np.ndarray) -> dict:
+def _loop(feats: np.ndarray, voiced: np.ndarray, sim_min: float = SIM) -> dict:
     """the longest run where her voice keeps matching itself at one delay (little quiet gaps don't
     break it), how much of her voice is copied somewhere, and how held the best run is."""
     n = len(feats)
@@ -120,7 +220,7 @@ def _loop(feats: np.ndarray, voiced: np.ndarray) -> dict:
     cover = np.zeros(n, bool)
     for lag in range(LAG_MIN, min(LAG_MAX, n // 2)):
         sim = np.einsum("ij,ij->i", feats[:-lag], feats[lag:])
-        hit = (sim > SIM) & voiced[:-lag] & voiced[lag:]
+        hit = (sim > sim_min) & voiced[:-lag] & voiced[lag:]
         cover[:-lag] |= hit
         if hit.any():
             ok = hit | ~(voiced[:-lag] | voiced[lag:])
@@ -138,7 +238,7 @@ def _loop(feats: np.ndarray, voiced: np.ndarray) -> dict:
         frames = frames[frames + STEADY_LAG < n]
         if len(frames):
             near = np.einsum("ij,ij->i", feats[frames], feats[frames + STEADY_LAG])
-            steady = float(np.mean((near > SIM) & voiced[frames + STEADY_LAG]))
+            steady = float(np.mean((near > sim_min) & voiced[frames + STEADY_LAG]))
     return {
         "repeat_run_s": round(best_run * FRAME_S, 2),
         "repeat_lag_s": round(best_lag * FRAME_S, 2),
@@ -147,7 +247,7 @@ def _loop(feats: np.ndarray, voiced: np.ndarray) -> dict:
     }
 
 
-def audio_stats(x: np.ndarray) -> dict:
+def audio_stats(x: np.ndarray, sim: float = SIM) -> dict:
     """numbers only. x: float32 mono at 24 kHz. repeat_*: the loop. floor_db + quiet_flatness: the
     noise under her (hiss is flat and high). the very same numbers voice_trace always wrote."""
     dur = len(x) / RATE
@@ -165,7 +265,7 @@ def audio_stats(x: np.ndarray) -> dict:
     feats = np.log(np.stack([spec[:, b].sum(axis=1) for b in _bands()], axis=1) + 1e-10)
     feats -= feats.mean(axis=0, keepdims=True)
     feats /= np.linalg.norm(feats, axis=1, keepdims=True) + 1e-9
-    out.update(_loop(feats, voiced))
+    out.update(_loop(feats, voiced, sim))
 
     q = db <= np.percentile(db, 15)
     hf = np.fft.rfftfreq(WIN, 1 / RATE) >= 4000
@@ -250,7 +350,7 @@ def surge_frac(stats: dict, t: dict, level_ref: float | None, zcr_ref: float | N
 
 
 def judge(stats: dict, chars: int, *, t: dict, s_per_char: float | None, floor_ref: float | None,
-          level_ref: float | None = None, zcr_ref: float | None = None) -> list[str]:
+          level_ref: float | None = None, zcr_ref: float | None = None, limit_s=...) -> list[str]:
     """why a take is wrong: [] · ["loop"] · ["stretch"] · ["clip", "surge"] · ["loop", "cover", "hiss"] …"""
     why = []
     dur = stats.get("audio_s") or 0
@@ -262,7 +362,7 @@ def judge(stats: dict, chars: int, *, t: dict, s_per_char: float | None, floor_r
         why.append("loop")
     if cover >= t["loop_cover"] and dur >= t["loop_cover_min_s"]:
         why.append("cover")
-    lim = allowed_s(chars, s_per_char, t)
+    lim = allowed_s(chars, s_per_char, t) if limit_s is ... else limit_s  # 🇰🇷 a line's own guard may say
     if lim is not None and dur > lim:
         why.append("stretch")
     if floor_ref is not None and "floor_db" in stats and stats["floor_db"] - floor_ref >= t["hiss_db"]:
@@ -292,10 +392,15 @@ class TakeWatch:
     acts: {"loop": "kill"|"watch"|"off", "stretch": …, "hiss": …}. only "kill" reasons kill."""
 
     def __init__(self, chars: int, *, t: dict, s_per_char: float, floor_ref: float | None, acts: dict,
-                 every_s: float = 0.5, level_ref: float | None = None, zcr_ref: float | None = None):
+                 every_s: float = 0.5, level_ref: float | None = None, zcr_ref: float | None = None,
+                 guard: "Guard | None" = None):
+        """🇰🇷 guard: the line's own values (its script's stretch limit and loop ear) · None: the Latin rule"""
+        self.guard = guard
+        t = guard.t if guard else t
         self.chars, self.t, self.spc, self.floor_ref, self.acts = chars, t, s_per_char, floor_ref, acts
         self.level_ref, self.zcr_ref = level_ref, zcr_ref
-        self.limit_s = allowed_s(chars, s_per_char, t)
+        self.sim = guard.sim if guard else SIM
+        self.limit_s = guard.limit_s if guard else allowed_s(chars, s_per_char, t)
         self.every = max(0.2, every_s)
         self._next = min(t["loop_run_s"], 1.0) if acts.get("clip") == "kill" or acts.get("surge") == "kill" \
             else max(t["loop_run_s"], self.every)  # a hot take can be heard from its first second
@@ -336,9 +441,9 @@ class TakeWatch:
     def listen(self, pcm: bytes) -> list[str]:
         """heavy (a few ms per second of audio): run it in a thread. → the kill reasons, if any"""
         self._next = len(pcm) / (2 * RATE) + self.every
-        self.stats = audio_stats(pcm_to_float(pcm))
+        self.stats = audio_stats(pcm_to_float(pcm), self.sim)
         self.why = judge(self.stats, self.chars, t=self.t, s_per_char=self.spc, floor_ref=self.floor_ref,
-                         level_ref=self.level_ref, zcr_ref=self.zcr_ref)
+                         level_ref=self.level_ref, zcr_ref=self.zcr_ref, limit_s=self.limit_s)
         return [w for w in self.why if self.acts.get(w) == "kill"]
 
     def numbers(self) -> dict:
@@ -352,5 +457,8 @@ class TakeWatch:
         out["stretch"] = stretch_of(self.seconds, self.chars, self.spc)
         out["limit_s"] = round(self.limit_s, 2) if self.limit_s is not None else None
         out["surge_frac"], out["surge_s"] = surge_of(self.stats, self.t, self.level_ref, self.zcr_ref)
+        if self.guard is not None and self.guard.script != "latin":
+            out["script"], out["hangul_share"] = self.guard.script, self.guard.mix["share"]
+            out["stretch"] = round(self.seconds / self.limit_s * self.t["stretch_x"], 2) if self.limit_s else None
         out["why"] = list(self.why)
         return out

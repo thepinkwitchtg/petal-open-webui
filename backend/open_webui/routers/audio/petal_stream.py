@@ -678,8 +678,10 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                             continue
                         gave_up, given_up = True, broke
                         break
-                    if len(sent.kills) - broken_kills < sent.max_tries:
+                    if len(sent.kills) - broken_kills < sent.max_tries + (1 if sent.loose else 0):
                         continue  # a fresh take of the very same sentence
+                    if sent.last_resort():  # 🔊 V-HANGUL · one more take, judged for her ears' safety only (logged)
+                        continue
                     given_up = why  # 🧵 A46 · the page is told, right where its clean silence sits
                     await q.put(voice_events.Skipped(i, part["text"], part.get("mid"), part.get("ix"), why))
                     await put(silence(care["skip_silence_ms"]))  # skipped: a clean silence, never the loop
