@@ -62,8 +62,9 @@ def settle(sha: str, n: int, timeout: float = 30) -> list:
     return runs
 
 
-def run(sha: str, *names: str, mid: str | None = None):
-    return A.post(f'/api/v1/petal/replay/{sha}/run', {'served': list(names), **({'message_id': mid} if mid else {})})
+def run(sha: str, *names: str, mid: str | None = None, **how):
+    """A62c · `how`: seeds · temperature · gate (a run closes the wellspring's quiet gate unless gate='open')"""
+    return A.post(f'/api/v1/petal/replay/{sha}/run', {'served': list(names), **({'message_id': mid} if mid else {}), **how})
 
 
 def streamed(cid: str, parent, text: str) -> str:
@@ -167,10 +168,10 @@ vd = d.get('verdict') or {}
 S.eq('differs · said, never hidden', (d.get('state'), vd.get('same'), vd.get('same_words')), ('done', False, 7))
 S.true('differs · how alike, as a share', isinstance(vd.get('alike'), float) and 0 < vd['alike'] < 1, vd)
 
-# ── it waits for quiet, then goes alone ──
+# ── it waits for quiet, then goes alone (the gate left open: A62's own wait; A62c's held wait is in replay_fair) ──
 knobs(running=1)
 mark = A.model_mark()
-run(sha1, CARD)
+run(sha1, CARD, gate='open')
 time.sleep(2.5)
 w = [x for x in view(sha1).get('runs') or [] if x.get('state') in ('queued', 'waiting')]
 S.eq('quiet · while the model is busy it waits, and says why', [(x.get('state'), x.get('why')) for x in w],
@@ -183,7 +184,7 @@ S.eq('quiet · once quiet, it went', [x.get('raw_sha256') for x in asks(mark, Tr
 # ── stop ──
 knobs(waiting=2)
 mark = A.model_mark()
-run(sha1, CARD, 'stub-b')
+run(sha1, CARD, 'stub-b', gate='open')
 time.sleep(0.6)
 stopped = A.post(f'/api/v1/petal/replay/{sha1}/stop', {})
 S.eq('stop · both stopped before they went', (stopped.json or {}).get('stopped'), 2)

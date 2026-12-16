@@ -178,7 +178,8 @@ S.eq('keep · older than her days let go, hers only, with what came back',
      (1, False, False, True, True))
 n = R.kept_numbers('u1')
 S.eq('keep · her numbers', (n['kept'], n['bytes'] > 0), (1, True))
-S.eq('status · numbers only', set(R.status(User())), {'kept', 'bytes', 'oldest_at', 'keep_days', 'queue', 'since_boot', 'on'})
+S.eq('status · numbers only', set(R.status(User())), {'kept', 'bytes', 'oldest_at', 'keep_days', 'queue', 'since_boot', 'on',
+                                                      'match'})  # A62c · the match tally (counts only)
 S.eq('shas · named by 64 hex only', [R.valid_sha(x) for x in ('a' * 64, 'A' * 64, 'a' * 63, '../x', None)],
      [True, False, False, False, False])
 

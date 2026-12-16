@@ -77,6 +77,9 @@ async def under_a_reply(p):
     await tap(p, '[data-replay-go]')
     await p.until("document.querySelector('[data-replay-col=\"stub\"][data-replay-state=\"done\"] [data-replay-verdict]')"
                   "?.innerText.includes('matched exactly')", 30, what='a replay on the same model, matched exactly')
+    # A62c · the panel opens on the stacked compare (the opening they share shown once): A62's columns, one tap away
+    await tap(p, '[data-replay-layout="stacked"]')
+    await p.p.wait_for_selector('[data-petal-replay] .pr-cols', timeout=5000)
     first = await p.js("document.querySelector('[data-replay-col=\"original\"]').innerText")
     assert 'The garden wakes' in first and 'as it came back' in first, first[:200]
     # another served name, its own column, labeled, no same-or-not

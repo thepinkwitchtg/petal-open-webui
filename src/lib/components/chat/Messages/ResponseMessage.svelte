@@ -323,6 +323,9 @@
 	let eyesOpen = false;
 	let replayOpen = false; // 🔁 A62
 	$: replayStamp = stampOf(message); // 🔁 A62 · the rig's stamp: its seed and its kept request
+	// 🔁 A62c · the reply's siblings as the page draws them (a replay she brought in shows up here, then her tap goes)
+	$: replaySiblings = (history?.messages?.[(message as unknown as { parentId?: string | null }).parentId ?? '']?.childrenIds ??
+		[]) as string[];
 
 	// 🔋 A48 · while she writes, this reply is watched (petal-sight): off her screen every css animation inside holds
 	// (the shimmer of a status, a word's fade), and its Markdown waits to parse until she can see it again (one parse
@@ -1528,7 +1531,14 @@
 											stamp={replayStamp}
 											messageId={message.id}
 											saved={message.content ?? ''}
+											siblings={replaySiblings}
 											on:close={() => (replayOpen = false)}
+											on:go={(e) => {
+												// 🔁 A62c · her tap on a replay she brought in: the path moves to it, never before
+												const idx = replaySiblings.indexOf(e.detail.id);
+												replayOpen = false;
+												if (idx >= 0) gotoMessage(message, idx);
+											}}
 										/>
 									{/if}
 								{/if}

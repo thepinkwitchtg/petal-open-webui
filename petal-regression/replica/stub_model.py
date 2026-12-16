@@ -30,6 +30,14 @@ yield to her voice; `"gauges": false` hides them, the stand-in as it was before 
 served adapters ({name: parent}) on /v1/models the way vLLM lists a LoRA (`parent`, `root`) · [[seeded]] writes words
 drawn from the ask's own seed and model (the same seed and model, the same words) · [[drift]] keeps its first
 sentence and changes the rest on every ask
+
+A62c (fair comparisons): the wellspring's quiet gate, as W-GATE keeps it: `GET|POST /__wellspring/gate`
+{closed | on, by?, max_s?} (an empty POST flips it) → {ok, closed, by, since, max_s, left_s, held} · while closed every
+ask but a replay waits here (held, never refused) until it opens; replays (`X-Petal-Try: replay`) pass one at a time
+once the asks begun before the close are done · it opens itself after max_s (capped by the `gate_cap_s` knob, 3600) ·
+knob `gate: "absent"` takes the door away (404) · [[seeded]] at temperature 0 writes the same words for every seed
+(greedy) · knob `crowd`: a [[seeded]] answer written while another ask is being answered beside it changes from that
+word on (the drift a crowded batch causes: what the gate keeps away)
 """
 
 from __future__ import annotations
@@ -164,6 +172,8 @@ def _prefix_usage(msgs: list, keys: list | None = None) -> tuple[int, int]:
 
 
 INFLIGHT = {'n': 0}  # A62 · asks being answered right now (what vLLM's running gauge counts)
+GATE = {'closed': False, 'by': None, 'since': None, 'max_s': None, 'held': 0}  # A62c · the wellspring's quiet gate
+_GATE_LOCK: dict = {}  # A62c · replays pass one at a time while it's closed
 
 
 def _knob_num(k: dict, name: str) -> float:
@@ -256,10 +266,11 @@ def script(last: str, body: dict) -> tuple[list[str], float]:
         if '[[pickrich]]' in last:  # 🛰️ A59b · each side in her prose (bold, italics, an emoji in every sentence)
             lines = [prose(w) for w in PICK_RICH[n % 2]]
         return lines, pace * (float(slow.group(1)) if slow and n % 2 else 1.0)
-    if '[[seeded]]' in last:  # A62 · the same seed and model, the same words
+    if '[[seeded]]' in last:  # A62 · the same seed and model, the same words (A62c: temperature 0, every seed alike)
         import random as _r
 
-        rng = _r.Random(f'{body.get("seed")}|{body.get("model")}')
+        greedy = body.get('temperature') == 0
+        rng = _r.Random(f'greedy|{body.get("model")}' if greedy else f'{body.get("seed")}|{body.get("model")}')
         return [' '.join(rng.choice(RICH) for _ in range(6)).capitalize() + '.' for _ in range(3)], pace
     if '[[drift]]' in last:  # A62 · its first sentence held, the rest new on every ask
         n = turns.get('drift', 0)
@@ -304,12 +315,70 @@ async def metrics(_req):
     return web.Response(text='\n'.join(lines) + '\n', content_type='text/plain')
 
 
+def _gate() -> dict:
+    """A62c · the gate as it stands now (it opens itself once its max_s has passed)"""
+    g = GATE
+    if g['closed'] and isinstance(g['max_s'], (int, float)) and time.time() - g['since'] >= g['max_s']:
+        g.update(closed=False, by=None, since=None, max_s=None)
+    return g
+
+
+def _gate_view() -> dict:
+    g = _gate()
+    left = max(0.0, round(g['since'] + g['max_s'] - time.time(), 3)) if g['closed'] and g['max_s'] is not None else None
+    return {'ok': True, 'closed': g['closed'], 'by': g['by'], 'since': g['since'], 'max_s': g['max_s'], 'left_s': left,
+            'held': g['held']}
+
+
+async def gate(req: web.Request):
+    """A62c · GET the gate, or POST {closed | on, by?, max_s?} (an empty body flips it)"""
+    k = knobs()
+    if k.get('gate') == 'absent':
+        return web.json_response({'detail': 'Not Found'}, status=404)
+    if req.method == 'POST':
+        raw = await req.read()
+        try:
+            body = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            return web.json_response({'ok': False, 'error': 'a JSON object'}, status=400)
+        body = body if isinstance(body, dict) else {}
+        g = _gate()
+        want = body.get('closed', body.get('on'))
+        if not isinstance(want, bool):
+            want = not g['closed']
+        if want:
+            cap = float(k.get('gate_cap_s') or 3600)
+            m = body.get('max_s')
+            m = min(float(m), cap) if isinstance(m, (int, float)) and not isinstance(m, bool) and m > 0 else cap
+            g.update(closed=True, by=body.get('by') if isinstance(body.get('by'), str) else None, since=time.time(), max_s=m)
+        else:
+            g.update(closed=False, by=None, since=None, max_s=None)
+    return web.json_response(_gate_view())
+
+
 async def completions(req: web.Request):
     raw = await req.read()
     try:
         body = json.loads(raw or b'{}')
     except ValueError:
         return web.json_response({'error': {'message': 'invalid json'}}, status=400)
+    if _gate()['closed']:  # A62c · held here, never refused
+        if req.headers.get('X-Petal-Try') == 'replay':
+            lock = _GATE_LOCK.setdefault('lock', asyncio.Lock())
+            async with lock:  # one replay at a time, once the asks begun before the close are done
+                while INFLIGHT['n'] > 0:
+                    await asyncio.sleep(0.02)
+                INFLIGHT['n'] += 1
+                try:
+                    return await _answer(req, raw, body)
+                finally:
+                    INFLIGHT['n'] -= 1
+        GATE['held'] += 1
+        try:
+            while _gate()['closed']:
+                await asyncio.sleep(0.05)
+        finally:
+            GATE['held'] -= 1
     INFLIGHT['n'] += 1  # A62 · counted while it's answered (the running gauge)
     try:
         return await _answer(req, raw, body)
@@ -389,10 +458,15 @@ async def _answer(req: web.Request, raw: bytes, body: dict):
             await resp.write(raw[i:i + cut])
             await asyncio.sleep(0.002)
 
+    seeded, crowded = '[[seeded]]' in last, False
     try:
         await send({**base, 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': ''}, 'finish_reason': None}]})
-        for piece in re.findall(r'\S+\s*', text):
+        for i, piece in enumerate(re.findall(r'\S+\s*', text)):
             await asyncio.sleep(pace / 1000)
+            if seeded and k.get('crowd') and INFLIGHT['n'] > 1:  # A62c · another ask beside it: a crowded batch drifts
+                crowded = True
+            if crowded:
+                piece = f'crowded{i}' + piece[len(piece.rstrip()):]
             await send({**base, 'choices': [{'index': 0, 'delta': {'content': piece}, 'finish_reason': None}]})
         await send({**base, 'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]})
         if (body.get('stream_options') or {}).get('include_usage'):
@@ -446,6 +520,8 @@ async def serve(port: int) -> None:
     app.router.add_get('/version', version)
     app.router.add_get('/metrics', metrics)
     app.router.add_post('/v1/chat/completions', completions)
+    app.router.add_get('/__wellspring/gate', gate)  # A62c
+    app.router.add_post('/__wellspring/gate', gate)
     app.router.add_post('/stub/away', away)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()

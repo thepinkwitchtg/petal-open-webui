@@ -36,7 +36,7 @@
 	} from '$lib/utils/petal-fusion';
 	import { AFTER_CHOICES, picturesPrefs, type PicturesPrefs } from '$lib/utils/petal-pictures'; // 🖼️ A58
 	import { WINDOW_RANGE, sleepRules, sleepStatus, type SleepRules, type SleepStatus } from '$lib/utils/petal-sleep'; // 😴 A61b
-	import { KEEP_RANGE, keepDaysOf, pruneReplay, replayStatus, sizeWords, type ReplayStatus } from '$lib/utils/petal-replay'; // 🔁 A62
+	import { KEEP_RANGE, keepDaysOf, pruneReplay, replayStatus, sizeWords, tallyWords, type ReplayStatus } from '$lib/utils/petal-replay'; // 🔁 A62 (+ A62c's tally)
 	import Switch from '$lib/components/common/Switch.svelte';
 	import ValveText from '$lib/components/common/Valves/ValveText.svelte';
 	import { getTitleAsk, letGoTitleAsk, putTitleAsk, type TitleAsk } from '$lib/apis/petal-titles';
@@ -246,7 +246,8 @@
 		[
 			`${r.kept.toLocaleString()} ${$i18n.t(r.kept === 1 ? 'request kept' : 'requests kept')} · ${sizeWords(r.bytes)}`,
 			...(r.oldest_at ? [`${$i18n.t('since')} ${new Date(r.oldest_at * 1000).toLocaleDateString()}`] : []),
-			...(r.since_boot?.replays ? [`${r.since_boot.replays} ${$i18n.t('replayed since the rig started')}`] : [])
+			...(r.since_boot?.replays ? [`${r.since_boot.replays} ${$i18n.t('replayed since the rig started')}`] : []),
+			...(tallyWords(r.match) ? [`${$i18n.t('the same bytes again')}: ${tallyWords(r.match)}`] : []) // 🔁 A62c
 		].join(' · ');
 	const moonsLine = (r: FusionRate) =>
 		[

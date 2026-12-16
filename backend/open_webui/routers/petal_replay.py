@@ -5,17 +5,23 @@
          what a keep of N days would let go, the queue, replays since boot
     POST /api/v1/petal/replay/prune                  her keep, now (Settings saves it, then asks)
     GET  /api/v1/petal/replay/{request_sha}[?message_id=]   its seed, model, params, what it wore, what came back the
-         first time, every replay (alive ones as they are written)
+         first time, every replay (alive ones as they are written), every run and how the gate stood, each text's
+         numbers (length · how much of her previous reply it repeats · how templated it reads), the match tally
     GET  /api/v1/petal/replay/{request_sha}/served   the names served where it went: the base, the adapters it wears
-    POST /api/v1/petal/replay/{request_sha}/run {served: [names], message_id?}   each replayed alone, one at a time
+    POST /api/v1/petal/replay/{request_sha}/run {served: [names], message_id?, seeds?: 1–5, temperature?: "hers" | 0,
+         gate?: "closed" | "open"}   a run: every body at the same seeds, one replay at a time · the wellspring's quiet
+         gate closed first and opened after (A62c), unless she asks it left open
     POST /api/v1/petal/replay/{request_sha}/stop     the ones still waiting (and the one running) stop
+    POST /api/v1/petal/replay/{request_sha}/bring {run_id, message_id?}   a finished replay joins her chat as a sibling
+         regen of the reply (never replacing it), stamped petal_brought · her path stays where she is
 
-nothing here ever writes to a chat, its messages or its path.
+nothing here moves her path: only bring adds a message (a sibling, beside the one it replayed).
 """
 
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from open_webui.utils import petal_replay
@@ -26,6 +32,14 @@ router = APIRouter()
 
 class RunForm(BaseModel):
     served: list[str] = []
+    message_id: Optional[str] = None
+    seeds: Any = 1
+    temperature: Any = 'hers'
+    gate: Any = 'closed'
+
+
+class BringForm(BaseModel):
+    run_id: str
     message_id: Optional[str] = None
 
 
@@ -57,9 +71,7 @@ async def replay_prune(user=Depends(get_admin_user)):
 
 @router.get('/replay/{request_sha}')
 async def replay_view(request_sha: str, message_id: Optional[str] = None, user=Depends(get_admin_user)):
-    import asyncio
-
-    got = await asyncio.to_thread(petal_replay.view, _sha(request_sha), message_id)
+    got = await petal_replay.compared(_sha(request_sha), message_id)
     if got is None:
         raise HTTPException(status_code=404, detail='🔁 this reply\'s request is no longer kept')
     return got
@@ -87,10 +99,28 @@ async def replay_run(request_sha: str, form: RunForm, request: Request, user=Dep
         raise HTTPException(status_code=400, detail='🔁 pick at least one served name')
     if len(names) > petal_replay.MAX_SERVED:
         raise HTTPException(status_code=400, detail=f'🔁 at most {petal_replay.MAX_SERVED} at a time')
-    jobs = petal_replay.ask(request.app, sha, names, user.id, form.message_id)
-    return {'queued': [{'id': j.id, 'served': j.served} for j in jobs], 'queue': petal_replay.queue_numbers()}
+    seeds = form.seeds
+    if isinstance(seeds, bool) or not isinstance(seeds, int) or not 1 <= seeds <= petal_replay.MAX_SEEDS:
+        raise HTTPException(status_code=400, detail=f'🔁 seeds is a whole number, 1 to {petal_replay.MAX_SEEDS}')
+    temp = form.temperature
+    if not isinstance(temp, bool) and (temp == '0' or (isinstance(temp, (int, float)) and temp == 0)):
+        temp = 0
+    elif isinstance(temp, bool) or temp != 'hers':
+        raise HTTPException(status_code=400, detail='🔁 temperature is "hers" (as she sent it) or 0')
+    if form.gate not in petal_replay.GATES:
+        raise HTTPException(status_code=400, detail='🔁 the gate is "closed" (fair) or "open"')
+    run = petal_replay.ask(request.app, sha, names, user.id, form.message_id, seeds=seeds, temperature=temp,
+                           gate=form.gate)
+    return {'run': run.view(), 'queued': [{'id': j.id, 'served': j.served, 'seed': j.seed} for j in run.jobs],
+            'queue': petal_replay.queue_numbers()}
 
 
 @router.post('/replay/{request_sha}/stop')
 async def replay_stop(request_sha: str, user=Depends(get_admin_user)):
     return {'stopped': petal_replay.stop(_sha(request_sha))}
+
+
+@router.post('/replay/{request_sha}/bring')
+async def replay_bring(request_sha: str, form: BringForm, request: Request, user=Depends(get_admin_user)):
+    code, body = await petal_replay.bring(request.app, user, _sha(request_sha), form.run_id, form.message_id)
+    return JSONResponse(status_code=code, content=body)

@@ -1,7 +1,10 @@
 // 🔁 replay a reply (A62) — the page's side. the rig keeps each reply's exact request (its seed drawn when she set
 // none) and stamps the reply with `petal_replay {seed, model, params, wore, request_sha, drawn}`; here: reading the
-// stamp, asking for replays on the served names she picks, and saying what came back in plain words. nothing here
-// ever writes to a chat: the replays live beside the request on the rig (backend/open_webui/utils/petal_replay.py).
+// stamp, asking for replays on the served names she picks, and saying what came back in plain words. the replays live
+// beside the request on the rig (backend/open_webui/utils/petal_replay.py).
+// A62c · fair comparisons: a run is her bodies × 1–5 seeds (the same seeds for each) at her temperature or 0, the
+// wellspring's quiet gate closed around it (said when it opened on its own); the compare shows the shared opening once
+// and where each text parts; she can bring a replay into the chat, beside the reply (only her tap moves the path).
 import { WEBUI_API_BASE_URL } from '$lib/constants';
 
 export type ReplayStamp = {
@@ -21,6 +24,18 @@ export type ReplayVerdict = {
 	original_cut?: boolean;
 };
 export type RunState = 'queued' | 'waiting' | 'running' | 'done' | 'error' | 'stopped';
+export type Temperature = 'hers' | 0;
+export type GateWanted = 'closed' | 'open';
+export type JobGate = 'closed' | 'open' | 'none' | 'reopened' | null;
+/** a text's numbers: its words · the share of its words the reply before already used · her training audit's template
+ * score (the share of its 4-word phrases already said in the reply before, on that audit's scale) · a near copy at 0.5 */
+export type Metrics = {
+	words: number;
+	chars: number;
+	overlap_prev: number | null;
+	template: number | null;
+	near_copy?: boolean;
+};
 export type ReplayRun = {
 	id: string;
 	served: string;
@@ -37,8 +52,49 @@ export type ReplayRun = {
 	verdict: ReplayVerdict | null;
 	against: 'raw' | 'saved' | null;
 	why?: string;
+	seed?: number | null; // A62c
+	temperature?: Temperature;
+	run?: string | null;
+	exact?: boolean;
+	gate?: JobGate;
+	cut?: boolean | null;
+	usage?: Record<string, unknown>;
+	brought?: { message_id: string; at: number } | null;
+	metrics?: Metrics;
 };
-export type ReplayOriginal = { content: string; against: 'raw' | 'saved'; cut: boolean; finish?: string | null; chars?: number };
+export type ReplayOriginal = {
+	content: string;
+	against: 'raw' | 'saved';
+	cut: boolean;
+	finish?: string | null;
+	chars?: number;
+	metrics?: Metrics;
+};
+export type GateStory = {
+	wanted: GateWanted;
+	state?: 'closed' | 'held' | 'none' | 'open';
+	by?: string;
+	closed_at?: number;
+	opened_at?: number;
+	reopened_at?: number;
+	after_s?: number;
+	reopened_why?: 'limit' | 'opened';
+	reopened_by?: string;
+	max_s?: number;
+	why?: string;
+};
+export type ReplaySet = {
+	id: string;
+	at: number;
+	served: string[];
+	seeds: number[];
+	temperature: Temperature;
+	gate: GateStory;
+	state: 'queued' | 'running' | 'done';
+	ended_at?: number | null;
+	jobs: string[];
+};
+export type Tally = Record<'closed' | 'open' | 'reopened', { same: number; of: number }>;
 export type ReplayView = {
 	request_sha: string;
 	at: number;
@@ -52,12 +108,16 @@ export type ReplayView = {
 	message_id: string | null;
 	original: ReplayOriginal | null;
 	runs: ReplayRun[];
+	sets?: ReplaySet[];
+	match?: Tally;
+	previous?: boolean;
 };
 export type ServedName = { name: string; parent: string | null; adapter: boolean; here: boolean; unlisted?: boolean };
 export type Served = { model: string | null; served: ServedName[]; why?: string };
 
 const SHA = /^[0-9a-f]{64}$/;
 export const KEEP_RANGE = [1, 36500] as const;
+export const MAX_SEEDS = 5;
 export const PENDING: RunState[] = ['queued', 'waiting', 'running'];
 
 /** the reply's stamp, when the rig wrote one (a 64-hex request sha) · null otherwise */
@@ -131,7 +191,123 @@ export const paramsLine = (v: Pick<ReplayView, 'seed' | 'drawn' | 'params'> | nu
 const clock = (t: number | null | undefined) =>
 	t ? new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 export const runLabel = (run: ReplayRun, here: string | null): string =>
-	[run.served, run.served === here ? 'the same model' : '', clock(run.started_at ?? run.at)].filter(Boolean).join(' · ');
+	[
+		run.served,
+		run.served === here ? 'the same model' : '',
+		run.seed !== undefined && run.seed !== null ? `seed ${run.seed}` : '',
+		run.temperature === 0 ? 'temperature 0' : '',
+		clock(run.started_at ?? run.at)
+	]
+		.filter(Boolean)
+		.join(' · ');
+
+// ── A62c · the compare ────────────────────────────────────────────────────────────────────────────────────────────
+/** a text as its words, each keeping the spaces after it (so a split never changes how it reads) */
+export const tokens = (text: string): string[] => (text ?? '').match(/\S+\s*/g) ?? [];
+
+/** how many words every text opens with alike (0 when one is empty or they part at once) */
+export const sharedCount = (texts: string[]): number => {
+	const all = texts.map(tokens);
+	if (all.length < 2 || all.some((t) => !t.length)) return 0;
+	let n = 0;
+	const min = Math.min(...all.map((t) => t.length));
+	while (n < min && all.every((t) => t[n].trim() === all[0][n].trim())) n++;
+	return n;
+};
+
+/** a text split where the compare parts: the shared opening, the word where it parts, the rest */
+export const partAt = (text: string, n: number): { opening: string; parting: string; rest: string } => {
+	const t = tokens(text);
+	return { opening: t.slice(0, n).join(''), parting: t[n] ?? '', rest: t.slice(n + 1).join('') };
+};
+
+const share = (x: number | null | undefined) => (x === null || x === undefined ? '' : `${Math.round(x * 100)} %`);
+
+/** a text's numbers in plain words: its length · how many of its words the reply before already used · its template
+ * score (and a near copy, said) */
+export const metricsWords = (m: Metrics | null | undefined, previous = true): string => {
+	if (!m) return '';
+	return [
+		`${m.words} word${m.words === 1 ? '' : 's'}`,
+		m.overlap_prev === null
+			? previous
+				? ''
+				: 'no reply before it'
+			: `shares ${share(m.overlap_prev)} of its words with the reply before`,
+		m.template === null || m.template === undefined ? '' : `template ${m.template.toFixed(2)}`,
+		m.near_copy ? 'a near copy of it' : ''
+	]
+		.filter(Boolean)
+		.join(' · ');
+};
+
+/** a body's numbers over its seeds (mean words, mean overlap, mean template) */
+export const meanOf = (ms: (Metrics | undefined)[]): Metrics | null => {
+	const got = ms.filter(Boolean) as Metrics[];
+	if (!got.length) return null;
+	const mean = (xs: (number | null)[]) => {
+		const v = xs.filter((x): x is number => typeof x === 'number');
+		return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+	};
+	return {
+		words: Math.round(mean(got.map((m) => m.words)) ?? 0),
+		chars: Math.round(mean(got.map((m) => m.chars)) ?? 0),
+		overlap_prev: mean(got.map((m) => m.overlap_prev)),
+		template: mean(got.map((m) => m.template)) // a body's mean over its seeds: no near-copy flag (that's one text's)
+	};
+};
+
+/** how the gate stood around a run, in plain words · `jobs`: how it stood around each of its replays (an early opening
+ * is said either way, and whether it reached any replay) */
+export const gateWords = (g: GateStory | null | undefined, jobs: (JobGate | undefined)[] = [], live = false): string => {
+	if (!g) return '';
+	let opened = '';
+	if (g.reopened_at !== undefined) {
+		const after = g.after_s ? ` after ${Math.round(g.after_s)} s` : '';
+		const why =
+			g.reopened_why === 'limit'
+				? ' (its time limit ran out)'
+				: g.reopened_by
+					? ` (${g.reopened_by} closed it next)`
+					: g.reopened_why === 'opened'
+						? ' (someone opened it)'
+						: '';
+		const reached = jobs.filter((j) => j === 'reopened').length;
+		opened = reached
+			? `the gate opened early${after}${why}: ${reached === 1 ? 'one replay was' : `${reached} replays were`} not held alone`
+			: `the gate opened${after}${why} as the run ended: every replay was held alone`;
+	}
+	switch (g.state) {
+		case 'closed':
+			return (
+				opened ||
+				(live
+					? 'the quiet gate is holding every other ask while it runs, your own turns too'
+					: 'the quiet gate held every other ask while it ran (your own turns too), then opened')
+			);
+		case 'held':
+			return opened || `the gate was already closed${g.by ? ` by ${g.by}` : ''}: kept as it was`;
+		case 'open':
+			return 'the gate left open: her day ran beside it';
+		case 'none':
+			return g.why ?? 'no quiet gate here: each waited for quiet';
+		default:
+			return g.wanted === 'closed' ? 'the gate closes when it begins' : '';
+	}
+};
+
+/** a replay's gate, on its own card */
+export const jobGateWords = (g: JobGate | undefined): string =>
+	g === 'closed' ? 'held alone by the gate' : g === 'reopened' ? 'the gate had opened: not held alone' : g === 'open' ? 'the gate open' : '';
+
+/** the reply's own bytes again on its own model: matched, the gate closed vs open */
+export const tallyWords = (t: Tally | null | undefined): string => {
+	if (!t) return '';
+	const part = (k: keyof Tally, label: string) => (t[k].of ? `${label} ${t[k].same} of ${t[k].of} matched` : '');
+	return [part('closed', 'gate closed:'), part('open', 'gate open:'), part('reopened', 'gate reopened mid-run:')]
+		.filter(Boolean)
+		.join(' · ');
+};
 
 // ── the doors (admin) ─────────────────────────────────────────────────────────────────────────────────────────────
 const H = (token: string) => ({ Accept: 'application/json', 'Content-Type': 'application/json', authorization: `Bearer ${token}` });
@@ -145,10 +321,16 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
 export const getReplay = (token: string, sha: string, messageId?: string | null) =>
 	call<ReplayView>(token, `/${sha}${messageId ? `?message_id=${encodeURIComponent(messageId)}` : ''}`);
 export const replayServed = (token: string, sha: string) => call<Served>(token, `/${sha}/served`);
-export const runReplay = (token: string, sha: string, served: string[], messageId?: string | null) =>
-	call<{ queued: { id: string; served: string }[] }>(token, `/${sha}/run`, {
+export type RunOptions = { seeds?: number; temperature?: Temperature; gate?: GateWanted };
+export const runReplay = (token: string, sha: string, served: string[], messageId?: string | null, opts: RunOptions = {}) =>
+	call<{ run: ReplaySet; queued: { id: string; served: string; seed: number }[] }>(token, `/${sha}/run`, {
 		method: 'POST',
-		body: JSON.stringify({ served, ...(messageId ? { message_id: messageId } : {}) })
+		body: JSON.stringify({ served, ...(messageId ? { message_id: messageId } : {}), ...opts })
+	});
+export const bringReplay = (token: string, sha: string, runId: string, messageId?: string | null) =>
+	call<{ message_id: string; of: string; already?: boolean }>(token, `/${sha}/bring`, {
+		method: 'POST',
+		body: JSON.stringify({ run_id: runId, ...(messageId ? { message_id: messageId } : {}) })
 	});
 export const stopReplay = (token: string, sha: string) =>
 	call<{ stopped: number }>(token, `/${sha}/stop`, { method: 'POST', body: '{}' });
@@ -160,6 +342,7 @@ export type ReplayStatus = {
 	would_let_go?: { let_go: number; bytes: number };
 	queue: { queued: number; waiting: number; running: number };
 	since_boot: Record<string, number>;
+	match?: Tally;
 	on: boolean;
 };
 export const replayStatus = (token: string, keepDays?: number | null) =>
