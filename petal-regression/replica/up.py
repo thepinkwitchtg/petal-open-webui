@@ -95,6 +95,8 @@ def up(py: str | None = None, root: str | None = None) -> dict:
         'PETAL_LEDGER_ADMIN_KEY': 'stand-in-ledger-key',
         'STAND_LEDGER_KNOBS': str(base_root / 'ledger-standin' / 'knobs.json'),
         'STAND_LEDGER_LOG': str(base_root / 'ledger-standin' / 'reviews.jsonl'),
+        # item 3 · its own record of her word lands where the real ledger keeps it (the fork reads it back from there)
+        'STAND_LEDGER_OUT': str(base_root / 'app' / 'petal-ledger'),
         # 🔁 A62 · a replay waits for a shorter quiet here (her rig: 3 s), polled more often
         'PETAL_REPLAY_QUIET_S': '0.6',
         'PETAL_REPLAY_POLL_S': '0.2',

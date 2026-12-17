@@ -1,7 +1,9 @@
 """🧪 page · A61c · her review of moved paths in the diary: a card per moved chat (where it sits now beside its newest
 branch), put back → undo, keep, my pick (siblings: one pair at the stand-in ledger, the card leaves), skip (the card
-folds and stays) · nothing acts before her tap · desktop and phone"""
+folds and stays) · nothing acts before her tap · item 3 (dec 16): her picks listed as the ledger holds them, a pick
+once refused and taken at the ledger's one replay saying both, nothing sent for it again · desktop and phone"""
 
+import hashlib
 import json
 import sys
 import time
@@ -16,6 +18,7 @@ from page import B, run  # noqa: E402
 S = Suite('page · path review')
 A = Api()
 HOME = Path(A.state['app']) / 'petal-open-webui'
+REC = Path(A.state['app']) / 'petal-ledger' / 'soft-hints'  # the ledger's own record (the stand-in keeps one too)
 
 
 def chat(tag, spec, current, extra=None):
@@ -101,9 +104,55 @@ async def keep_my_pick(p):
     return 'kept · one pair at the ledger · the path stays'
 
 
+def the_ledgers_replay(body: dict, name: str) -> None:
+    """what the ledger writes when its one replay takes a pick it had refused (L-SIBLINGS, at its boot)"""
+    REC.mkdir(parents=True, exist_ok=True)
+    with open(REC / 'reviews.jsonl', 'a', encoding='utf-8') as f:
+        f.write(json.dumps({'pair_sha12': name, 'asked_sha12': body['pair_sha12'], 'verdict': 'pick', 'hand': True,
+                            'ids': {k: body['ids'][k] for k in sorted(body['ids'])}, 'reviewer': 'lily',
+                            'from': 'path-review', 'at': body['at'], 'received_at': '2026-12-16T05:00:00+00:00'}) + '\n')
+    key = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:16]
+    try:
+        doc = json.loads((REC / 'replayed.json').read_text())
+    except (OSError, ValueError):
+        doc = {'v': 1, 'done': {}}
+    doc['done'][key] = {'ok': True, 'pair_sha12': name, 'at': '2026-12-16T05:00:00+00:00'}
+    (REC / 'replayed.json').write_text(json.dumps(doc))
+
+
+async def picks_as_held(p):
+    A.stand_knobs('ledger', refuse='no continued pair has this pair_sha12')
+    sib, bid = chat(f'a pick once refused on the {p.device}', PICK, 'a1', THUMBS)
+    await open_review(p)
+    card = f'[data-path-card="{sib}"]'
+    await p.p.wait_for_selector(f'{card} [data-path-siblings]', timeout=10000)
+    await tap(p, f'{card} [data-path-act="keep"]')
+    row = f'[data-path-pick="{sib}"]'
+    await p.until(f"document.querySelector('{row}')?.dataset.pathPickState === 'refused'", 10, what='her pick, refused')
+    said = await p.js(f"document.querySelector('{row} [data-path-pick-words]').innerText")
+    assert 'didn’t take it' in said and 'no continued pair' in said, said
+    A.stand_knobs('ledger')
+    body = json.loads((HOME / 'path-review.json').read_text())['kept'][sib]['pair']['body']
+    the_ledgers_replay(body, '5a5a5a5a5a5a')
+    mark = A.stand_mark('ledger')
+    await open_review(p)  # her next look
+    await p.until(f"document.querySelector('{row}')?.dataset.pathPickState === 'held'", 10, what='her pick, held')
+    said = await p.js(f"document.querySelector('{row} [data-path-pick-words]').innerText")
+    assert 'the ledger holds it · a pair by your hand' in said and 'once refused' in said, said
+    tally = await p.js("document.querySelector('[data-path-picks-tally]').innerText")
+    assert tally.startswith('the ledger holds '), tally
+    title = await p.js(f"document.querySelector('{row} a')?.innerText")
+    assert title == f'paths · a pick once refused on the {p.device}', title
+    await p.p.wait_for_timeout(1000)  # her look's own re-send had its time
+    sent = [x for x in A.stand_log('ledger', mark) if x.get('path') == '/pairs/review']
+    assert not sent, json.dumps(sent)[:300]
+    return f'{said.strip()} · nothing sent again · {tally}'
+
+
 SCENARIOS = [
     ('a goto slip: put back, undone, skipped', put_back_and_undo),
     ('a sibling pick kept: one pair at the ledger', keep_my_pick),
+    ('her picks as the ledger holds them: once refused, then taken', picks_as_held),
 ]
 
 for f in (HOME / 'path-review.json',):

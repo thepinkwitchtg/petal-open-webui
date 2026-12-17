@@ -25,6 +25,14 @@ decides nothing for her: it shows each candidate as a card and does only what sh
 - **where it lives:** the fork's one home: `path-restores.jsonl` and `path-review.json` (her keeps and what the
   ledger said), 700/600, ids and numbers only · env `PETAL_LEDGER_URL` (http://127.0.0.1:8781, loopback only) ·
   `PETAL_LEDGER_ADMIN_KEY` or `_secrets/petal-ledger-admin.key` (600/400, never logged) · `PETAL_LEDGER_PAIRS`
+- **read back (item 3, dec 16):** the ledger keeps its own record of her word: `soft-hints/reviews.jsonl` (every
+  review it took) and `soft-hints/replayed.json` (its one replay of the picks it had refused), in its folder
+  (`PETAL_LEDGER_OUT`, else `Petal-App-Data/petal-ledger`). each look reads them, read only (ids, names, verdicts and
+  times: no words), and every kept pick takes the ledger's latest word: `held` (it holds her pick: a pair by her
+  hand, one it held already, or a pair it found and she confirmed) · `withdrawn` (a later no) · a pick refused again
+  at the replay says so. the word the fork had before stays in `was`, and the body sent is never changed (the
+  ledger names its replays by it). a pick the ledger already holds is never sent again: not by her look's re-send,
+  not by a keep of the same two
 """
 
 from __future__ import annotations
@@ -53,6 +61,8 @@ URL_ENV = 'PETAL_LEDGER_URL'
 DEFAULT_URL = 'http://127.0.0.1:8781'
 KEY_ENV = 'PETAL_LEDGER_ADMIN_KEY'
 PAIRS_ENV = 'PETAL_LEDGER_PAIRS'
+OUT_ENV = 'PETAL_LEDGER_OUT'  # the ledger's own folder, by the ledger's own name for it
+PICKS = 60  # her latest kept picks shown with their state
 TIMEOUT_S = 3.0
 FROM = 'path-review'
 PREVIEW = 280  # characters of a message shown on a card
@@ -355,8 +365,9 @@ async def tell_ledger(body: dict) -> dict:
                 except ValueError:
                     got = None
                 if r.status == 200 and isinstance(got, dict) and got.get('ok'):
-                    return {'state': 'sent', 'superseded': bool(got.get('superseded'))}
-                word = (got or {}).get('error') or (got or {}).get('detail') if isinstance(got, dict) else None
+                    return {'state': 'sent', 'superseded': bool(got.get('superseded')), **_answer(got)}
+                # the ledger says why in `why` (older doors: `error` or `detail`)
+                word = (got.get('why') or got.get('error') or got.get('detail')) if isinstance(got, dict) else None
                 if r.status in (400, 409, 422):
                     return {'state': 'refused', 'why': str(word or r.status)[:160]}
                 if r.status in (401, 403):
@@ -368,8 +379,176 @@ async def tell_ledger(body: dict) -> dict:
         return {'state': 'waiting', 'why': f'the ledger is away ({type(e).__name__})'}
 
 
+def _answer(got: dict) -> dict:
+    """what the ledger's yes said, kept beside the pick: its own name for the pair, by her hand, or held already"""
+    ans: dict = {}
+    sha = got.get('pair_sha12')
+    if isinstance(sha, str) and re.fullmatch(r'[0-9a-f]{12}', sha):
+        ans['pair_sha12'] = sha
+    if got.get('hand') is True:
+        ans['hand'] = True
+    if isinstance(got.get('already'), str) and got['already']:
+        ans['already'] = got['already'][:40]
+    return {'answer': ans} if ans else {}
+
+
+# ── the ledger's own record of her word, read back (item 3) ────────────────────────────────────────────────────────
+_ID3 = ('chat_id', 'chosen_message_id', 'rejected_message_id')
+
+
+def ledger_out() -> Path:
+    raw = (os.environ.get(OUT_ENV) or '').strip()
+    return Path(raw).expanduser() if raw else petal_home.app_data() / 'petal-ledger'
+
+
+def ledger_reviews_path() -> Path:
+    return ledger_out() / 'soft-hints' / 'reviews.jsonl'
+
+
+def ledger_replayed_path() -> Path:
+    return ledger_out() / 'soft-hints' / 'replayed.json'
+
+
+def replay_key(body: Any) -> str:
+    """the ledger's name for one body it replayed: sha256 over its JSON (keys sorted, no spaces, unicode kept), 16 hex"""
+    blob = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(blob.encode('utf-8')).hexdigest()[:16]
+
+
+def _id3(ids: Any) -> tuple | None:
+    if not isinstance(ids, dict):
+        return None
+    t = tuple(ids.get(k) for k in _ID3)
+    return t if all(isinstance(x, str) and x for x in t) else None
+
+
+def _iso(v: Any) -> str | None:
+    return v[:40] if isinstance(v, str) and v else None
+
+
+def ledger_record() -> dict:
+    """the ledger's record of her word on pairs, read only, kept to ids, names, verdicts and times (no words) ·
+    → {readable, reviews: [{pair_sha12, verdict, id3, hand, already, from, at}…] in the ledger's own order,
+       replayed: {key: {ok, pair_sha12?, why?, at?}} | None}"""
+    rows: list = []
+    readable = False
+    try:
+        with open(ledger_reviews_path(), encoding='utf-8') as f:
+            readable = True
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                sha = r.get('pair_sha12') if isinstance(r, dict) else None
+                if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{12}', sha) or r.get('verdict') not in ('pick', 'no'):
+                    continue
+                already = r.get('already')
+                rows.append({'pair_sha12': sha, 'verdict': r['verdict'], 'id3': _id3(r.get('ids')),
+                             'hand': r.get('hand') is True, 'already': already[:40] if isinstance(already, str) and already else None,
+                             'from': str(r.get('from') or '')[:60], 'at': _iso(r.get('received_at'))})
+    except OSError:
+        pass
+    replayed = None
+    try:
+        d = json.loads(ledger_replayed_path().read_text(encoding='utf-8'))
+        done = d.get('done') if isinstance(d, dict) else None
+        if isinstance(done, dict):
+            replayed = {k: v for k, v in done.items() if isinstance(k, str) and isinstance(v, dict)}
+            readable = True
+    except (OSError, ValueError):
+        pass
+    return {'readable': readable, 'reviews': rows, 'replayed': replayed}
+
+
+def truth_of(body: Any, rec: dict) -> dict | None:
+    """the ledger's latest word on this pick, from its own record · None when it holds nothing of it ·
+    → {verdict: pick | no, pair_sha12, how: hand | already | confirmed | replayed, already?, from?, at?}
+      or {replay: refused, why?, at?} (refused again when the ledger replayed it, its once)"""
+    if not isinstance(body, dict):
+        return None
+    rows = rec.get('reviews') or []
+    id3 = _id3(body.get('ids'))
+    mine = [r for r in rows if id3 and r['id3'] == id3]
+    names = {r['pair_sha12'] for r in mine}  # the ledger's own names for this pick
+    rep = (rec.get('replayed') or {}).get(replay_key(body))
+    taken = isinstance(rep, dict) and rep.get('ok') is True and isinstance(rep.get('pair_sha12'), str)
+    if taken:
+        names.add(rep['pair_sha12'])
+    latest = None
+    for r in rows:  # her latest word on the pair decides (a later no takes it back, as the ledger reads it)
+        if r['pair_sha12'] in names:
+            latest = r
+    if latest is not None:
+        first = mine[0] if mine else latest  # how the ledger first took it
+        out = {'verdict': latest['verdict'], 'pair_sha12': latest['pair_sha12'],
+               'how': 'hand' if first['hand'] else 'already' if first['already'] else 'confirmed'}
+        if first['already']:
+            out['already'] = first['already']
+        if latest['verdict'] == 'no' and latest['from']:
+            out['from'] = latest['from']
+        if latest['at']:
+            out['at'] = latest['at']
+        return out
+    if taken:
+        return {'verdict': 'pick', 'pair_sha12': rep['pair_sha12'], 'how': 'replayed', **(
+            {'at': _iso(rep.get('at'))} if _iso(rep.get('at')) else {})}
+    if isinstance(rep, dict) and rep.get('ok') is False:
+        why = str(rep.get('why') or '')[:160]
+        return {'replay': 'refused', **({'why': why} if why else {}), **({'at': _iso(rep.get('at'))} if _iso(rep.get('at')) else {})}
+    return None
+
+
+def settle(pair: Any, truth: dict | None) -> bool:
+    """her kept pick takes the ledger's word (never the other way round) · its body is never touched · → changed"""
+    if not truth or not isinstance(pair, dict):
+        return False
+    before = json.dumps({k: pair.get(k) for k in ('state', 'why', 'was', 'ledger')}, sort_keys=True)
+    if truth.get('verdict') in ('pick', 'no'):
+        if pair.get('state') in ('sent', 'refused', 'waiting') and 'was' not in pair:
+            pair['was'] = {k: pair[k] for k in ('state', 'why') if pair.get(k)}
+        pair['state'] = 'held' if truth['verdict'] == 'pick' else 'withdrawn'
+        pair.pop('why', None)
+        pair['ledger'] = {k: truth[k] for k in ('pair_sha12', 'how', 'already', 'from', 'at') if truth.get(k)}
+    elif truth.get('replay') == 'refused' and pair.get('state') == 'refused':
+        pair['ledger'] = {'replay': 'refused', **{k: truth[k] for k in ('why', 'at') if truth.get(k)}}
+    return json.dumps({k: pair.get(k) for k in ('state', 'why', 'was', 'ledger')}, sort_keys=True) != before
+
+
+def read_back(doc: dict, rec: dict) -> int:
+    """every kept pick in her review file takes the ledger's word · → how many changed"""
+    n = 0
+    for k in (doc.get('kept') or {}).values():
+        p = k.get('pair') if isinstance(k, dict) else None
+        if isinstance(p, dict) and isinstance(p.get('body'), dict):
+            n += settle(p, truth_of(p['body'], rec))
+    return n
+
+
+def _read_back_now(rec: dict) -> int:
+    """read back into her review file, written only when something changed"""
+    if not rec.get('readable') or not read_back(json.loads(json.dumps(_load_review())), rec):
+        return 0
+    return _mutate_review(lambda doc: read_back(doc, rec))
+
+
+_FLUSHING: set = set()  # a flush on its way (two looks at once never send one pick twice)
+
+
 async def flush_pairs() -> int:
-    """picks the ledger couldn't hear go again · → how many were tried"""
+    """picks the ledger couldn't hear go again, never one it already holds · → how many were tried"""
+    if _FLUSHING:
+        return 0
+    _FLUSHING.add(1)
+    try:
+        return await _flush_pairs()
+    finally:
+        _FLUSHING.clear()
+
+
+async def _flush_pairs() -> int:
+    rec = await asyncio.to_thread(ledger_record)
+    await asyncio.to_thread(_read_back_now, rec)  # a pick it holds is no longer waiting: never sent again
     doc = await asyncio.to_thread(_load_review)
     waiting = [(cid, k) for cid, k in doc.get('kept', {}).items()
                if isinstance(k, dict) and isinstance(k.get('pair'), dict) and k['pair'].get('state') == 'waiting'
@@ -414,10 +593,48 @@ async def _full(user, chat_id: str):
     return chat, (chat.chat or {}).get('history') or {}
 
 
+async def _titles(user_id: str, chat_ids: list) -> dict:
+    """{chat_id: title} of her chats among these (a chat gone is simply missing)"""
+    if not chat_ids:
+        return {}
+    from sqlalchemy import select
+
+    from open_webui.internal.db import get_async_db_context
+    from open_webui.models.chats import Chat
+
+    out: dict = {}
+    async with get_async_db_context(None) as session:
+        for start in range(0, len(chat_ids), 500):
+            got = await session.execute(select(Chat.id, Chat.title).filter(Chat.user_id == user_id,
+                                                                            Chat.id.in_(chat_ids[start:start + 500])))
+            for cid, title in got.all():
+                out[cid] = title or ''
+    return out
+
+
+def picks_of(doc: dict) -> list:
+    """her kept picks that went to the ledger, newest first: their state as the ledger last said it"""
+    out = []
+    for i, (cid, k) in enumerate((doc.get('kept') or {}).items()):
+        p = k.get('pair') if isinstance(k, dict) else None
+        if not isinstance(p, dict) or not isinstance(p.get('body'), dict):
+            continue
+        name = (p.get('ledger') or {}).get('pair_sha12') or (p.get('answer') or {}).get('pair_sha12') or p['body'].get('pair_sha12')
+        out.append((k.get('at') or 0, i, {
+            'chat_id': cid, 'at': k.get('at'), 'state': p.get('state') or 'waiting', 'pair_sha12': name,
+            **{f: p[f] for f in ('why', 'ledger', 'answer') if p.get(f)},
+            **({'was': p['was'].get('state')} if isinstance(p.get('was'), dict) and p['was'].get('state') else {})}))
+    out.sort(key=lambda x: (x[0], x[1]), reverse=True)  # kept in the same second: the later keep first (her file's order)
+    return [x[2] for x in out]
+
+
 async def review(user) -> dict:
-    """every card she can review now, her recent put-backs (for undo), numbers · re-sends picks that wait"""
+    """every card she can review now, her recent put-backs (for undo), her picks as the ledger holds them, numbers ·
+    reads the ledger's own record back first · re-sends picks that wait (never one it already holds)"""
     marks = await _marks()
     every = await petal_paths.every_chat(user.id)
+    rec = await asyncio.to_thread(ledger_record)
+    await asyncio.to_thread(_read_back_now, rec)
     doc = await asyncio.to_thread(_load_review)
     cards, counts = [], {'chats_read': len(every), 'looks_moved': 0, 'candidates': 0, 'at_newest': 0, 'kept': 0,
                          'held_by_a_mark': 0}
@@ -448,10 +665,19 @@ async def review(user) -> dict:
         if chat is not None:
             recent.append({'chat_id': r['chat_id'], 'title': chat.title or '', 'from_id': r.get('from_id'),
                            'to_id': r.get('to_id'), 'at': r.get('at')})
+    picks = picks_of(doc)
+    tally = {k: 0 for k in ('held', 'sent', 'waiting', 'refused', 'withdrawn')}
+    for p in picks:
+        tally[p['state']] = tally.get(p['state'], 0) + 1
+    shown = picks[:PICKS]
+    titles = await _titles(user.id, [p['chat_id'] for p in shown])
+    for p in shown:
+        p['title'] = titles.get(p['chat_id'])  # None: the chat is gone (her pick still shows)
     task = asyncio.get_running_loop().create_task(flush_pairs())
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
-    return {'cards': cards, 'recent': recent, 'totals': counts}
+    return {'cards': cards, 'recent': recent, 'totals': counts, 'picks': shown,
+            'picks_totals': {**tally, 'all': len(picks)}, 'ledger': {'record': bool(rec.get('readable'))}}
 
 
 _TASKS: set = set()
@@ -519,7 +745,13 @@ async def keep(user, chat_id: str) -> dict:
     pair = None
     if c['siblings']:
         body = await asyncio.to_thread(pair_of, chat_id, messages, c['now']['id'], c['newest']['id'])
-        pair = {'body': body, **(await tell_ledger(body)), 'tries': 1}
+        rec = await asyncio.to_thread(ledger_record)
+        truth = truth_of(body, rec) if rec.get('readable') else None
+        if truth and truth.get('verdict') == 'pick':  # the ledger holds this pick already: never sent again
+            pair = {'body': body, 'state': 'held', 'tries': 0,
+                    'ledger': {k: truth[k] for k in ('pair_sha12', 'how', 'already', 'at') if truth.get(k)}}
+        else:
+            pair = {'body': body, **(await tell_ledger(body)), 'tries': 1}
     t = int(time.time())
 
     def note(doc):
@@ -528,5 +760,6 @@ async def keep(user, chat_id: str) -> dict:
 
     await asyncio.to_thread(_mutate_review, note)
     log.info(f"🌿 path review: her pick kept{' · the ledger ' + pair['state'] if pair else ''}")
-    return {'ok': True, 'chat_id': chat_id, 'pair': ({k: pair[k] for k in ('state', 'why') if k in pair}
-                                                     | {'pair_sha12': pair['body']['pair_sha12']}) if pair else None}
+    name = lambda p: (p.get('ledger') or {}).get('pair_sha12') or (p.get('answer') or {}).get('pair_sha12') or p['body']['pair_sha12']  # noqa: E731
+    return {'ok': True, 'chat_id': chat_id, 'pair': ({k: pair[k] for k in ('state', 'why', 'ledger', 'answer') if k in pair}
+                                                     | {'pair_sha12': name(pair)}) if pair else None}

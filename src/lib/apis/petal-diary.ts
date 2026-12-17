@@ -110,12 +110,44 @@ export type PathCard = {
 	parent_id: string | null;
 	why: string[];
 };
+// item 3 (dec 16) · each kept pick as the ledger last said it (its own record read back): held · withdrawn (a later
+// no) · sent (heard, its record not read yet) · refused · waiting
+export type PathPairState = 'sent' | 'held' | 'withdrawn' | 'refused' | 'waiting';
+export type PathLedgerWord = {
+	pair_sha12?: string;
+	how?: 'hand' | 'already' | 'confirmed' | 'replayed';
+	already?: string;
+	from?: string;
+	at?: string;
+	replay?: 'refused';
+	why?: string;
+};
+export type PathPick = {
+	chat_id: string;
+	title: string | null; // null: the chat is gone
+	at: number | null;
+	state: PathPairState;
+	pair_sha12: string;
+	why?: string;
+	was?: PathPairState;
+	ledger?: PathLedgerWord;
+	answer?: { pair_sha12?: string; hand?: true; already?: string };
+};
 export type PathReview = {
 	cards: PathCard[];
 	recent: { chat_id: string; title: string; from_id: string; to_id: string; at: number }[];
 	totals: Record<string, number>;
+	picks?: PathPick[];
+	picks_totals?: Record<string, number>;
+	ledger?: { record: boolean };
 };
-export type PathPair = { state: 'sent' | 'refused' | 'waiting'; why?: string; pair_sha12: string } | null;
+export type PathPair = {
+	state: PathPairState;
+	why?: string;
+	pair_sha12: string;
+	ledger?: PathLedgerWord;
+	answer?: PathPick['answer'];
+} | null;
 
 export const getPathReview = (token: string) => call<PathReview>(token, `${BASE}/paths/review`);
 

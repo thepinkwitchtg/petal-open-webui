@@ -5,6 +5,8 @@
 	//  · put back: the chat's path goes to its newest leaf (no message is touched); undo puts it back
 	//  · keep, my pick: the path stays and the card leaves; two regens of one message of hers tell the ledger her pick
 	//  · skip: the card folds and stays in the list
+	// item 3 (dec 16) · her picks, as the ledger holds them: the server reads the ledger's own record back at every look,
+	// so each kept pick shows its real state (a pick once refused and since taken says both)
 	// static on purpose: it reads on open and after each tap, nothing moves at rest
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -17,6 +19,7 @@
 		type PathCard,
 		type PathReview
 	} from '$lib/apis/petal-diary';
+	import { pickTally, pickWords, wasWords } from '$lib/utils/petal-path-picks';
 
 	let review: PathReview | null = null;
 	let error = '';
@@ -77,17 +80,22 @@
 				pair
 					? pair.state === 'sent'
 						? '🌿 kept · the ledger heard your pick'
-						: pair.state === 'refused'
-							? `🌿 kept · the ledger didn’t take it (${pair.why ?? 'refused'})`
-							: '🌿 kept · your pick waits for the ledger'
+						: pair.state === 'held'
+							? '🌿 kept · the ledger already holds this pick'
+							: pair.state === 'refused'
+								? `🌿 kept · the ledger didn’t take it (${pair.why ?? 'refused'})`
+								: '🌿 kept · your pick waits for the ledger'
 					: '🌿 kept as it is'
 			);
 			if (review) review = { ...review, cards: review.cards.filter((x) => x.chat_id !== c.chat_id) };
+			if (pair) await load(); // her new pick joins the list below, as the ledger holds it
 		});
 
 	$: cards = review?.cards ?? [];
 	$: recent = (review?.recent ?? []).filter((r) => !cards.some((c) => c.chat_id === r.chat_id));
 	$: totals = review?.totals ?? {};
+	$: picks = review?.picks ?? [];
+	$: unread = !review?.ledger?.record && picks.some((p) => p.state === 'sent');
 </script>
 
 <section class="pr" aria-label="moved paths" data-path-review>
@@ -158,6 +166,28 @@
 				<div class="pr-recent" data-path-recent={r.chat_id}>
 					<span class="pr-grow">{r.title || 'untitled chat'} · {when(r.at)}</span>
 					<button class="pr-chip" data-path-act="undo" disabled={busy === r.chat_id} on:click={() => undo(r.chat_id)}>undo</button>
+				</div>
+			{/each}
+		{/if}
+		{#if picks.length}
+			<h2 class="pr-sub">your picks, as the ledger holds them</h2>
+			<p class="pr-dim pr-small" data-path-picks-tally>{pickTally(review?.picks_totals)}</p>
+			{#if unread}
+				<p class="pr-dim pr-small" data-path-picks-unread>the ledger’s own record isn’t readable here, so a pick it heard can’t be checked yet</p>
+			{/if}
+			{#each picks as k (k.chat_id)}
+				<div class="pr-pick" data-path-pick={k.chat_id} data-path-pick-state={k.state}>
+					<span class="pr-grow">
+						{#if k.title === null}
+							<span class="pr-dim">a chat no longer here</span>
+						{:else}
+							<a class="pr-link" href={`/c/${k.chat_id}`} title="open the chat">{k.title || 'untitled chat'}</a>
+						{/if}
+						<span class="pr-dim">{` · ${when(k.at)}`}</span>
+					</span>
+					<span class="pr-word" class:pr-held={k.state === 'held'} data-path-pick-words
+						>{pickWords(k)}{#if wasWords(k)}<span class="pr-dim">{` · ${wasWords(k)}`}</span>{/if}</span
+					>
 				</div>
 			{/each}
 		{/if}
@@ -290,5 +320,34 @@
 		font-size: 0.85rem;
 		font-weight: 400;
 		color: var(--whisper, #8a7d92);
+	}
+	/* item 3 · her picks: one quiet line each, the state in plain words (wraps under the title on the phone) */
+	.pr-pick {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.6rem;
+		row-gap: 0.1rem;
+		font-size: 0.82rem;
+		line-height: 1.45;
+	}
+	.pr-pick > .pr-grow {
+		flex: 1 1 14rem; /* the title keeps a line of its own on the phone: the words wrap under it */
+	}
+	.pr-link {
+		color: var(--mist, #cfc3cc);
+		text-decoration: none;
+	}
+	.pr-link:hover {
+		text-decoration: underline;
+	}
+	.pr-word {
+		flex: 0 1 auto;
+		min-width: 0;
+		color: var(--whisper, #8a7d92);
+		overflow-wrap: anywhere;
+	}
+	.pr-word.pr-held {
+		color: rgb(255 159 214);
 	}
 </style>

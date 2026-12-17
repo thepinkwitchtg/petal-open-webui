@@ -73,6 +73,7 @@ def isolation(root: Path, voice_url: str = DEAD + '/v1') -> dict:
         'PETAL_LEDGER_URL': DEAD,
         'PETAL_LEDGER_ADMIN_KEY': '',
         'PETAL_LEDGER_PAIRS': '',
+        'PETAL_LEDGER_OUT': '',  # item 3 · its record read back from inside the throwaway app data, never hers
     }
 
 
