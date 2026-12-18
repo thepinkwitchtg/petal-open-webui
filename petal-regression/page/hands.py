@@ -7,6 +7,7 @@ the picture rests as her note after Petal's reply · one tap brings it back whol
 a message's eye sets it aside (its box quiet, one small mark), the same eye brings it back · nothing is ever deleted"""
 
 import asyncio
+import json
 import sys
 import time
 import uuid
@@ -77,7 +78,9 @@ async def eye_on_her_picture(p):
     await p.until(f"{picture_as(c['u1'])} === 'note'", 20, what='her picture resting as her note after Petal replied')
     mark = await p.js(f"document.querySelector('#message-{c['u1']} [data-petal-picture-mark]')?.textContent.trim()")
     assert mark == 'resting as her note', mark
-    assert await p.js(f"getComputedStyle(document.querySelector('#message-{c['u1']} img')).opacity") != '1', 'the resting picture is quieter'
+    # the resting picture is quieter: read once its 0.2 s fade has begun (a read at the flip's first frame still says 1)
+    await p.until(f"getComputedStyle(document.querySelector('#message-{c['u1']} img')).opacity !== '1'", 3,
+                  what='the resting picture is quieter')
     eye = f"#message-{c['u1']} [data-petal-picture-eye]"
     await tap(p, eye)
     await p.until(f"{picture_as(c['u1'])} === 'whole'", 10, what='brought back whole')
@@ -231,7 +234,7 @@ SCENARIOS = [
 
 model_knobs(task=f'1. {NOTE}')
 try:
-    run(S, SCENARIOS, fresh_chat=False)
+    run(S, SCENARIOS, fresh_chat=False, storage={'petal-row-places': json.dumps({'aside': 'row'})})  # ROW-TIDY: her eye on the row here
 finally:
     model_knobs()
     settings(petalPictures=None)

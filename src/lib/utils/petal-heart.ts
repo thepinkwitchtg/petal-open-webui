@@ -70,6 +70,10 @@ export function togglePin(key: HeartPin): HeartPin[] {
 /** the picker's open state (one heart per bar; a split view's second bar opens its own) */
 export const heartOpen = writable<string | null>(null);
 
+/** 🎀 ROW-TIDY · a wish to open the heart on one of its views (the ⋯ menu's "choose what lives on the row" asks for
+ *  'row'): the first heart she can see takes it, and lets it go */
+export const heartAsk = writable<string | null>(null);
+
 export type Place = { phone: boolean; left: number; width: number; bottom: number; maxH: number };
 
 /** where a sheet opened from the bar goes: the phone gets the screen's width (8 px from each edge), held between

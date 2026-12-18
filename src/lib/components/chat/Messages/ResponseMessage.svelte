@@ -8,7 +8,7 @@
 	import { toast } from 'svelte-sonner';
 
 	import { createEventDispatcher, onDestroy } from 'svelte';
-	import { onMount, tick, getContext } from 'svelte';
+	import { afterUpdate, onMount, tick, getContext } from 'svelte';
 	import type { Writable } from 'svelte/store';
 	import type { i18n as i18nType, t } from 'i18next';
 
@@ -36,6 +36,9 @@
 	import { castOrbit, markMoment, marksFor, markersNow, nowS, vowBrakes } from '$lib/utils/petal-markers'; // 🌙 trip markers · ✧ orbits · 🔥 vows
 	import PetalEyes from './PetalEyes.svelte'; // 👁 what Petal received (slice A10)
 	import PetalReplay from './PetalReplay.svelte'; // 🔁 A62 · replay this reply on the names she picks
+	import PetalRowMore from './PetalRowMore.svelte'; // 🎀 ROW-TIDY · the ⋯ at the row's end
+	import { placeOf, rowPlaces, SPILL } from '$lib/utils/petal-row';
+	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
 	import { stampOf } from '$lib/utils/petal-replay'; // 🔁 A62
 	import PetalPlayButton from './PetalPlayButton.svelte'; // 🔈 the speaker by her name (slices A19 · A19b)
 	import { chosenVoice, registerReply, replyDone, speakReply, voiceMarkSoon } from '$lib/utils/petal-voice'; // 🎙️ the voice control and the trail find replies here
@@ -301,6 +304,81 @@
 	$: marksSaved = isSavedChatId(chatId);
 	$: marksStore = $user?.role === 'admin' && chatId ? marksFor(chatId) : null;
 	$: mark = $marksStore?.[message.id] ?? null;
+
+	// 🎀 ROW-TIDY · which actions show on this reply's row and which wait in its ⋯ (hers, from the 💗 sheet, kept per
+	// device) · a mark on this reply stays in sight on the row (an orbit or a climax, the reply set aside) · on her
+	// phone what doesn't fit waits in ⋯ too, the least used first, and the time gives way before any action: the row
+	// never wraps and never hides an action past its edge · an action in ⋯ stays in the page, hidden (its keys keep
+	// working, the menu presses the very same button)
+	let moreOpen = false;
+	let moreBtn: HTMLButtonElement | null = null;
+	let moreCount = 0;
+	let rowSpill: string[] = [];
+	let rowTimeOff = false;
+	$: rowAside = !!chatId && asideOf($rowHands[chatId as string], message.id);
+	$: rowIn = (id: string): 'row' | 'more' =>
+		!rowSpill.includes(id) &&
+		(placeOf(id, $rowPlaces) === 'row' ||
+			(id === 'orbit' && !!(mark?.orbit || mark?.climax)) ||
+			(id === 'aside' && rowAside))
+			? 'row'
+			: 'more';
+	afterUpdate(() => {
+		const n = buttonsContainerElement
+			? [...buttonsContainerElement.querySelectorAll('[data-row-act][data-row-in="more"]')].filter((w) =>
+					w.querySelector('button')
+				).length
+			: 0;
+		if (n !== moreCount) moreCount = n;
+	});
+	let rowFitting = false;
+	const fitRow = async () => {
+		const row = buttonsContainerElement;
+		if (!row || rowFitting || !message.done) return;
+		rowFitting = true;
+		try {
+			if (rowSpill.length || rowTimeOff) {
+				rowSpill = [];
+				rowTimeOff = false;
+				await tick();
+			}
+			// full: anything past the row's edge, even by a sliver (her phone's widths are fractional: a ⋯ 1.1 px over
+			// still clips)
+			const full = () => {
+				if (row.scrollWidth > row.clientWidth) return true;
+				const edge = row.getBoundingClientRect().right + 0.5;
+				return [...row.querySelectorAll('button')].some(
+					(b) => b.getClientRects().length > 0 && b.getBoundingClientRect().right > edge
+				);
+			};
+			if (full() && responseTimestamp) {
+				rowTimeOff = true; // the time first (it only shows on hover)
+				await tick();
+			}
+			for (const id of SPILL) {
+				if (!full()) break;
+				if (rowIn(id) === 'more' || !row.querySelector(`[data-row-act="${id}"] button`)) continue;
+				rowSpill = [...rowSpill, id];
+				await tick();
+			}
+		} finally {
+			rowFitting = false;
+		}
+	};
+	// measured where it shows: the last reply's row (the one her phone shows without a hover), again when she moves an
+	// action, a sibling comes, a mark changes or the window turns
+	$: rowFitKey =
+		message.done && isLastMessage
+			? `${JSON.stringify($rowPlaces)}|${siblings.length}|${!!(mark?.orbit || mark?.climax)}|${rowAside}|${moreCount > 0}`
+			: '';
+	$: if (rowFitKey && buttonsContainerElement) void tick().then(fitRow);
+	const onRowResize = () => {
+		if (isLastMessage && message.done) void fitRow();
+	};
+	onMount(() => {
+		window.addEventListener('resize', onRowResize);
+		return () => window.removeEventListener('resize', onRowResize);
+	});
 	let orbitBtn: HTMLButtonElement;
 	let orbitMenu = false;
 	let orbitBusy = false;
@@ -1134,33 +1212,35 @@
 					>
 						{#if message.done || siblings.length > 1}
 							{#if message.done && onInsertToNote && visibleResponseContent}
-								<Tooltip content={$i18n.t('Insert into note')} placement="bottom">
-									<button
-										aria-label={$i18n.t('Insert into note')}
-										class="{isLastMessage || ($settings?.highContrastMode ?? false)
-											? 'visible'
-											: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
-										on:click={() => {
-											onInsertToNote?.(voiceShown(visibleResponseContent));
-										}}
-									>
-										<svg
-											class="size-4"
-											aria-hidden="true"
-											viewBox="0 0 24 24"
-											stroke-width="1.5"
-											fill="none"
-											xmlns="http://www.w3.org/2000/svg"
+								<span class="petal-row-act" data-row-act="note" data-row-in={rowIn('note')}>
+									<Tooltip content={$i18n.t('Insert into note')} placement="bottom">
+										<button
+											aria-label={$i18n.t('Insert into note')}
+											class="{isLastMessage || ($settings?.highContrastMode ?? false)
+												? 'visible'
+												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+											on:click={() => {
+												onInsertToNote?.(voiceShown(visibleResponseContent));
+											}}
 										>
-											<path
-												d="M19 19L6 6M6 6L6 18.48M6 6L18.48 6"
-												stroke="currentColor"
-												stroke-linecap="round"
-												stroke-linejoin="round"
-											/>
-										</svg>
-									</button>
-								</Tooltip>
+											<svg
+												class="size-4"
+												aria-hidden="true"
+												viewBox="0 0 24 24"
+												stroke-width="1.5"
+												fill="none"
+												xmlns="http://www.w3.org/2000/svg"
+											>
+												<path
+													d="M19 19L6 6M6 6L6 18.48M6 6L18.48 6"
+													stroke="currentColor"
+													stroke-linecap="round"
+													stroke-linejoin="round"
+												/>
+											</svg>
+										</button>
+									</Tooltip>
+								</span>
 							{/if}
 
 							{#if siblings.length > 1}
@@ -1236,196 +1316,154 @@
 							{#if message.done}
 								{#if !readOnly}
 									{#if $user?.role === 'user' ? ($user?.permissions?.chat?.edit ?? true) : true}
-										<Tooltip content={$i18n.t('Edit')} placement="bottom">
+										<span class="petal-row-act" data-row-act="edit" data-row-in={rowIn('edit')}>
+											<Tooltip content={$i18n.t('Edit')} placement="bottom">
+												<button
+													aria-label={$i18n.t('Edit')}
+													bind:this={editButtonElement}
+													class="{isLastMessage || ($settings?.highContrastMode ?? false)
+														? 'visible'
+														: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+													on:click={() => {
+														editMessageHandler();
+													}}
+												>
+													<EditPencilIcon />
+												</button>
+											</Tooltip>
+										</span>
+									{/if}
+								{/if}
+
+								<span class="petal-row-act" data-row-act="copy" data-row-in={rowIn('copy')}>
+									<Tooltip content={$i18n.t('Copy')} placement="bottom">
+										<button
+											aria-label={$i18n.t('Copy')}
+											class="{isLastMessage || ($settings?.highContrastMode ?? false)
+												? 'visible'
+												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition copy-response-button"
+											on:click={() => {
+												copyToClipboard(voiceShown(visibleResponseContent)); // 🎙️ A51 · her words, never her tags
+											}}
+										>
+											<CopyIcon />
+										</button>
+									</Tooltip>
+								</span>
+
+								{#if !readOnly && !pickOpen}
+									<!-- 🖐️ A59 · set this reply aside from what Petal receives, or bring it back (never inside an open pick) -->
+									<span class="petal-row-act" data-row-act="aside" data-row-in={rowIn('aside')}>
+										<PetalEye {chatId} messageId={message.id}
+											reveal={isLastMessage || ($settings?.highContrastMode ?? false) ? 'visible' : 'hover-reveal'} />
+									</span>
+								{/if}
+
+								{#if !readOnly && !speakerByName && ($user?.role === 'admin' || ($user?.permissions?.chat?.tts ?? true))}
+									<span class="petal-row-act" data-row-act="read" data-row-in={rowIn('read')}>
+										<Tooltip content={$i18n.t('Read Aloud')} placement="bottom">
 											<button
-												aria-label={$i18n.t('Edit')}
-												bind:this={editButtonElement}
+												aria-label={$i18n.t('Read Aloud')}
+												id="speak-button-{message.id}"
 												class="{isLastMessage || ($settings?.highContrastMode ?? false)
 													? 'visible'
 													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
 												on:click={() => {
-													editMessageHandler();
+													// 🧵 A46 · the ✕ (and the spinner) stop her voice on this reply; otherwise it plays from its start
+													if (voiceMine) {
+														stopAudio();
+													} else {
+														speak();
+													}
 												}}
 											>
-												<EditPencilIcon />
+												{#if loadingSpeech}
+													<svg
+														class="size-4 animate-spin"
+														aria-hidden="true"
+														stroke-width="1.5"
+														viewBox="0 0 24 24"
+														fill="none"
+														xmlns="http://www.w3.org/2000/svg"
+													>
+														<path
+															d="M21.8883 13.5C21.1645 18.3113 17.013 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C16.1006 2 19.6248 4.46819 21.1679 8"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+														<path
+															d="M17 8H21.4C21.7314 8 22 7.73137 22 7.4V3"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+													</svg>
+												{:else if speaking}
+													<svg
+														class="size-4"
+														aria-hidden="true"
+														viewBox="0 0 24 24"
+														stroke-width="1.5"
+														fill="none"
+														xmlns="http://www.w3.org/2000/svg"
+													>
+														<path
+															d="M18 14L20.0005 12M22 10L20.0005 12M20.0005 12L18 10M20.0005 12L22 14"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+														<path
+															d="M2 13.8571V10.1429C2 9.03829 2.89543 8.14286 4 8.14286H6.9C7.09569 8.14286 7.28708 8.08544 7.45046 7.97772L13.4495 4.02228C14.1144 3.5839 15 4.06075 15 4.85714V19.1429C15 19.9392 14.1144 20.4161 13.4495 19.9777L7.45046 16.0223C7.28708 15.9146 7.09569 15.8571 6.9 15.8571H4C2.89543 15.8571 2 14.9617 2 13.8571Z"
+															stroke="currentColor"
+														/>
+													</svg>
+												{:else}
+													<svg
+														class="size-4"
+														aria-hidden="true"
+														viewBox="0 0 24 24"
+														stroke-width="1.5"
+														fill="none"
+														xmlns="http://www.w3.org/2000/svg"
+													>
+														<path
+															d="M1 13.8571V10.1429C1 9.03829 1.89543 8.14286 3 8.14286H5.9C6.09569 8.14286 6.28708 8.08544 6.45046 7.97772L12.4495 4.02228C13.1144 3.5839 14 4.06075 14 4.85714V19.1429C14 19.9392 13.1144 20.4161 12.4495 19.9777L6.45046 16.0223C6.28708 15.9146 6.09569 15.8571 5.9 15.8571H3C1.89543 15.8571 1 14.9617 1 13.8571Z"
+															stroke="currentColor"
+														/>
+														<path
+															d="M17.5 7.5C17.5 7.5 19 9 19 11.5C19 14 17.5 15.5 17.5 15.5"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+														<path
+															d="M20.5 4.5C20.5 4.5 23 7 23 11.5C23 16 20.5 18.5 20.5 18.5"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+													</svg>
+												{/if}
 											</button>
 										</Tooltip>
-									{/if}
-								{/if}
-
-								<Tooltip content={$i18n.t('Copy')} placement="bottom">
-									<button
-										aria-label={$i18n.t('Copy')}
-										class="{isLastMessage || ($settings?.highContrastMode ?? false)
-											? 'visible'
-											: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition copy-response-button"
-										on:click={() => {
-											copyToClipboard(voiceShown(visibleResponseContent)); // 🎙️ A51 · her words, never her tags
-										}}
-									>
-										<CopyIcon />
-									</button>
-								</Tooltip>
-
-								{#if !readOnly && !pickOpen}
-									<!-- 🖐️ A59 · set this reply aside from what Petal receives, or bring it back (never inside an open pick) -->
-									<PetalEye {chatId} messageId={message.id}
-										reveal={isLastMessage || ($settings?.highContrastMode ?? false) ? 'visible' : 'hover-reveal'} />
-								{/if}
-
-								{#if !readOnly && !speakerByName && ($user?.role === 'admin' || ($user?.permissions?.chat?.tts ?? true))}
-									<Tooltip content={$i18n.t('Read Aloud')} placement="bottom">
-										<button
-											aria-label={$i18n.t('Read Aloud')}
-											id="speak-button-{message.id}"
-											class="{isLastMessage || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
-											on:click={() => {
-												// 🧵 A46 · the ✕ (and the spinner) stop her voice on this reply; otherwise it plays from its start
-												if (voiceMine) {
-													stopAudio();
-												} else {
-													speak();
-												}
-											}}
-										>
-											{#if loadingSpeech}
-												<svg
-													class="size-4 animate-spin"
-													aria-hidden="true"
-													stroke-width="1.5"
-													viewBox="0 0 24 24"
-													fill="none"
-													xmlns="http://www.w3.org/2000/svg"
-												>
-													<path
-														d="M21.8883 13.5C21.1645 18.3113 17.013 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C16.1006 2 19.6248 4.46819 21.1679 8"
-														stroke="currentColor"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-													<path
-														d="M17 8H21.4C21.7314 8 22 7.73137 22 7.4V3"
-														stroke="currentColor"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-												</svg>
-											{:else if speaking}
-												<svg
-													class="size-4"
-													aria-hidden="true"
-													viewBox="0 0 24 24"
-													stroke-width="1.5"
-													fill="none"
-													xmlns="http://www.w3.org/2000/svg"
-												>
-													<path
-														d="M18 14L20.0005 12M22 10L20.0005 12M20.0005 12L18 10M20.0005 12L22 14"
-														stroke="currentColor"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-													<path
-														d="M2 13.8571V10.1429C2 9.03829 2.89543 8.14286 4 8.14286H6.9C7.09569 8.14286 7.28708 8.08544 7.45046 7.97772L13.4495 4.02228C14.1144 3.5839 15 4.06075 15 4.85714V19.1429C15 19.9392 14.1144 20.4161 13.4495 19.9777L7.45046 16.0223C7.28708 15.9146 7.09569 15.8571 6.9 15.8571H4C2.89543 15.8571 2 14.9617 2 13.8571Z"
-														stroke="currentColor"
-													/>
-												</svg>
-											{:else}
-												<svg
-													class="size-4"
-													aria-hidden="true"
-													viewBox="0 0 24 24"
-													stroke-width="1.5"
-													fill="none"
-													xmlns="http://www.w3.org/2000/svg"
-												>
-													<path
-														d="M1 13.8571V10.1429C1 9.03829 1.89543 8.14286 3 8.14286H5.9C6.09569 8.14286 6.28708 8.08544 6.45046 7.97772L12.4495 4.02228C13.1144 3.5839 14 4.06075 14 4.85714V19.1429C14 19.9392 13.1144 20.4161 12.4495 19.9777L6.45046 16.0223C6.28708 15.9146 6.09569 15.8571 5.9 15.8571H3C1.89543 15.8571 1 14.9617 1 13.8571Z"
-														stroke="currentColor"
-													/>
-													<path
-														d="M17.5 7.5C17.5 7.5 19 9 19 11.5C19 14 17.5 15.5 17.5 15.5"
-														stroke="currentColor"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-													<path
-														d="M20.5 4.5C20.5 4.5 23 7 23 11.5C23 16 20.5 18.5 20.5 18.5"
-														stroke="currentColor"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-												</svg>
-											{/if}
-										</button>
-									</Tooltip>
+									</span>
 								{/if}
 
 
 								{#if $spokenMessages.has(message.id)}
-									<Tooltip content={$i18n.t('Flag voice')} placement="bottom">
-										<button
-											aria-label={$i18n.t('Flag voice')}
-											class="{isLastMessage || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition {flaggingVoice
-												? 'opacity-50'
-												: ''}"
-											on:click={flagVoice}
-										>
-											<svg
-												class="size-4"
-												aria-hidden="true"
-												viewBox="0 0 24 24"
-												stroke-width="1.5"
-												fill="none"
-												xmlns="http://www.w3.org/2000/svg"
+									<span class="petal-row-act" data-row-act="flag" data-row-in={rowIn('flag')}>
+										<Tooltip content={$i18n.t('Flag voice')} placement="bottom">
+											<button
+												aria-label={$i18n.t('Flag voice')}
+												class="{isLastMessage || ($settings?.highContrastMode ?? false)
+													? 'visible'
+													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition {flaggingVoice
+													? 'opacity-50'
+													: ''}"
+												on:click={flagVoice}
 											>
-												<path d="M5 21V4" stroke="currentColor" stroke-linecap="round" />
-												<path
-													d="M5 4.5C8 2.5 10.5 6 13.5 4.5C15.5 3.5 17.5 3.5 19 4.5V13.5C17.5 12.5 15.5 12.5 13.5 13.5C10.5 15 8 11.5 5 13.5"
-													stroke="currentColor"
-													stroke-linejoin="round"
-												/>
-											</svg>
-										</button>
-									</Tooltip>
-								{/if}
-
-								{#if $user?.role === 'admin' && message.done}
-									<Tooltip
-										content={mark?.climax
-											? `🌊 climax${mark.climax.quality ? ` · ${mark.climax.quality}` : ''} · tap for the ✧ menu`
-											: mark?.orbit
-												? `✧ orbit · ${mark.orbit.outcome ?? 'open'} · tap for the ✧ menu`
-												: vowBrakes($markersNow?.vow, markMoment(message.timestamp) ?? nowS())
-													? `🔥 your ${$markersNow?.vow?.vow ?? ''} vow holds today's ✧ and 🌊`
-													: marksSaved
-														? '✧ an orbit · one tap'
-														: '✧ an orbit · kept without a link (temp chat)'}
-										placement="bottom"
-									>
-										<button
-											bind:this={orbitBtn}
-											aria-label="Orbit"
-											aria-pressed={!!(mark?.orbit || mark?.climax)}
-											aria-expanded={orbitMenu}
-											class="{isLastMessage || mark || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 rounded-lg transition hover:bg-black/5 dark:hover:bg-white/5 dark:hover:text-gray-400 hover:text-gray-600 {orbitBusy
-												? 'opacity-50'
-												: ''}"
-											on:click={tapOrbit}
-										>
-											{#if mark?.climax && !mark?.orbit}
-												<span
-													class="text-[0.95rem] leading-none"
-													style="font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif"
-													aria-hidden="true">🌊</span
-												>
-											{:else}
 												<svg
 													class="size-4"
 													aria-hidden="true"
@@ -1434,29 +1472,83 @@
 													fill="none"
 													xmlns="http://www.w3.org/2000/svg"
 												>
-													{#if mark?.orbit}
-														<defs>
-															<linearGradient id="petal-orbit-{message.id}" x1="0" y1="0" x2="1" y2="1">
-																<stop offset="0" stop-color="var(--candy-light, #f9c6dc)" />
-																<stop offset="0.48" stop-color="var(--candy, #f472b6)" />
-																<stop offset="1" stop-color="var(--iris, #a873f0)" />
-															</linearGradient>
-														</defs>
-													{/if}
+													<path d="M5 21V4" stroke="currentColor" stroke-linecap="round" />
 													<path
-														d="M12 2.5C12.7 7.8 16.2 11.3 21.5 12C16.2 12.7 12.7 16.2 12 21.5C11.3 16.2 7.8 12.7 2.5 12C7.8 11.3 11.3 7.8 12 2.5Z"
-														stroke={mark?.orbit ? `url(#petal-orbit-${message.id})` : 'currentColor'}
-														fill={mark?.orbit && mark.orbit.outcome !== null ? `url(#petal-orbit-${message.id})` : 'none'}
+														d="M5 4.5C8 2.5 10.5 6 13.5 4.5C15.5 3.5 17.5 3.5 19 4.5V13.5C17.5 12.5 15.5 12.5 13.5 13.5C10.5 15 8 11.5 5 13.5"
+														stroke="currentColor"
 														stroke-linejoin="round"
 													/>
-													<path d="M19 3.5V6.5M17.5 5H20.5" stroke="currentColor" stroke-linecap="round" />
 												</svg>
-											{/if}
-										</button>
-									</Tooltip>
+											</button>
+										</Tooltip>
+									</span>
+								{/if}
+
+								{#if $user?.role === 'admin' && message.done}
+									<span class="petal-row-act" data-row-act="orbit" data-row-in={rowIn('orbit')}>
+										<Tooltip
+											content={mark?.climax
+												? `🌊 climax${mark.climax.quality ? ` · ${mark.climax.quality}` : ''} · tap for the ✧ menu`
+												: mark?.orbit
+													? `✧ orbit · ${mark.orbit.outcome ?? 'open'} · tap for the ✧ menu`
+													: vowBrakes($markersNow?.vow, markMoment(message.timestamp) ?? nowS())
+														? `🔥 your ${$markersNow?.vow?.vow ?? ''} vow holds today's ✧ and 🌊`
+														: marksSaved
+															? '✧ an orbit · one tap'
+															: '✧ an orbit · kept without a link (temp chat)'}
+											placement="bottom"
+										>
+											<button
+												bind:this={orbitBtn}
+												aria-label="Orbit"
+												aria-pressed={!!(mark?.orbit || mark?.climax)}
+												aria-expanded={orbitMenu}
+												class="{isLastMessage || mark || ($settings?.highContrastMode ?? false)
+													? 'visible'
+													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 rounded-lg transition hover:bg-black/5 dark:hover:bg-white/5 dark:hover:text-gray-400 hover:text-gray-600 {orbitBusy
+													? 'opacity-50'
+													: ''}"
+												on:click={tapOrbit}
+											>
+												{#if mark?.climax && !mark?.orbit}
+													<span
+														class="text-[0.95rem] leading-none"
+														style="font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif"
+														aria-hidden="true">🌊</span
+													>
+												{:else}
+													<svg
+														class="size-4"
+														aria-hidden="true"
+														viewBox="0 0 24 24"
+														stroke-width="1.5"
+														fill="none"
+														xmlns="http://www.w3.org/2000/svg"
+													>
+														{#if mark?.orbit}
+															<defs>
+																<linearGradient id="petal-orbit-{message.id}" x1="0" y1="0" x2="1" y2="1">
+																	<stop offset="0" stop-color="var(--candy-light, #f9c6dc)" />
+																	<stop offset="0.48" stop-color="var(--candy, #f472b6)" />
+																	<stop offset="1" stop-color="var(--iris, #a873f0)" />
+																</linearGradient>
+															</defs>
+														{/if}
+														<path
+															d="M12 2.5C12.7 7.8 16.2 11.3 21.5 12C16.2 12.7 12.7 16.2 12 21.5C11.3 16.2 7.8 12.7 2.5 12C7.8 11.3 11.3 7.8 12 2.5Z"
+															stroke={mark?.orbit ? `url(#petal-orbit-${message.id})` : 'currentColor'}
+															fill={mark?.orbit && mark.orbit.outcome !== null ? `url(#petal-orbit-${message.id})` : 'none'}
+															stroke-linejoin="round"
+														/>
+														<path d="M19 3.5V6.5M17.5 5H20.5" stroke="currentColor" stroke-linecap="round" />
+													</svg>
+												{/if}
+											</button>
+										</Tooltip>
+									</span>
 									{#if orbitMenu && orbitBtn}
 										<PetalOrbitMenu
-											anchor={orbitBtn}
+											anchor={rowIn('orbit') === 'more' && moreBtn ? moreBtn : orbitBtn}
 											{chatId}
 											messageId={message.id}
 											marks={mark}
@@ -1469,31 +1561,33 @@
 								{/if}
 
 								{#if $user?.role === 'admin' && message.done}
-									<Tooltip content="👁 what Petal received" placement="bottom">
-										<button
-											aria-label="What Petal received"
-											class="{isLastMessage || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition"
-											on:click={() => (eyesOpen = true)}
-										>
-											<svg
-												class="size-4"
-												aria-hidden="true"
-												viewBox="0 0 24 24"
-												stroke-width="1.5"
-												fill="none"
-												xmlns="http://www.w3.org/2000/svg"
+									<span class="petal-row-act" data-row-act="eyes" data-row-in={rowIn('eyes')}>
+										<Tooltip content="👁 what Petal received" placement="bottom">
+											<button
+												aria-label="What Petal received"
+												class="{isLastMessage || ($settings?.highContrastMode ?? false)
+													? 'visible'
+													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition"
+												on:click={() => (eyesOpen = true)}
 											>
-												<path
-													d="M2.5 12C4.6 7.6 8 5.5 12 5.5C16 5.5 19.4 7.6 21.5 12C19.4 16.4 16 18.5 12 18.5C8 18.5 4.6 16.4 2.5 12Z"
-													stroke="currentColor"
-													stroke-linejoin="round"
-												/>
-												<circle cx="12" cy="12" r="3.25" stroke="currentColor" />
-											</svg>
-										</button>
-									</Tooltip>
+												<svg
+													class="size-4"
+													aria-hidden="true"
+													viewBox="0 0 24 24"
+													stroke-width="1.5"
+													fill="none"
+													xmlns="http://www.w3.org/2000/svg"
+												>
+													<path
+														d="M2.5 12C4.6 7.6 8 5.5 12 5.5C16 5.5 19.4 7.6 21.5 12C19.4 16.4 16 18.5 12 18.5C8 18.5 4.6 16.4 2.5 12Z"
+														stroke="currentColor"
+														stroke-linejoin="round"
+													/>
+													<circle cx="12" cy="12" r="3.25" stroke="currentColor" />
+												</svg>
+											</button>
+										</Tooltip>
+									</span>
 									{#if eyesOpen}
 										<PetalEyes
 											{chatId}
@@ -1514,22 +1608,24 @@
 								<!-- 🔁 A62 · replay this reply on the names she picks (admin) · never inside an open pick (its stamp says
 								     what it wore) · never in a shared view -->
 								{#if $user?.role === 'admin' && message.done && replayStamp && !pickOpen && !readOnly}
-									<Tooltip content="🔁 replay on…" placement="bottom">
-										<button
-											aria-label="Replay on"
-											data-petal-replay-open
-											class="{isLastMessage || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition"
-											on:click={() => (replayOpen = true)}
-										>
-											<svg class="size-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-												<path d="M4.6 12.4A7.4 7.4 0 1 0 6.8 6.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-												<path d="M4.4 4.6v3.3h3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-												<path d="M10.4 9.3v5.4l4.4-2.7z" fill="currentColor" />
-											</svg>
-										</button>
-									</Tooltip>
+									<span class="petal-row-act" data-row-act="replay" data-row-in={rowIn('replay')}>
+										<Tooltip content="🔁 replay on…" placement="bottom">
+											<button
+												aria-label="Replay on"
+												data-petal-replay-open
+												class="{isLastMessage || ($settings?.highContrastMode ?? false)
+													? 'visible'
+													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition"
+												on:click={() => (replayOpen = true)}
+											>
+												<svg class="size-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+													<path d="M4.6 12.4A7.4 7.4 0 1 0 6.8 6.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+													<path d="M4.4 4.6v3.3h3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+													<path d="M10.4 9.3v5.4l4.4-2.7z" fill="currentColor" />
+												</svg>
+											</button>
+										</Tooltip>
+									</span>
 									{#if replayOpen}
 										<PetalReplay
 											stamp={replayStamp}
@@ -1563,257 +1659,101 @@
 										)
 										.join('\n')}
 									<span id="usage-{message.id}" hidden>{usage}</span>
-									<Tooltip
-										content={`<pre>${sanitizeResponseContent(usage)}</pre>`}
-										allowHTML={true}
-										placement="bottom"
-									>
-										<button
-											aria-label={$i18n.t('Info')}
-											aria-describedby="usage-{message.id}"
-											class=" {isLastMessage || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition whitespace-pre-wrap"
-											on:click={() => {
-												console.log(message);
-											}}
-											id="info-{message.id}"
+									<span class="petal-row-act" data-row-act="info" data-row-in={rowIn('info')}>
+										<Tooltip
+											content={`<pre>${sanitizeResponseContent(usage)}</pre>`}
+											allowHTML={true}
+											placement="bottom"
 										>
-											<svg
-												class="size-4"
-												aria-hidden="true"
-												stroke-width="1.5"
-												viewBox="0 0 24 24"
-												fill="none"
-												xmlns="http://www.w3.org/2000/svg"
+											<button
+												aria-label={$i18n.t('Info')}
+												aria-describedby="usage-{message.id}"
+												class=" {isLastMessage || ($settings?.highContrastMode ?? false)
+													? 'visible'
+													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition whitespace-pre-wrap"
+												on:click={() => {
+													console.log(message);
+												}}
+												id="info-{message.id}"
 											>
-												<path
-													d="M12 11.5V16.5"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-												<path
-													d="M12 7.51L12.01 7.49889"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-												<path
-													d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-											</svg>
-										</button>
-									</Tooltip>
+												<svg
+													class="size-4"
+													aria-hidden="true"
+													stroke-width="1.5"
+													viewBox="0 0 24 24"
+													fill="none"
+													xmlns="http://www.w3.org/2000/svg"
+												>
+													<path
+														d="M12 11.5V16.5"
+														stroke="currentColor"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+													/>
+													<path
+														d="M12 7.51L12.01 7.49889"
+														stroke="currentColor"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+													/>
+													<path
+														d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"
+														stroke="currentColor"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+													/>
+												</svg>
+											</button>
+										</Tooltip>
+									</span>
 								{/if}
 
 								{#if $user && message.done && forkHandler && ($user?.role === 'admin' || ($user?.permissions?.chat?.import ?? true)) && $visibleControls['chat.fork']}
-									<Tooltip content={$i18n.t('Fork chat')} placement="bottom">
-										<button
-											aria-label={$i18n.t('Fork chat')}
-											class="{isLastMessage || ($settings?.highContrastMode ?? false)
-												? 'visible'
-												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
-											on:click={() => {
-												forkHandler?.(message.id);
-											}}
-										>
-											<svg
-												class="size-4 -scale-x-100 -scale-y-100 -rotate-90"
-												aria-hidden="true"
-												viewBox="0 0 24 24"
-												stroke-width="1.5"
-												fill="none"
-												xmlns="http://www.w3.org/2000/svg"
-											>
-												<path
-													d="M17 7C18.1046 7 19 6.10457 19 5C19 3.89543 18.1046 3 17 3C15.8954 3 15 3.89543 15 5C15 6.10457 15.8954 7 17 7Z"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-												<path
-													d="M7 7C8.10457 7 9 6.10457 9 5C9 3.89543 8.10457 3 7 3C5.89543 3 5 3.89543 5 5C5 6.10457 5.89543 7 7 7Z"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-												<path
-													d="M7 21C8.10457 21 9 20.1046 9 19C9 17.8954 8.10457 17 7 17C5.89543 17 5 17.8954 5 19C5 20.1046 5.89543 21 7 21Z"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-												<path
-													d="M7 7V17"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-												<path
-													d="M17 7V8C17 10.5 15 11 15 11L9 13C9 13 7 13.5 7 16V17"
-													stroke="currentColor"
-													stroke-linecap="round"
-													stroke-linejoin="round"
-												/>
-											</svg>
-										</button>
-									</Tooltip>
-								{/if}
-
-								{#if (!readOnly && (!message.user_id || message.user_id === $user?.id)) || (writeAccess && message.user_id === $user?.id)}
-									{#if !pickOpen && !readOnly && !isTemporaryChatId(chatId) && ($config?.features.enable_message_rating ?? true) && ($user?.role === 'admin' || ($user?.permissions?.chat?.rate_response ?? true))}
-										<Tooltip
-											content={(thumbRating ?? '').toString() === '1' && thumbMark?.state === 'failed'
-												? $i18n.t('Not saved yet · tap to try again')
-												: $i18n.t('Good Response')}
-											placement="bottom"
-										>
+									<span class="petal-row-act" data-row-act="fork" data-row-in={rowIn('fork')}>
+										<Tooltip content={$i18n.t('Fork chat')} placement="bottom">
 											<button
-												aria-label={$i18n.t('Good Response')}
-												class="{isLastMessage || ($settings?.highContrastMode ?? false)
-													? 'visible'
-													: 'hover-reveal'} relative inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg {(
-													thumbRating ?? ''
-												).toString() === '1'
-													? 'bg-base-100 dark:bg-base-800'
-													: ''} dark:hover:text-base-400 hover:text-base-600 transition"
-												on:click={(e) => {
-													e.stopPropagation();
-													feedbackHandler(1);
-													afterFrame(() =>
-														afterFrame(() =>
-															document
-																.getElementById(`message-feedback-${message.id}`)
-																?.scrollIntoView()
-														)
-													);
-												}}
-											>
-												<svg
-													class="size-4"
-													aria-hidden="true"
-													stroke-width="1.5"
-													viewBox="0 0 24 24"
-													fill="none"
-													xmlns="http://www.w3.org/2000/svg"
-												>
-													<path
-														d="M16.4724 20H4.1C3.76863 20 3.5 19.7314 3.5 19.4V9.6C3.5 9.26863 3.76863 9 4.1 9H6.86762C7.57015 9 8.22116 8.6314 8.5826 8.02899L11.293 3.51161C11.8779 2.53688 13.2554 2.44422 13.9655 3.33186C14.3002 3.75025 14.4081 4.30635 14.2541 4.81956L13.2317 8.22759C13.1162 8.61256 13.4045 9 13.8064 9H18.3815C19.7002 9 20.658 10.254 20.311 11.5262L18.4019 18.5262C18.1646 19.3964 17.3743 20 16.4724 20Z"
-														stroke="currentColor"
-														stroke-linecap="round"
-													/>
-													<path
-														d="M7 20L7 9"
-														stroke="currentColor"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-												</svg>
-												{#if (thumbRating ?? '').toString() === '1' && thumbMark && thumbMark.state !== 'saved'}
-													<!-- 👍🏻 A23 · the quiet mark: a dot while a slow save is on its way, a ring if it couldn't land -->
-													<span
-														class="petal-thumb-mark"
-														data-thumb-state={thumbMark.state}
-														aria-hidden="true"
-														out:fade={{ duration: 250 }}
-													></span>
-													{#if thumbMark.state === 'failed'}
-														<span class="sr-only">{$i18n.t('Not saved yet · tap to try again')}</span>
-													{/if}
-												{/if}
-											</button>
-										</Tooltip>
-
-										<Tooltip
-											content={(thumbRating ?? '').toString() === '-1' && thumbMark?.state === 'failed'
-												? $i18n.t('Not saved yet · tap to try again')
-												: $i18n.t('Bad Response')}
-											placement="bottom"
-										>
-											<button
-												aria-label={$i18n.t('Bad Response')}
-												class="{isLastMessage || ($settings?.highContrastMode ?? false)
-													? 'visible'
-													: 'hover-reveal'} relative inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg {(
-													thumbRating ?? ''
-												).toString() === '-1'
-													? 'bg-base-100 dark:bg-base-800'
-													: ''} dark:hover:text-base-400 hover:text-base-600 transition"
-												on:click={(e) => {
-													e.stopPropagation();
-													feedbackHandler(-1);
-													afterFrame(() =>
-														afterFrame(() =>
-															document
-																.getElementById(`message-feedback-${message.id}`)
-																?.scrollIntoView()
-														)
-													);
-												}}
-											>
-												<svg
-													class="size-4"
-													aria-hidden="true"
-													stroke-width="1.5"
-													viewBox="0 0 24 24"
-													fill="none"
-													xmlns="http://www.w3.org/2000/svg"
-												>
-													<path
-														d="M16.4724 3.5H4.1C3.76863 3.5 3.5 3.76863 3.5 4.1V13.9C3.5 14.2314 3.76863 14.5 4.1 14.5H6.86762C7.57015 14.5 8.22116 14.8686 8.5826 15.471L11.293 19.9884C11.8779 20.9631 13.2554 21.0558 13.9655 20.1681C14.3002 19.7497 14.4081 19.1937 14.2541 18.6804L13.2317 15.2724C13.1162 14.8874 13.4045 14.5 13.8064 14.5H18.3815C19.7002 14.5 20.658 13.246 20.311 11.9738L18.4019 4.97376C18.1646 4.10364 17.3743 3.5 16.4724 3.5Z"
-														stroke="currentColor"
-														stroke-linecap="round"
-													/>
-													<path
-														d="M7 14.5L7 3.5"
-														stroke="currentColor"
-														stroke-linecap="round"
-														stroke-linejoin="round"
-													/>
-												</svg>
-												{#if (thumbRating ?? '').toString() === '-1' && thumbMark && thumbMark.state !== 'saved'}
-													<!-- 👍🏻 A23 · the quiet mark: a dot while a slow save is on its way, a ring if it couldn't land -->
-													<span
-														class="petal-thumb-mark"
-														data-thumb-state={thumbMark.state}
-														aria-hidden="true"
-														out:fade={{ duration: 250 }}
-													></span>
-													{#if thumbMark.state === 'failed'}
-														<span class="sr-only">{$i18n.t('Not saved yet · tap to try again')}</span>
-													{/if}
-												{/if}
-											</button>
-										</Tooltip>
-									{/if}
-
-									{#if !pickOpen && !streamed && canBranch && isLastMessage && ($user?.role === 'admin' || ($user?.permissions?.chat?.continue_response ?? true))}
-										<Tooltip content={$i18n.t('Continue Response')} placement="bottom">
-											<button
-												aria-label={$i18n.t('Continue Response')}
-												type="button"
-												id="continue-response-button"
+												aria-label={$i18n.t('Fork chat')}
 												class="{isLastMessage || ($settings?.highContrastMode ?? false)
 													? 'visible'
 													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
 												on:click={() => {
-													continueResponse(message);
+													forkHandler?.(message.id);
 												}}
 											>
 												<svg
-													class="size-4"
+													class="size-4 -scale-x-100 -scale-y-100 -rotate-90"
 													aria-hidden="true"
-													stroke-width="1.5"
 													viewBox="0 0 24 24"
+													stroke-width="1.5"
 													fill="none"
 													xmlns="http://www.w3.org/2000/svg"
 												>
 													<path
-														d="M6.90588 4.53682C6.50592 4.2998 6 4.58808 6 5.05299V18.947C6 19.4119 6.50592 19.7002 6.90588 19.4632L18.629 12.5162C19.0211 12.2838 19.0211 11.7162 18.629 11.4838L6.90588 4.53682Z"
+														d="M17 7C18.1046 7 19 6.10457 19 5C19 3.89543 18.1046 3 17 3C15.8954 3 15 3.89543 15 5C15 6.10457 15.8954 7 17 7Z"
+														stroke="currentColor"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+													/>
+													<path
+														d="M7 7C8.10457 7 9 6.10457 9 5C9 3.89543 8.10457 3 7 3C5.89543 3 5 3.89543 5 5C5 6.10457 5.89543 7 7 7Z"
+														stroke="currentColor"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+													/>
+													<path
+														d="M7 21C8.10457 21 9 20.1046 9 19C9 17.8954 8.10457 17 7 17C5.89543 17 5 17.8954 5 19C5 20.1046 5.89543 21 7 21Z"
+														stroke="currentColor"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+													/>
+													<path
+														d="M7 7V17"
+														stroke="currentColor"
+														stroke-linecap="round"
+														stroke-linejoin="round"
+													/>
+													<path
+														d="M17 7V8C17 10.5 15 11 15 11L9 13C9 13 7 13.5 7 16V17"
 														stroke="currentColor"
 														stroke-linecap="round"
 														stroke-linejoin="round"
@@ -1821,51 +1761,266 @@
 												</svg>
 											</button>
 										</Tooltip>
+									</span>
+								{/if}
+
+								{#if (!readOnly && (!message.user_id || message.user_id === $user?.id)) || (writeAccess && message.user_id === $user?.id)}
+									{#if !pickOpen && !readOnly && !isTemporaryChatId(chatId) && ($config?.features.enable_message_rating ?? true) && ($user?.role === 'admin' || ($user?.permissions?.chat?.rate_response ?? true))}
+										<span class="petal-row-act" data-row-act="thumbs" data-row-in={rowIn('thumbs')}>
+											<Tooltip
+												content={(thumbRating ?? '').toString() === '1' && thumbMark?.state === 'failed'
+													? $i18n.t('Not saved yet · tap to try again')
+													: $i18n.t('Good Response')}
+												placement="bottom"
+											>
+												<button
+													aria-label={$i18n.t('Good Response')}
+													class="{isLastMessage || ($settings?.highContrastMode ?? false)
+														? 'visible'
+														: 'hover-reveal'} relative inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg {(
+														thumbRating ?? ''
+													).toString() === '1'
+														? 'bg-base-100 dark:bg-base-800'
+														: ''} dark:hover:text-base-400 hover:text-base-600 transition"
+													on:click={(e) => {
+														e.stopPropagation();
+														feedbackHandler(1);
+														afterFrame(() =>
+															afterFrame(() =>
+																document
+																	.getElementById(`message-feedback-${message.id}`)
+																	?.scrollIntoView()
+															)
+														);
+													}}
+												>
+													<svg
+														class="size-4"
+														aria-hidden="true"
+														stroke-width="1.5"
+														viewBox="0 0 24 24"
+														fill="none"
+														xmlns="http://www.w3.org/2000/svg"
+													>
+														<path
+															d="M16.4724 20H4.1C3.76863 20 3.5 19.7314 3.5 19.4V9.6C3.5 9.26863 3.76863 9 4.1 9H6.86762C7.57015 9 8.22116 8.6314 8.5826 8.02899L11.293 3.51161C11.8779 2.53688 13.2554 2.44422 13.9655 3.33186C14.3002 3.75025 14.4081 4.30635 14.2541 4.81956L13.2317 8.22759C13.1162 8.61256 13.4045 9 13.8064 9H18.3815C19.7002 9 20.658 10.254 20.311 11.5262L18.4019 18.5262C18.1646 19.3964 17.3743 20 16.4724 20Z"
+															stroke="currentColor"
+															stroke-linecap="round"
+														/>
+														<path
+															d="M7 20L7 9"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+													</svg>
+													{#if (thumbRating ?? '').toString() === '1' && thumbMark && thumbMark.state !== 'saved'}
+														<!-- 👍🏻 A23 · the quiet mark: a dot while a slow save is on its way, a ring if it couldn't land -->
+														<span
+															class="petal-thumb-mark"
+															data-thumb-state={thumbMark.state}
+															aria-hidden="true"
+															out:fade={{ duration: 250 }}
+														></span>
+														{#if thumbMark.state === 'failed'}
+															<span class="sr-only">{$i18n.t('Not saved yet · tap to try again')}</span>
+														{/if}
+													{/if}
+												</button>
+											</Tooltip>
+
+											<Tooltip
+												content={(thumbRating ?? '').toString() === '-1' && thumbMark?.state === 'failed'
+													? $i18n.t('Not saved yet · tap to try again')
+													: $i18n.t('Bad Response')}
+												placement="bottom"
+											>
+												<button
+													aria-label={$i18n.t('Bad Response')}
+													class="{isLastMessage || ($settings?.highContrastMode ?? false)
+														? 'visible'
+														: 'hover-reveal'} relative inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg {(
+														thumbRating ?? ''
+													).toString() === '-1'
+														? 'bg-base-100 dark:bg-base-800'
+														: ''} dark:hover:text-base-400 hover:text-base-600 transition"
+													on:click={(e) => {
+														e.stopPropagation();
+														feedbackHandler(-1);
+														afterFrame(() =>
+															afterFrame(() =>
+																document
+																	.getElementById(`message-feedback-${message.id}`)
+																	?.scrollIntoView()
+															)
+														);
+													}}
+												>
+													<svg
+														class="size-4"
+														aria-hidden="true"
+														stroke-width="1.5"
+														viewBox="0 0 24 24"
+														fill="none"
+														xmlns="http://www.w3.org/2000/svg"
+													>
+														<path
+															d="M16.4724 3.5H4.1C3.76863 3.5 3.5 3.76863 3.5 4.1V13.9C3.5 14.2314 3.76863 14.5 4.1 14.5H6.86762C7.57015 14.5 8.22116 14.8686 8.5826 15.471L11.293 19.9884C11.8779 20.9631 13.2554 21.0558 13.9655 20.1681C14.3002 19.7497 14.4081 19.1937 14.2541 18.6804L13.2317 15.2724C13.1162 14.8874 13.4045 14.5 13.8064 14.5H18.3815C19.7002 14.5 20.658 13.246 20.311 11.9738L18.4019 4.97376C18.1646 4.10364 17.3743 3.5 16.4724 3.5Z"
+															stroke="currentColor"
+															stroke-linecap="round"
+														/>
+														<path
+															d="M7 14.5L7 3.5"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+													</svg>
+													{#if (thumbRating ?? '').toString() === '-1' && thumbMark && thumbMark.state !== 'saved'}
+														<!-- 👍🏻 A23 · the quiet mark: a dot while a slow save is on its way, a ring if it couldn't land -->
+														<span
+															class="petal-thumb-mark"
+															data-thumb-state={thumbMark.state}
+															aria-hidden="true"
+															out:fade={{ duration: 250 }}
+														></span>
+														{#if thumbMark.state === 'failed'}
+															<span class="sr-only">{$i18n.t('Not saved yet · tap to try again')}</span>
+														{/if}
+													{/if}
+												</button>
+											</Tooltip>
+										</span>
+									{/if}
+
+									{#if !pickOpen && !streamed && canBranch && isLastMessage && ($user?.role === 'admin' || ($user?.permissions?.chat?.continue_response ?? true))}
+										<span class="petal-row-act" data-row-act="continue" data-row-in={rowIn('continue')}>
+											<Tooltip content={$i18n.t('Continue Response')} placement="bottom">
+												<button
+													aria-label={$i18n.t('Continue Response')}
+													type="button"
+													id="continue-response-button"
+													class="{isLastMessage || ($settings?.highContrastMode ?? false)
+														? 'visible'
+														: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+													on:click={() => {
+														continueResponse(message);
+													}}
+												>
+													<svg
+														class="size-4"
+														aria-hidden="true"
+														stroke-width="1.5"
+														viewBox="0 0 24 24"
+														fill="none"
+														xmlns="http://www.w3.org/2000/svg"
+													>
+														<path
+															d="M6.90588 4.53682C6.50592 4.2998 6 4.58808 6 5.05299V18.947C6 19.4119 6.50592 19.7002 6.90588 19.4632L18.629 12.5162C19.0211 12.2838 19.0211 11.7162 18.629 11.4838L6.90588 4.53682Z"
+															stroke="currentColor"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+														/>
+													</svg>
+												</button>
+											</Tooltip>
+										</span>
 									{/if}
 								{/if}
 
 								{#if (!readOnly && (!message.user_id || message.user_id === $user?.id)) || writeAccess}
 									{#if !pickOpen && !streamed && ($user?.role === 'admin' || ($user?.permissions?.chat?.regenerate_response ?? true))}
-										{#if $settings?.regenerateMenu ?? true}
-											<button
-												type="button"
-												class="hidden regenerate-response-button"
-												on:click={() => {
-													showRateComment = false;
-													regenerateResponse(message);
+										<span class="petal-row-act" data-row-act="regenerate" data-row-in={rowIn('regenerate')}>
+											{#if $settings?.regenerateMenu ?? true}
+												<button
+													type="button"
+													class="hidden regenerate-response-button"
+													on:click={() => {
+														showRateComment = false;
+														regenerateResponse(message);
 
-													(model?.actions ?? []).forEach((action) => {
-														dispatch('action', {
-															id: action.id,
-															event: {
-																id: 'regenerate-response',
-																data: {
-																	messageId: message.id
+														(model?.actions ?? []).forEach((action) => {
+															dispatch('action', {
+																id: action.id,
+																event: {
+																	id: 'regenerate-response',
+																	data: {
+																		messageId: message.id
+																	}
 																}
-															}
+															});
 														});
-													});
-												}}
-											/>
+													}}
+												/>
 
-											<RegenerateMenu
-												onRegenerate={(prompt = null) => {
-													showRateComment = false;
-													regenerateResponse(message, prompt);
+												<RegenerateMenu
+													onRegenerate={(prompt = null) => {
+														showRateComment = false;
+														regenerateResponse(message, prompt);
 
-													(model?.actions ?? []).forEach((action) => {
-														dispatch('action', {
-															id: action.id,
-															event: {
-																id: 'regenerate-response',
-																data: {
-																	messageId: message.id
+														(model?.actions ?? []).forEach((action) => {
+															dispatch('action', {
+																id: action.id,
+																event: {
+																	id: 'regenerate-response',
+																	data: {
+																		messageId: message.id
+																	}
 																}
-															}
+															});
 														});
-													});
-												}}
-											>
+													}}
+												>
+													<Tooltip
+														content={isAgent
+															? $i18n.t('Regenerate (file changes are not undone)')
+															: $i18n.t('Regenerate')}
+														placement="bottom"
+													>
+														<button
+															type="button"
+															aria-label={$i18n.t('Regenerate')}
+															class="{isLastMessage || ($settings?.highContrastMode ?? false)
+																? 'visible'
+																: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+														>
+															<svg
+																class="size-4"
+																aria-hidden="true"
+																stroke-width="1.5"
+																viewBox="-2 -2 28 28"
+																fill="none"
+																xmlns="http://www.w3.org/2000/svg"
+															>
+																<path
+																	d="M21.1679 8C19.6247 4.46819 16.1006 2 11.9999 2C6.81459 2 2.55104 5.94668 2.04932 11"
+																	stroke="currentColor"
+																	stroke-linecap="round"
+																	stroke-linejoin="round"
+																/>
+																<path
+																	d="M17 8H21.4C21.7314 8 22 7.73137 22 7.4V3"
+																	stroke="currentColor"
+																	stroke-linecap="round"
+																	stroke-linejoin="round"
+																/>
+																<path
+																	d="M2.88146 16C4.42458 19.5318 7.94874 22 12.0494 22C17.2347 22 21.4983 18.0533 22 13"
+																	stroke="currentColor"
+																	stroke-linecap="round"
+																	stroke-linejoin="round"
+																/>
+																<path
+																	d="M7.04932 16H2.64932C2.31795 16 2.04932 16.2686 2.04932 16.6V21"
+																	stroke="currentColor"
+																	stroke-linecap="round"
+																	stroke-linejoin="round"
+																/>
+															</svg>
+														</button>
+													</Tooltip>
+												</RegenerateMenu>
+											{:else}
 												<Tooltip
 													content={isAgent
 														? $i18n.t('Regenerate (file changes are not undone)')
@@ -1877,7 +2032,23 @@
 														aria-label={$i18n.t('Regenerate')}
 														class="{isLastMessage || ($settings?.highContrastMode ?? false)
 															? 'visible'
-															: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+															: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition regenerate-response-button"
+														on:click={() => {
+															showRateComment = false;
+															regenerateResponse(message);
+
+															(model?.actions ?? []).forEach((action) => {
+																dispatch('action', {
+																	id: action.id,
+																	event: {
+																		id: 'regenerate-response',
+																		data: {
+																			messageId: message.id
+																		}
+																	}
+																});
+															});
+														}}
 													>
 														<svg
 															class="size-4"
@@ -1914,152 +2085,118 @@
 														</svg>
 													</button>
 												</Tooltip>
-											</RegenerateMenu>
-										{:else}
-											<Tooltip
-												content={isAgent
-													? $i18n.t('Regenerate (file changes are not undone)')
-													: $i18n.t('Regenerate')}
-												placement="bottom"
-											>
-												<button
-													type="button"
-													aria-label={$i18n.t('Regenerate')}
-													class="{isLastMessage || ($settings?.highContrastMode ?? false)
-														? 'visible'
-														: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition regenerate-response-button"
-													on:click={() => {
-														showRateComment = false;
-														regenerateResponse(message);
+											{/if}
+										</span>
+									{/if}
+								{/if}
 
-														(model?.actions ?? []).forEach((action) => {
-															dispatch('action', {
-																id: action.id,
-																event: {
-																	id: 'regenerate-response',
-																	data: {
-																		messageId: message.id
-																	}
-																}
-															});
-														});
-													}}
-												>
-													<svg
-														class="size-4"
-														aria-hidden="true"
-														stroke-width="1.5"
-														viewBox="-2 -2 28 28"
-														fill="none"
-														xmlns="http://www.w3.org/2000/svg"
-													>
-														<path
-															d="M21.1679 8C19.6247 4.46819 16.1006 2 11.9999 2C6.81459 2 2.55104 5.94668 2.04932 11"
-															stroke="currentColor"
-															stroke-linecap="round"
-															stroke-linejoin="round"
-														/>
-														<path
-															d="M17 8H21.4C21.7314 8 22 7.73137 22 7.4V3"
-															stroke="currentColor"
-															stroke-linecap="round"
-															stroke-linejoin="round"
-														/>
-														<path
-															d="M2.88146 16C4.42458 19.5318 7.94874 22 12.0494 22C17.2347 22 21.4983 18.0533 22 13"
-															stroke="currentColor"
-															stroke-linecap="round"
-															stroke-linejoin="round"
-														/>
-														<path
-															d="M7.04932 16H2.64932C2.31795 16 2.04932 16.2686 2.04932 16.6V21"
-															stroke="currentColor"
-															stroke-linecap="round"
-															stroke-linejoin="round"
-														/>
-													</svg>
-												</button>
-											</Tooltip>
-										{/if}
+								<!-- 🎀 ROW-TIDY · the ⋯ at the row's end: what she keeps off the row waits in it (hers, from 💗 · per device) -->
+								{#if moreCount}
+									<Tooltip content={$i18n.t('more')} placement="bottom">
+										<button
+											bind:this={moreBtn}
+											type="button"
+											aria-label={$i18n.t('More for this reply')}
+											aria-haspopup="menu"
+											aria-expanded={moreOpen}
+											data-row-more
+											class="{isLastMessage || moreOpen || ($settings?.highContrastMode ?? false)
+												? 'visible'
+												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+											on:click={() => (moreOpen = !moreOpen)}
+										>
+											<svg class="size-4" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+												<circle cx="5.5" cy="12" r="1.6" />
+												<circle cx="12" cy="12" r="1.6" />
+												<circle cx="18.5" cy="12" r="1.6" />
+											</svg>
+										</button>
+									</Tooltip>
+									{#if moreOpen}
+										<PetalRowMore row={buttonsContainerElement} anchor={moreBtn} on:close={() => (moreOpen = false)} />
 									{/if}
 								{/if}
 
 								{#if (!readOnly && (!message.user_id || message.user_id === $user?.id)) || (writeAccess && message.user_id === $user?.id)}
 									{#each (!readOnly && model?.actions) || [] as action}
-										<Tooltip
-											content={resolveLocalizedFunction(
-												action,
-												$localizedFunctions,
-												$i18n.language
-											)}
-											placement="bottom"
-										>
-											<button
-												type="button"
-												aria-label={resolveLocalizedFunction(
+										<span class="petal-row-act" data-row-act="actions" data-row-in={rowIn('actions')}>
+											<Tooltip
+												content={resolveLocalizedFunction(
 													action,
 													$localizedFunctions,
 													$i18n.language
 												)}
-												class="{isLastMessage || ($settings?.highContrastMode ?? false)
-													? 'visible'
-													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
-												on:click={() => {
-													actionMessage(action.id, message);
-												}}
+												placement="bottom"
 											>
-												{#if action?.icon}
-													<div class="size-4">
-														<img
-															src={action.icon}
-															class="w-4 h-4 {action.icon.includes('data:image/svg')
-																? 'dark:invert-[80%]'
-																: ''}"
-															style="fill: currentColor;"
-															alt={resolveLocalizedFunction(
-																action,
-																$localizedFunctions,
-																$i18n.language
-															)}
-															draggable="false"
-														/>
-													</div>
-												{:else}
-													<Sparkles />
-												{/if}
-											</button>
-										</Tooltip>
+												<button
+													type="button"
+													aria-label={resolveLocalizedFunction(
+														action,
+														$localizedFunctions,
+														$i18n.language
+													)}
+													class="{isLastMessage || ($settings?.highContrastMode ?? false)
+														? 'visible'
+														: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+													on:click={() => {
+														actionMessage(action.id, message);
+													}}
+												>
+													{#if action?.icon}
+														<div class="size-4">
+															<img
+																src={action.icon}
+																class="w-4 h-4 {action.icon.includes('data:image/svg')
+																	? 'dark:invert-[80%]'
+																	: ''}"
+																style="fill: currentColor;"
+																alt={resolveLocalizedFunction(
+																	action,
+																	$localizedFunctions,
+																	$i18n.language
+																)}
+																draggable="false"
+															/>
+														</div>
+													{:else}
+														<Sparkles />
+													{/if}
+												</button>
+											</Tooltip>
+										</span>
 									{/each}
 
 									{#if $user?.role === 'admin' || ($user?.permissions?.chat?.delete_message ?? true)}
 										{#if (!readOnly || ($user?.role === 'admin' && $config?.features?.enable_admin_chat_access)) && (siblings.length > 1 || streamed)}
-											<Tooltip content={$i18n.t('Delete')} placement="bottom">
-												<button
-													type="button"
-													aria-label={$i18n.t('Delete')}
-													id="delete-response-button"
-													class="{isLastMessage || ($settings?.highContrastMode ?? false)
-														? 'visible'
-														: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition disabled:opacity-50 disabled:hover:bg-transparent"
-													disabled={!allowDelete}
-													on:click={(e) => {
-														if (!allowDelete) {
-															return;
-														}
-														if (e.shiftKey) {
-															deleteMessageHandler();
-														} else {
-															showDeleteConfirm = true;
-														}
-													}}
-												>
-													<TrashIcon />
-												</button>
-											</Tooltip>
+											<span class="petal-row-act" data-row-act="delete" data-row-in={rowIn('delete')}>
+												<Tooltip content={$i18n.t('Delete')} placement="bottom">
+													<button
+														type="button"
+														aria-label={$i18n.t('Delete')}
+														id="delete-response-button"
+														class="{isLastMessage || ($settings?.highContrastMode ?? false)
+															? 'visible'
+															: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition disabled:opacity-50 disabled:hover:bg-transparent"
+														disabled={!allowDelete}
+														on:click={(e) => {
+															if (!allowDelete) {
+																return;
+															}
+															if (e.shiftKey) {
+																deleteMessageHandler();
+															} else {
+																showDeleteConfirm = true;
+															}
+														}}
+													>
+														<TrashIcon />
+													</button>
+												</Tooltip>
+											</span>
 										{/if}
 									{/if}
 
-									{#if responseTimestamp}
+									{#if responseTimestamp && !rowTimeOff}
 										<Tooltip
 											className="flex self-center"
 											content={formatMessageTimestampFull(responseTimestamp * 1000, $i18n.language)}
@@ -2206,6 +2343,15 @@
 		.petal-thumb-mark[data-thumb-state='saving'] {
 			animation-duration: 1ms;
 		}
+	}
+
+	/* 🎀 ROW-TIDY · an action on the row is laid out as if its wrapper weren't there; one in ⋯ stays in the page,
+	   hidden (its keys keep working, the ⋯ menu presses it) */
+	.petal-row-act {
+		display: contents;
+	}
+	.petal-row-act[data-row-in='more'] {
+		display: none;
 	}
 
 	.buttons::-webkit-scrollbar {

@@ -5,6 +5,7 @@ the gate's story and the reply's own bytes again (closed vs open) · nothing wid
 every seed a repeat · the gate opening early said on the page · a replay brought into the chat: a sibling of the reply,
 her path where she is, until her tap on "go to it" """
 
+import json
 import sys
 from pathlib import Path
 
@@ -190,7 +191,8 @@ SCENARIOS = [
 ]
 
 try:  # her voice stays quiet here (a replay is never read aloud)
-    run(S, SCENARIOS, fresh_chat=False, storage={'petal-autoplay': 'off'})
+    run(S, SCENARIOS, fresh_chat=False, storage={'petal-autoplay': 'off',
+                                                 'petal-row-places': json.dumps({'replay': 'row'})})  # ROW-TIDY: on the row here
 finally:
     A.model_knobs()
 sys.exit(S.done())

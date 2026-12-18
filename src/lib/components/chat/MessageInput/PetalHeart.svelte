@@ -29,7 +29,8 @@
 	import { pictureLine, pinPictures, type PictureState } from '$lib/utils/petal-pictures'; // 🖼️ A58
 	import { hands, holdsLine, loadHands } from '$lib/utils/petal-hands'; // 🖐️ A59 · what she holds now
 	import { isSavedChatId } from '$lib/utils/chatId';
-	import { heartOpen, heartPins, placeSheet, togglePin, type HeartPin, type Place } from '$lib/utils/petal-heart';
+	import { heartAsk, heartOpen, heartPins, placeSheet, togglePin, type HeartPin, type Place } from '$lib/utils/petal-heart';
+	import { placeOf, resetPlaces, ROW_ACTS, rowPlaces, tallyOf, togglePlace } from '$lib/utils/petal-row'; // 🎀 ROW-TIDY
 	import { keepMode, leadOf, modeOf, modes, modeTick } from '$lib/utils/petal-mode';
 	import { askPick, pickAsked, pickAskWhy } from '$lib/utils/petal-pick';
 	import {
@@ -76,7 +77,7 @@
 
 	let btn: HTMLButtonElement;
 	let sheet: HTMLDivElement;
-	let view: 'main' | 'mode' | 'voice' | 'stream' | 'knobs' = 'main';
+	let view: 'main' | 'mode' | 'voice' | 'stream' | 'knobs' | 'row' = 'main';
 	let place: Place = { phone: false, left: 8, width: 320, bottom: 64, maxH: 480 };
 
 	$: open = $heartOpen === me;
@@ -171,8 +172,8 @@
 	const replace = () => btn && (place = placeSheet(btn, 320));
 	const rows = () => [...(sheet?.querySelectorAll<HTMLElement>('[data-petal-heart-go]') ?? [])];
 
-	const show = async () => {
-		view = 'main';
+	const show = async (first: typeof view = 'main') => {
+		view = first;
 		replace();
 		heartOpen.set(me);
 		listen();
@@ -186,6 +187,14 @@
 		if (back) btn?.focus({ preventScroll: true });
 	};
 	const toggle = () => (open ? close() : show());
+	// 🎀 ROW-TIDY · the ⋯ menu's "choose what lives on the row": the first heart she can see opens on the reply's row
+	$: if ($heartAsk) claim($heartAsk);
+	const claim = (v: string) => {
+		if (!btn || !btn.getClientRects().length) return; // a heart she can't see (a tab behind, a drawer) leaves it
+		heartAsk.set(null);
+		void show(v === 'row' ? 'row' : 'main');
+	};
+	$: rowTally = tallyOf($rowPlaces);
 	const go = async (v: typeof view) => {
 		view = v;
 		await tick();
@@ -562,8 +571,37 @@
 				</div>
 			{/each}
 
+			<!-- 🎀 ROW-TIDY · which actions live on a reply's row, which wait in its ⋯ (this device) -->
+			<div class="phh-row" data-petal-heart-row="row">
+				<button type="button" class="phh-go" data-petal-heart-go on:click={() => go('row')}>
+					<span class="phh-ico" aria-hidden="true">🎀</span>
+					<span class="phh-main">
+						<span class="phh-name">{$i18n.t("the reply's row")}</span>
+						<span class="phh-sub">{rowTally.row} {$i18n.t('on the row')} · {rowTally.more} {$i18n.t('in ⋯')}</span>
+					</span>
+					<span class="phh-more" aria-hidden="true">›</span>
+				</button>
+			</div>
+
 			<button type="button" class="phh-foot" data-petal-heart-go on:click={toSettings}>
 				{$i18n.t('more in Settings → 🌸 Petal')} · 📌 {$i18n.t('keeps two on the bar')}
+			</button>
+		{:else if view === 'row'}
+			<button type="button" class="phh-back" data-petal-heart-go on:click={() => go('main')}>‹ {$i18n.t("the reply's row")}</button>
+			<div class="phh-note">{$i18n.t('a tap moves it: ✓ on the row, ⋯ in the menu at its end · kept on this device')}</div>
+			{#each ROW_ACTS as a (a.id)}
+				{@const here = placeOf(a.id, $rowPlaces) === 'row'}
+				<div class="phh-row" data-petal-heart-row="row:{a.id}">
+					<button type="button" class="phh-go" data-petal-heart-go data-petal-row-place={a.id} aria-pressed={here}
+						on:click={() => togglePlace(a.id)}>
+						<span class="phh-ico" aria-hidden="true">{a.emoji}</span>
+						<span class="phh-main"><span class="phh-name">{$i18n.t(a.name)}</span></span>
+						<span class="phh-check" aria-hidden="true">{here ? '✓' : '⋯'}</span>
+					</button>
+				</div>
+			{/each}
+			<button type="button" class="phh-foot" data-petal-heart-go data-petal-row-reset on:click={resetPlaces}>
+				{$i18n.t('back to how it began')}
 			</button>
 		{:else if view === 'mode'}
 			<button type="button" class="phh-back" data-petal-heart-go on:click={() => go('main')}>‹ {$i18n.t('the mode')}</button>

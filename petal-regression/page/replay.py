@@ -4,6 +4,7 @@ and its path never move (no message added) · Esc closes · a pick: each side it
 side she kept replayed byte for byte · her keep as a free number of days (empty keeps every request) · desktop and
 phone"""
 
+import json
 import sys
 import time
 from pathlib import Path
@@ -197,7 +198,8 @@ SCENARIOS = [
 ]
 
 try:  # her voice stays quiet here: a replay is never read aloud, and the rig's ear for each voice's pace stays the trail's
-    run(S, SCENARIOS, fresh_chat=False, storage={'petal-autoplay': 'off'})
+    run(S, SCENARIOS, fresh_chat=False, storage={'petal-autoplay': 'off',
+                                                 'petal-row-places': json.dumps({'replay': 'row'})})  # ROW-TIDY: on the row here
 finally:
     A.ui(petalReplay={'keep_days': None})
     A.model_knobs()  # the stand-in as every other suite knows it
