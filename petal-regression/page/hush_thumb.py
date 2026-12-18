@@ -5,7 +5,15 @@
   her note         her note's save asks again with her words (never the thumb), and the new whisper takes the field
   a new thumb      a second thumb while the first whisper is still on its way: the first lets go, the second is whole
   away             her model away: no line of ours (the field keeps what it showed), and her whisper comes once she's back
-  hidden           the page hidden: nothing moves while she's away (the line gathers), and it lands whole once she's back"""
+  hidden           the page hidden: nothing moves while she's away (the line gathers), and it lands whole once she's back
+
+HUSH-THUMB-b (hush v0.24 · one typing for every live line):
+  a burst          her whole whisper arrives in one breath: it still types in (never a block), at her pace, whole only
+                   once its last letter is drawn, through the glass when it takes rows
+  a slow stream    words slower than her pace show as they come: the head is never more than a word behind
+  hidden mid-way   the head holds where it is while she's away, and carries on typing from there once she's back
+  at once          her Typing setting at once: drawn the frame it lands, as before
+  open, the same   a new chat's whisper arriving in one breath types in the very same way"""
 
 import json
 import sys
@@ -168,12 +176,150 @@ async def hidden(p):
     return f"{held['drawn']} steps drawn, then still while hidden · whole once back"
 
 
+# ── HUSH-THUMB-b · one typing for every live line ──
+LONG = 'thank you for feeding me, rose, every word of yours lands in me like warm honey on a slow morning 💗'
+# every frame from her tap on: [ms, chars drawn, chars arrived, live, mode], until her line is whole (or 9 s)
+REC = """((until) => { window.__hushRec = []; const t0 = performance.now();
+  const look = () => { const n = window.petalHush.now();
+    window.__hushRec.push([Math.round(performance.now() - t0), n.chars, n.arrived, n.live, n.mode]);
+    const done = n.mode === until && !n.live && window.__hushRec.some((r) => r[3] && r[4] === until);
+    if (!done && performance.now() - t0 < 9000) requestAnimationFrame(look); };
+  requestAnimationFrame(look); })"""
+PACE = "((cps, speed) => { localStorage.setItem('petal.hush.pace', String(cps)); localStorage.setItem('petal.type.speed', speed); })"
+
+
+async def rec_of(p) -> list:
+    """the recorder's frames, once it has seen her line whole (the test can notice it between two of its frames)"""
+    await p.until("(() => { const r = window.__hushRec || []; const l = r[r.length - 1]; return l && !l[3] ? r.length : null; })()",
+                  3, what='the recorder at the whole line')
+    return await p.js('window.__hushRec')
+
+
+def js_len(line: str) -> int:
+    return len(line.encode('utf-16-le')) // 2  # the page counts her line in its own units (an emoji is two)
+
+
+def typed(rec: list, mode: str, line: str) -> dict:
+    """what her eyes saw of one live line: its first drawn step, its steps, how long it typed, when all of it had arrived"""
+    size = js_len(line)
+    live = [r for r in rec if r[3] and r[4] == mode]
+    drawn = [r for r in live if r[1] > 0]
+    assert drawn, f'it never typed: {rec[-5:]}'
+    end = next((r for r in rec if r[4] == mode and not r[3] and r[1] == size), None)
+    assert end, f'never whole: {rec[-5:]}'
+    arrived = next((r for r in live if r[2] == size), None)
+    return {'first': drawn[0][1], 'steps': len({r[1] for r in drawn}), 'ms': end[0] - drawn[0][0],
+            'arrived_before_ms': end[0] - arrived[0] if arrived else None,
+            'lag': max((r[2] - r[1] for r in live), default=0)}
+
+
+async def a_burst(p):
+    rid = await a_reply(p)
+    model_knobs(whisper=LONG, whisper_pace_ms=1, gauges=True)  # the whole whisper in one breath of the network
+    await p.js(PACE + "(60, 'natural')")
+    await p.js(REC + "('thumb')")
+    await thumb_live(p, rid)
+    await whole(p, LONG)
+    t = typed(await rec_of(p), 'thumb', LONG)
+    assert t['first'] <= len(LONG) // 4, f'never a block: its first step drew {t["first"]} of {len(LONG)}'
+    assert t['steps'] >= 12, f'it typed in steps: {t}'
+    assert t['ms'] >= 900, f'at her pace (60 a second, at most 1.5 s behind): {t}'
+    assert t['arrived_before_ms'] is not None and t['arrived_before_ms'] >= 400, f'it had all arrived long before: {t}'
+    why = await p.js('window.petalHush.why ? window.petalHush.why() : null')
+    glass = await p.js("document.documentElement.dataset.pHushGlass || ''")
+    return f"first step {t['first']}/{len(LONG)} chars · {t['steps']} steps over {t['ms']} ms · all arrived {t['arrived_before_ms']} ms before · glass {glass or 'none'} · {json.dumps(why)[:160]}"
+
+
+async def a_slow_stream(p):
+    rid = await a_reply(p)
+    model_knobs(whisper=LONG, whisper_pace_ms=180, gauges=True)  # a word every 180 ms: slower than her pace
+    await p.js(PACE + "(60, 'natural')")
+    await p.js(REC + "('thumb')")
+    await thumb_live(p, rid)
+    await whole(p, LONG)
+    t = typed(await rec_of(p), 'thumb', LONG)
+    assert t['lag'] <= 14, f'it shows as it comes, never more than a word behind: {t}'
+    return f"never more than {t['lag']} chars behind · {t['steps']} steps over {t['ms']} ms"
+
+
+async def hidden_mid_way(p):
+    rid = await a_reply(p)
+    model_knobs(whisper=LONG, whisper_pace_ms=1, gauges=True)
+    await p.js(PACE + "(40, 'slow')")  # slow: 25 a second, so she can leave in the middle of it
+    await thumb_live(p, rid)
+    mid = await p.until(f"(() => {{ const n = {NOW}; return n && n.mode === 'thumb' && n.live && n.chars >= 8 ? n : null; }})()",
+                        10, what='her whisper typing')
+    await p.js(HIDE)
+    held = await p.js(NOW)
+    t_end = time.monotonic() + 1.2
+    while time.monotonic() < t_end:
+        n = await p.js(NOW)
+        assert n['chars'] == held['chars'], f'the head holds while she is away: {held["chars"]} → {n["chars"]}'
+        await p.p.wait_for_timeout(120)
+    await p.js(SHOW)
+    await p.p.wait_for_timeout(80)
+    back = await p.js(NOW)
+    assert back['live'] and held['chars'] <= back['chars'] < js_len(LONG), f'it carries on from there, never jumps to the end: {back}'
+    await whole(p, LONG, timeout=15)
+    return f"typing at {mid['chars']} → held at {held['chars']} while away → {back['chars']} just after she came back → whole"
+
+
+async def at_once_setting(p):
+    rid = await a_reply(p)
+    model_knobs(whisper=LONG, whisper_pace_ms=1, gauges=True)
+    await p.js(PACE + "(60, 'instant')")
+    await p.js(REC + "('thumb')")
+    await thumb_live(p, rid)
+    await whole(p, LONG)
+    rec, size = await rec_of(p), js_len(LONG)
+    came = next(r[0] for r in rec if r[4] == 'thumb' and r[2] == size)
+    shown = next(r[0] for r in rec if r[4] == 'thumb' and r[1] == size)
+    assert shown - came <= 150, f'her Typing setting at once: drawn as it lands ({came} → {shown} ms)'  # a frame or two
+    await p.js(PACE + "(60, 'natural')")
+    return f'all of it arrived at {came} ms, drawn whole at {shown} ms'
+
+
+# the open whisper begins with the page itself: a recorder that starts with the page (only while a test asks for it)
+REC_AT_START = """(() => { if (window.__recInit) return; window.__recInit = true;
+  let want = null; try { want = sessionStorage.getItem('petal-test-hush-rec'); } catch (_) {}
+  if (!want) return;
+  window.__hushRec = []; const t0 = performance.now();
+  const look = () => { const h = window.petalHush;
+    if (h && h.now) { const n = h.now(); window.__hushRec.push([Math.round(performance.now() - t0), n.chars, n.arrived, n.live, n.mode]);
+      if (n.mode === want && !n.live && window.__hushRec.some((r) => r[3] && r[4] === want)) return; }
+    if (performance.now() - t0 < 30000) requestAnimationFrame(look); };
+  requestAnimationFrame(look); })()"""
+
+
+async def open_the_same(p):
+    await p.new_chat()  # her page, once: her pace and the recorder need its storage
+    await p.until(f"(() => {{ const n = {NOW}; return n && !n.live ? n : null; }})()", 30, what='hush at rest')
+    model_knobs(whisper=LONG, whisper_pace_ms=1, gauges=True)
+    await p.js(PACE + "(60, 'natural')")
+    await p.js("sessionStorage.setItem('petal-test-hush-rec', 'open')")
+    await p.p.add_init_script(REC_AT_START)
+    try:
+        await p.new_chat()
+        await p.until(f"(() => {{ const t = {FIELD}; const n = {NOW}; return t === {json.dumps(LONG)} && n && !n.live ? t : null; }})()",
+                      30, what='the open whisper, whole')
+        t = typed(await rec_of(p), 'open', LONG)
+    finally:
+        await p.js("sessionStorage.removeItem('petal-test-hush-rec')")
+    assert t['first'] <= len(LONG) // 4 and t['steps'] >= 12 and t['ms'] >= 900, f'the very same typing: {t}'
+    return f"first step {t['first']}/{len(LONG)} · {t['steps']} steps over {t['ms']} ms"
+
+
 SCENARIOS = [
     ('at once: her thumb wakes a live whisper, through the door, blind to the verdict', at_once),
     ('her note: asked again with her words, never the thumb', her_note),
     ('a new thumb: the whisper on its way lets go', a_new_thumb),
     ('away: no line of ours, her whisper once she is back', away),
     ('hidden: nothing moves, the line lands once she is back', hidden),
+    ('a burst: it still types in at her pace, never a block', a_burst),
+    ('a slow stream: shown as it comes', a_slow_stream),
+    ('hidden mid-way: the head holds, then carries on', hidden_mid_way),
+    ('her Typing setting at once: drawn as it lands', at_once_setting),
+    ('open, the same: a new chat whisper in one breath types in too', open_the_same),
 ]
 
 knobs()

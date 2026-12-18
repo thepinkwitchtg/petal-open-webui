@@ -1,9 +1,23 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.23 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.24 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.24 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot and her thumb answered live; the server's startup
    check reads this line and names an older block)
+
+   v0.24 · one typing for every live line (HUSH-THUMB-b, lily dec 17: her thumb's whisper landed all at once):
+          · a live line is drawn by a typing head that follows her words as they arrive. when they come faster than
+            a hand could show them (a whole whisper in one breath of the network, a long one in the glass), the head
+            still types them in, never a block: open, reply, linger and her thumb alike
+          · its pace is the pace her live lines stream at on this device (learned from them, kept as a number in
+            'petal.hush.pace'), between 40 and 200 characters a second, through her Typing speed (Settings → 🌸 Petal
+            → Typing: slow, natural, quick; at once draws each word the frame it lands, as before). a stream slower
+            than that shows as it comes, so her usual lines look as they did
+          · it is never more than 1.5 s behind what arrived (a long line quickens), and her line is whole when its
+            last letter is drawn: the dial holds it then, and every pause counts from that moment
+          · frames only while it types; hidden, it holds where it is (the hidden time never counts) and carries on
+            from there when she's back
+          · begin writing over it and it stops on the words you saw
 
    v0.23 · her thumb, answered live (HUSH-THUMB):
           · petalHush.thumb({chatId, messageId, model, note}): on her thumb (petal-thumbs, the moment she taps it)
@@ -314,8 +328,42 @@
 		return seen.find((el) => el.contains(active)) ?? seen[0] ?? all.find((el) => !inert(el)) ?? all[0];
 	};
 	const emptyP = () => field()?.querySelector('p.is-editor-empty') ?? null;
-	let flowing = null; // the live line in hand: { text, raf, ctrl } (v0.16)
+	let flowing = null; // the live line in hand: { text (drawn), target (arrived), head, raf, ctrl } (v0.16 · v0.24)
 	let flowSteps = 0; // frames that drew a live step (numbers only, for her console and the tests)
+	/* v0.24 · one pace for every live line (HUSH-THUMB-b): the typing head never draws faster than this, in
+	   characters a second · learned from how her live lines stream on this device (numbers only), within PACE_MIN…
+	   PACE_MAX, through her Typing speed (petal type's own setting: at once means no pace at all) */
+	const PACE_KEY = 'petal.hush.pace';
+	const PACE_DEFAULT = 120; // about how her model writes on the rig (≈30 tokens a second), until her lines teach it
+	const PACE_MIN = 40;
+	const PACE_MAX = 200;
+	const BEHIND_MS = 1500; // the head is never further behind what arrived than this (a long line quickens)
+	const SPEED_K = { natural: 1, slow: 1.6, quick: 0.55, instant: 0 };
+	const paceNow = () => {
+		let sp = 'natural';
+		try {
+			sp = window.petalType?.speed?.() ?? localStorage.getItem('petal.type.speed') ?? 'natural';
+		} catch (_) {}
+		const k = SPEED_K[sp] ?? 1;
+		if (!k) return Infinity; // at once: every word drawn the frame it lands
+		let cps = PACE_DEFAULT;
+		try {
+			const v = Number(localStorage.getItem(PACE_KEY));
+			if (Number.isFinite(v) && v > 0) cps = v;
+		} catch (_) {}
+		return Math.min(PACE_MAX, Math.max(PACE_MIN, cps)) / k;
+	};
+	/* a line that streamed (a few steps over a real span) teaches the pace; one that came in one breath teaches nothing */
+	const paceLearn = (chars, spanMs, steps) => {
+		if (!(steps >= 4 && spanMs >= 120 && chars >= 12)) return null;
+		const cps = (chars * 1000) / spanMs;
+		try {
+			const was = Number(localStorage.getItem(PACE_KEY));
+			const next = Number.isFinite(was) && was > 0 ? was * 0.7 + cps * 0.3 : cps;
+			localStorage.setItem(PACE_KEY, String(Math.round(Math.min(PACE_MAX * 2, Math.max(PACE_MIN / 2, next)))));
+		} catch (_) {}
+		return Math.round(cps);
+	};
 	/* the line's story, numbers only (v0.17 · petalHush.why()): where the field's line came from and, for a live
 	   one, how it reached the field: frames drawn on this page, ms from the ask to her first letters and from those
 	   to the whole line, and the server's own count (how) · json: an older server answered whole */
@@ -448,6 +496,35 @@
 		if (ink) box.className = 'ph-ink'; // her newest letters, fading in (chat.css: ~0.32 s, as her ink)
 		for (const run of runsOf(text, marks, from, to)) for (const n of runNodes(run, quote)) box.appendChild(n);
 		return box;
+	};
+	/* v0.24 · the styles of a run already drawn (its classes: ph-b · ph-i · ph-code), in KINDS order */
+	const kindsOfNode = (n) =>
+		n?.nodeType === 1 && !n.classList.contains('ph-ink') && !n.classList.contains('ph-emoji')
+			? KINDS.filter((k) => n.classList.contains(`ph-${k}`))
+			: null;
+	/* v0.24 · her newest letters join the end of the words: a styled word typed a few letters at a time stays one styled
+	   word (its new letters fade in inside it) instead of two, so a bold or an italic is always whole */
+	const appendWords = (w, text, marks, from, to, quote, ink) => {
+		const runs = runsOf(text, marks, from, to);
+		if (!runs.length) return;
+		const tail = w.lastChild?.nodeType === 1 && w.lastChild.classList.contains('ph-ink') ? w.lastChild.lastChild : w.lastChild;
+		const kinds = kindsOfNode(tail);
+		const first = runs[0];
+		const emojiFirst = quote && new RegExp(`^(?:${EMOJI.source})`, 'u').test(first.text);
+		if (kinds && kinds.length && first.kinds.length && kinds.join() === first.kinds.join() && !emojiFirst) {
+			const more = ink ? document.createElement('span') : document.createTextNode(first.text);
+			if (ink) {
+				more.className = 'ph-ink';
+				more.textContent = first.text;
+			}
+			tail.appendChild(more); // the same word, its new letters inside it
+			runs.shift();
+		}
+		if (!runs.length) return;
+		const box = ink ? document.createElement('span') : document.createDocumentFragment();
+		if (ink) box.className = 'ph-ink';
+		for (const run of runs) for (const n of runNodes(run, quote)) box.appendChild(n);
+		w.appendChild(box);
 	};
 	let glass = null; // { el, field, words: [Element], text, quote, marks, ro, pq, pqMo, pqOn } · the glass by the field she can see
 	let glassLine = null; // { text, marks, quote, done } · what the glass holds
@@ -767,7 +844,7 @@
 		if (grows) {
 			// the words she adds join the end (the letters already there keep their light)
 			if (text.length > g.text.length)
-				for (const w of g.words) w.appendChild(fragOf(text, marks, g.text.length, text.length, quote, ink));
+				for (const w of g.words) appendWords(w, text, marks, g.text.length, text.length, quote, ink);
 		} else {
 			// a new line, a style that changed: drawn again whole (what was lit stays lit, the rest fades in)
 			const keep = ink ? Math.min(text.length, lit ?? (g.text && text.startsWith(g.text) ? g.text.length : 0)) : text.length;
@@ -874,20 +951,51 @@
 		for (const el of fields()) el.style.removeProperty('--p-hush'); // every field, a tab left behind too
 		if (!line) glassClear(); // v0.20 · nothing to hold: the glass rests too
 	};
-	const flowDraw = () => {
+	/* v0.24 · the typing head steps toward what arrived, at most at her pace (never more than BEHIND_MS behind), and
+	   draws on the frames a letter changes · the line is whole when its last letter is drawn (then flowFinish) */
+	const flowDraw = (now = performance.now()) => {
 		const f = flowing;
 		if (!f) return;
 		f.raf = 0;
-		flowSteps++;
-		f.drawn++;
-		f.firstAt ??= performance.now();
-		f.lastAt = performance.now();
-		field()?.style.setProperty('--p-hush', toCss(f.text)); // the field she can see: the line so far
-		// v0.20 · her marks, her quote or a second row: the glass draws it (its newest letters fade in); else the
-		// placeholder does and the light follows (A48)
-		if (glassDraw({ text: f.text, marks: f.marks, quote: f.quote, done: false }, true, glassUp() ? null : f.lit)) inkStop();
-		else inkTo(f.text);
-		f.lit = f.text.length;
+		if (document.visibilityState !== 'visible') {
+			f.held = true; // hidden: the head holds where it is, the hidden time never counts
+			f.lastFrame = null;
+			return;
+		}
+		const n = f.g.length;
+		if (f.head < n) {
+			if (f.pace === Infinity) f.head = n;
+			else {
+				const dt = f.lastFrame == null ? 16 : Math.min(250, Math.max(0, now - f.lastFrame)); // a frozen page never jumps
+				const behind = n - f.head;
+				f.budget += (dt * Math.max(f.pace, (behind * 1000) / BEHIND_MS)) / 1000;
+				const step = Math.min(behind, Math.floor(f.budget));
+				f.head += step;
+				f.budget -= step;
+			}
+		}
+		if (f.head >= n) f.budget = Math.min(f.budget, 1); // caught up: nothing saved up for a later burst
+		f.lastFrame = now;
+		const text = f.head >= n ? f.target : f.g.slice(0, f.head).join('');
+		if (text !== f.text) {
+			f.text = text;
+			shown.line = text; // the words she can see are the ones she answers
+			flowSteps++;
+			f.drawn++;
+			f.firstAt ??= now;
+			f.lastAt = now;
+			field()?.style.setProperty('--p-hush', toCss(text)); // the field she can see: the line so far
+			// v0.20 · her marks, her quote or a second row: the glass draws it (its newest letters fade in); else the
+			// placeholder does and the light follows (A48)
+			if (glassDraw({ text, marks: f.marks, quote: f.quote, done: false }, true, glassUp() ? null : f.lit)) inkStop();
+			else inkTo(text);
+			f.lit = text.length;
+		}
+		if (f.head < n) {
+			f.raf = requestAnimationFrame(flowDraw);
+			return;
+		}
+		if (f.ending) flowFinish(f);
 	};
 	/* a live line begins: the field empties at once (never a flash of the line before), the dial holds nothing
 	   until her line is whole */
@@ -897,19 +1005,32 @@
 		whole('');
 		quoteAs(false); // v0.19 · plain until her line says it's a quote
 		inkStart();
-		flowing = { text: '', marks: [], quote: false, lit: 0, raf: 0, ctrl, t0: performance.now(), drawn: 0, firstAt: null, lastAt: null };
+		flowing = {
+			text: '', target: '', g: [], head: 0, budget: 0, pace: paceNow(), lastFrame: null, ending: null,
+			marks: [], quote: false, lit: 0, raf: 0, ctrl, t0: performance.now(), drawn: 0, firstAt: null, lastAt: null,
+			arrived: { first: null, last: null, steps: 0 } // the stream itself, numbers only (it teaches the pace)
+		};
 		shown = { line: '', from, mode, at: Date.now(), lingered, live: true };
 		stillest = 0;
 		return flowing;
 	};
-	/* more of her line is certain: drawn on the next frame (a frame draws only the newest text, so the field is
-	   never behind what arrived by more than that frame) */
-	const flowLine = (f, text, quote = false, marks = []) => {
-		if (flowing !== f) return;
-		f.text = text;
-		f.marks = marks; // v0.20 · her markdown so far (closed spans only)
-		shown.line = text;
+	/* what arrived becomes the head's target: where her words still agree with what was drawn the head stays (a line
+	   that begins again, shorter, or a word the measure let go, walks back to where they part) */
+	const flowTarget = (f, text, quote, marks) => {
+		if (text !== f.target) {
+			const g = graphemes(text);
+			let same = 0;
+			const was = f.g;
+			const upTo = Math.min(f.head, g.length);
+			while (same < upTo && g[same] === was[same]) same++;
+			f.target = text;
+			f.g = g;
+			f.head = same;
+		}
+		f.marks = marks; // v0.20 · her markdown so far (closed spans only), in characters of what arrived
 		if (quote !== f.quote) quoteAs((f.quote = quote)); // v0.19 · a quote from its first word (v0.20: in the glass)
+	};
+	const flowWake = (f) => {
 		// v0.23 · hidden, her words gather and nothing moves: the line is drawn where it has reached once she's back
 		if (document.visibilityState !== 'visible') {
 			f.held = true;
@@ -917,31 +1038,63 @@
 		}
 		if (!f.raf) f.raf = requestAnimationFrame(flowDraw);
 	};
+	/* more of her line is certain: the head follows it on the next frames */
+	const flowLine = (f, text, quote = false, marks = []) => {
+		if (flowing !== f) return;
+		const a = f.arrived;
+		if (text) {
+			const t = performance.now();
+			a.first ??= t;
+			a.last = t;
+			a.steps++;
+		}
+		flowTarget(f, text, quote, marks);
+		flowWake(f);
+	};
 	document.addEventListener('visibilitychange', () => {
 		const f = flowing;
 		if (document.visibilityState !== 'visible' || !f || !f.held) return;
 		f.held = false;
+		f.lastFrame = null;
 		if (!f.raf) f.raf = requestAnimationFrame(flowDraw);
 	});
-	/* her line is whole: the dial holds it this instant (no frame to wait for) · false when it was let go */
+	/* her line is whole at the server: the head types to its end, then the dial holds it (flowFinish) · false when it
+	   was let go · (a caller arming the next linger from here arms it at most BEHIND_MS before her last letter is
+	   drawn: the linger's own quiet is tens of seconds, and her pauses count from the drawn line, as before) */
 	const flowEnd = (f, line, from, how = null, quote = false, marks = []) => {
 		if (flowing !== f) return false;
+		flowTarget(f, String(line ?? ''), quote, Array.isArray(marks) ? marks : []);
+		f.ending = { line, from, how, quote, marks: Array.isArray(marks) ? marks : [] };
+		if (f.head >= f.g.length) flowFinish(f);
+		else flowWake(f);
+		return true;
+	};
+	/* her line is drawn to its last letter: the dial holds it this instant */
+	const flowFinish = (f) => {
+		const e = f.ending;
+		if (flowing !== f || !e) return;
+		f.ending = null;
 		const { mode, lingered } = shown;
 		stopFlow(false);
 		// v0.19 · every pause counts from now, the moment her line is whole: how long it glowed before you answered,
 		// the stillness while it glowed, the next linger (armed by the caller from here too)
-		paint(line, from, mode, lingered, Date.now(), { ink: true, quote, marks: Array.isArray(marks) ? marks : [] });
+		paint(e.line, e.from, mode, lingered, Date.now(), { ink: true, quote: e.quote, marks: e.marks });
 		const end = performance.now();
+		const a = f.arrived;
+		const streamMs = a.first != null && a.last != null ? Math.round(a.last - a.first) : 0;
+		const taught = paceLearn(String(e.line ?? '').length, streamMs, a.steps);
 		story = {
-			from,
+			from: e.from,
 			live: true,
 			frames: f.drawn + 1, // her steps drawn, and the instant the dial took the whole line
 			first_ms: f.firstAt != null ? Math.round(f.firstAt - f.t0) : Math.round(end - f.t0),
 			span_ms: f.firstAt != null ? Math.round(end - f.firstAt) : 0,
-			how: how ?? null,
+			arrived: { steps: a.steps, span_ms: streamMs }, // v0.24 · how the stream itself came (its steps, its span)
+			pace: f.pace === Infinity ? 'at once' : Math.round(f.pace), // v0.24 · the head's pace (chars a second)
+			...(taught ? { taught } : {}), // v0.24 · what this line taught the pace (chars a second it streamed at)
+			how: e.how ?? null,
 			json: !!lastAsk?.json
 		};
-		return true;
 	};
 
 	const paint = (line, from, mode = 'open', lingered = 0, at = Date.now(), o = {}) => {
@@ -2340,7 +2493,9 @@
 			chars: shown.line ? shown.line.length : 0,
 			live: !!flowing,
 			held: !!flowing?.held,
-			drawn: flowing ? flowing.drawn : null
+			drawn: flowing ? flowing.drawn : null,
+			arrived: flowing ? flowing.target.length : null, // v0.24 · what has arrived of her live line (the head types toward it)
+			pace: flowing ? (flowing.pace === Infinity ? 'at once' : Math.round(flowing.pace)) : null // v0.24 · chars a second
 		}),
 		/** v0.21 · what the glass holds: rows · marks · quote, and how a quote is drawn (honeyfeed: her reply quotes'
 		 *  own, through the door · gilded: v0.20's copy) · v0.22: whether it scrolls · numbers and words of the page only */
