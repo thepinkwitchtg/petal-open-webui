@@ -1,9 +1,24 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.24 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.25 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.24 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot and her thumb answered live; the server's startup
    check reads this line and names an older block)
+
+   v0.25 · her thumb's whisper lets go (HUSH-THUMB-c, lily dec 18: it stayed on forever):
+          · it holds as long as any whisper does (her linger's quiet: linger_after seconds of her presence, counted
+            only while the page is shown and focused), then hush goes on as after any whisper: the linger comes, and
+            the loop carries on from there (a reply whisper after her message, the open line on a new chat)
+          · a new thumb (or her note's save) while it holds: its whisper takes the field, and the hold starts over
+            from that whisper
+          · a thumb that brings no line (a miss, or Petal answered without one): the field goes back to what it
+            showed, and the loop goes on where it was (the reading wait with the time it had left, the reply whisper
+            she was writing, the linger's quiet)
+          · a reply Petal is still writing keeps its whisper: her thumb on an older reply lets go only what is
+            showing or being written in the field, never the ask that waits for that reply to finish, and no linger
+            speaks before that reply's whisper
+          · petalHush.loop(): what comes after the line she sees (the linger's quiet, the reading wait, a reply on
+            its way), numbers only
 
    v0.24 · one typing for every live line (HUSH-THUMB-b, lily dec 17: her thumb's whisper landed all at once):
           · a live line is drawn by a typing head that follows her words as they arrive. when they come faster than
@@ -1735,6 +1750,8 @@
 		const { chatId } = lw;
 		if (chatIdOf() !== chatId) return lingerStop('left the chat');
 		if (replyFor) return lingerStop('a reply is already on its way');
+		// v0.25 · her reply's whisper comes first (her thumb's linger can meet the reading wait of a reply finished meanwhile)
+		if (rd && rd.chatId === chatId) return lingerStop('her reply is being read: its whisper comes first');
 		if (!present()) return lingerClock();
 		const conf = confidence();
 		if (conf < presenceMin) {
@@ -2355,8 +2372,9 @@
 	   her thumb wakes a whisper Petal writes right then, through the ask door, streamed into the field like every live
 	   line. whatever hush was showing or writing gives way. nothing is written ahead of time: while her model is away
 	   the field keeps what it showed and hush asks again when the server says, never a canned line. a new thumb (or her
-	   note's save) lets the one in flight go. it stays until you type, as her thank-you did (no linger follows it) */
-	let tw = null; // { chatId, messageId, model, note, ctrl, timer, tries, due }
+	   note's save) lets the one in flight go. v0.25 · it holds like any whisper (the linger's quiet), then the loop
+	   goes on; a thumb that brings no line gives the loop back where it was */
+	let tw = null; // { chatId, messageId, model, note, ctrl, timer, tries, due, paused }
 	const thumbStop = (why) => {
 		if (!tw) return;
 		clearTimeout(tw.timer);
@@ -2385,6 +2403,32 @@
 		if (!fieldIsEmpty()) return 'words already in the field';
 		return null;
 	};
+	/* v0.25 · what the loop is doing in this chat right now (what a thumb that brings no line gives back): a reply
+	   whisper being written, the reading wait and the time it has left, the linger's quiet and how many it wrote */
+	const loopOf = (chatId) => ({
+		writing: replyFor && replyFor.chatId === chatId && flowing && replyCtrl && flowing.ctrl === replyCtrl ? { messageId: replyFor.messageId ?? null } : null,
+		read:
+			rd && rd.chatId === chatId
+				? { line: rd.line, messageId: rd.messageId ?? null, leftMs: Math.max(0, rd.needMs - rd.bankedMs - (rd.resumedAt ? Date.now() - rd.resumedAt : 0)) }
+				: null,
+		linger: lw && lw.chatId === chatId ? lw.count : null
+	});
+	/* v0.25 · her thumb brought no line: the loop it paused goes on where it was (the field already shows what it said) */
+	const handBack = (chatId, was) => {
+		if (!was || chatIdOf() !== chatId) return; // she moved on: that page's own loop speaks
+		if (was.writing) {
+			note('the loop goes on: her reply whisper again');
+			return void streamReply(chatId, was.writing.messageId, 'after her thumb');
+		}
+		if (was.read) {
+			note('the loop goes on: the reading wait');
+			return readStart(chatId, was.read.line, was.read.leftMs, null, was.read.messageId);
+		}
+		if (was.linger != null) {
+			note('the loop goes on: the quiet before a linger');
+			lingerArm(chatId, was.linger);
+		}
+	};
 	const thumbAsk = async (t) => {
 		if (tw !== t) return;
 		t.timer = 0;
@@ -2396,10 +2440,10 @@
 		const why = canWhisper();
 		if (why) return thumbStop(why);
 		if (chatIdOf() !== t.chatId) return thumbStop('left the chat');
-		// whatever hush had on its way lets go: her thumb's whisper takes the field
-		replyCtrl?.abort();
-		replyCtrl = null;
-		replyFor = null;
+		t.paused ??= loopOf(t.chatId); // v0.25 · kept from her first ask (an ask again after Petal was away finds it paused)
+		// whatever hush was showing or writing gives way: her thumb's whisper takes the field (a reply whisper being
+		// written lets go with its flow, below). v0.25 · a reply ask still waiting for Petal to finish her reply has
+		// nothing in the field yet: it stays, so her newest message keeps its whisper
 		clearTimeout(openTimer);
 		readStop('her thumb');
 		lingerStop('her thumb');
@@ -2432,7 +2476,9 @@
 			if (tw !== t || flowing !== f) return;
 			tw = null;
 			misses = 0;
-			flowEnd(f, line, 'thumb (petal, as she wrote it)', data?.how, data?.quote === true, data?.marks);
+			// v0.25 · it holds like any whisper, then the loop goes on: the linger's quiet from here, as after a reply
+			// whisper (a new thumb stops it and starts it over from its own whisper)
+			if (flowEnd(f, line, 'thumb (petal, as she wrote it)', data?.how, data?.quote === true, data?.marks)) lingerArm(t.chatId, 0);
 			return note('thumb whisper', { chars: line.length, note: !!t.note });
 		}
 		if (flowing === f) {
@@ -2452,6 +2498,7 @@
 		tw = null;
 		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
 		else if (ok && data?.reason) tellOnce('thumb-' + data.reason, 'no thumb whisper —', data.reason);
+		handBack(t.chatId, t.paused); // v0.25 · no line: the loop it paused goes on where it was
 	};
 	const thumb = ({ chatId = null, messageId = null, model = null, note: words = '' } = {}) => {
 		if (!chatId || !messageId) return false;
@@ -2467,7 +2514,8 @@
 			ctrl: null,
 			timer: 0,
 			tries: 0,
-			due: false
+			due: false,
+			paused: was && was.chatId === chatId ? (was.paused ?? null) : null // v0.25 · the loop the first one paused
 		};
 		void thumbAsk(tw);
 		return true;
@@ -2485,6 +2533,24 @@
 		/** what the thumb whisper is doing: waiting for her model, asking, or nothing · numbers only */
 		thumbNow: () =>
 			tw ? { asking: !!tw.ctrl, waiting: !!tw.timer, due: !!tw.due, tries: tw.tries, note: !!tw.note } : null,
+		/** v0.25 · what comes after the line she sees, numbers only: the linger's quiet (lingers written, seconds needed,
+		 *  seconds of her presence counted so far, asking her now), the reading wait (seconds needed, read so far), a
+		 *  reply ask on its way */
+		loop: () => ({
+			linger: lw
+				? {
+						count: lw.count,
+						need_s: Math.round(lw.needMs / 1000),
+						quiet_s: Math.round((lw.focusedMs + (lw.resumedAt ? Date.now() - lw.resumedAt : 0)) / 1000),
+						asking: !!lw.ctrl,
+						in_chat: !!lw.chatId
+					}
+				: null,
+			reading: rd
+				? { need_s: Math.round(rd.needMs / 1000), read_s: Math.round((rd.bankedMs + (rd.resumedAt ? Date.now() - rd.resumedAt : 0)) / 1000) }
+				: null,
+			reply: !!replyFor
+		}),
 		/** v0.23 · what the field holds right now, names and numbers only: its mode and where it came from, its length,
 		 *  and a live line's steps (drawn so far, held while the page is hidden) */
 		now: () => ({
