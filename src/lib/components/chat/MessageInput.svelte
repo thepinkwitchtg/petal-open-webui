@@ -142,6 +142,7 @@
 	import PetalHeart from './MessageInput/PetalHeart.svelte'; // 💗 every Petal control under one heart (A39)
 	import { typed as petalTyped } from '$lib/utils/petal-homecoming'; // 💗 A54 · the slider comes home after a pause
 	import { heartPins } from '$lib/utils/petal-heart';
+	import { foldAfterSend, keyboardOnScreen } from '$lib/utils/petal-keyboard'; // 📱 A-SMALL · her phone's keyboard folds on send
 	import { getChatContext } from '$lib/components/chat/context';
 	import { machineIdOf } from '$lib/utils/machines';
 
@@ -555,7 +556,8 @@
 
 	export const setText = (text: string = '') => {
 		writeField(text);
-		if (!$mobile && !$voiceCall) {
+		// 📱 A-SMALL · a keyboard on the screen is never pulled back by a text being set (a send clears the field)
+		if (!$mobile && !$voiceCall && !keyboardOnScreen()) {
 			focus();
 		}
 	};
@@ -2217,6 +2219,7 @@
 						class="w-full flex flex-col gap-1.5 {recording || audioRecording ? 'hidden' : ''}"
 						on:submit|preventDefault={() => {
 							dispatch('submit', prompt);
+							foldAfterSend(inputId); // 📱 A-SMALL · her phone: the field lets go, the keyboard folds
 						}}
 					>
 						<button
@@ -2607,6 +2610,7 @@
 																	e.preventDefault();
 																	if (prompt !== '' || files.length > 0) {
 																		dispatch('submit', prompt);
+																		foldAfterSend(inputId); // 📱 A-SMALL · a touch device sending on Enter folds too
 																	}
 																}
 															}

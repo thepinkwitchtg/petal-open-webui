@@ -62,6 +62,7 @@
 	} from '$lib/stores';
 	import { adoptMode, modeToSend } from '$lib/utils/petal-mode'; // 🌀 the mode chip (A15)
 	import { thumbsNudge } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23): waiting verdicts go first
+	import { keyboardOnScreen } from '$lib/utils/petal-keyboard'; // 📱 A-SMALL · her phone's keyboard folds on send
 	import { playReply, speakingNow } from '$lib/utils/petal-voice'; // 🔈 auto-playback in speaker mode (A23)
 	import { askedHere, askedLater, autoAfter, bornHere, picked, installAutoplay, newSend } from '$lib/utils/petal-autoplay'; // 🔈 A37
 	import { watchLounge } from '$lib/utils/petal-lounge'; // 🌊 A41 · Petal Stream: she speaks on her own
@@ -4831,7 +4832,9 @@
 		else history = history;
 
 		// focus on chat input (skip during voice call to avoid triggering mobile keyboard)
-		if (!$voiceCall) {
+		// 📱 A-SMALL · nor on a device whose keyboard lives on the screen: her send let the field go, so the keyboard
+		// folds and the reply has her screen (a queued send arriving while she writes leaves her focus where it is)
+		if (!$voiceCall && !keyboardOnScreen()) {
 			messageInput?.focus({ preventScroll: true });
 		}
 
