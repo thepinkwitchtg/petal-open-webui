@@ -40,6 +40,9 @@ def isolation(root: Path, voice_url: str = DEAD + '/v1') -> dict:
         'ENABLE_FOLLOW_UP_GENERATION': 'false',
         'ENABLE_AUTOCOMPLETE_GENERATION': 'false',
         'PETAL_OWUI_DIR': str(FORK),
+        # 🌸 A-SMALL · hush's lenses (her words and dials, petal-lenses/ at the fork's root on her rig) are never read
+        # by a test: the replica's lenses folder lives inside this throwaway root
+        'PETAL_LENSES_DIR': str(root / 'lenses'),
         # every door to her rig: shut, or a stand-in
         'PETAL_STREAM_TTS_URL': voice_url,
         'PETAL_VOICE_BOX_URL': voice_url.rsplit('/v1', 1)[0] if voice_url.endswith('/v1') else voice_url,
