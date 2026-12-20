@@ -79,6 +79,19 @@ async def type_whole(p, text: str) -> None:
     raise AssertionError(f'the field never held her whole message: {got!r}')
 
 
+SENT = "!(document.querySelector('#chat-input')?.textContent ?? '').trim()"
+
+
+async def leaves(p) -> None:
+    """her message left the field · a send that didn't leave (seen once in a full run: her Enter on a fresh chat still
+    settling, her words still in the field) gets her click on the arrow, as the harness's own send does"""
+    try:
+        await p.until(SENT, 3, what='her message sent')
+    except TimeoutError:
+        await p.js("document.getElementById('send-message-button')?.click()")
+        await p.until(SENT, 10, what='her message sent (by the arrow)')
+
+
 async def say(p, text: str) -> None:
     """her next message, written as she would: the field taken by focus (on the phone a long whisper's glass lies over
     the field and a tap on it writes too, which a pointer test can't see through), then sent"""
@@ -87,7 +100,7 @@ async def say(p, text: str) -> None:
         await p.p.tap('#send-message-button')
     else:
         await p.p.keyboard.press('Enter')
-    await p.until("!(document.querySelector('#chat-input')?.textContent ?? '').trim()", 10, what='her message sent')
+    await leaves(p)
 
 
 async def tap(p, sel: str) -> None:

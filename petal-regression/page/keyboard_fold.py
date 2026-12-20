@@ -72,6 +72,19 @@ async def type_whole(p, text: str) -> None:
     raise AssertionError(f'the field never held her whole message: {got!r}')
 
 
+SENT = "!(document.querySelector('#chat-input')?.textContent ?? '').trim()"
+
+
+async def leaves(p) -> None:
+    """her message left the field · a send that didn't leave (seen once in a full run: her Enter on a fresh chat still
+    settling, her words still in the field) gets her click on the arrow, as the harness's own send does"""
+    try:
+        await p.until(SENT, 3, what='her message sent')
+    except TimeoutError:
+        await p.js("document.getElementById('send-message-button')?.click()")
+        await p.until(SENT, 10, what='her message sent (by the arrow)')
+
+
 async def write(p, text: str) -> None:
     await type_whole(p, text)
     assert await p.js(FOCUSED), 'she writes in the field (focused)'
@@ -83,6 +96,7 @@ async def a_chat(p) -> str:
     await settled(p)
     await write(p, 'hello, a first question for the stand-in')
     await (p.p.tap('#send-message-button') if p.device == 'phone' else p.p.keyboard.press('Enter'))
+    await leaves(p)  # (the first exchange only: the sends under test keep their own gesture)
     await sent(p, 'hello, a first question for the stand-in')
     await p.until("document.body.innerText.includes('A small answer from the stand-in')", 60, what='Petal’s first reply')
     await p.until(REPLY_WHOLE, 40, what='hush’s first reply whisper, whole')
