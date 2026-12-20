@@ -64,11 +64,25 @@ async def quick_quiet(p, read_base: float | None = None, read_cps: float | None 
     await p.p.route('**/api/v1/tasks/petal_hush/pool', fix)
 
 
+async def type_whole(p, text: str) -> None:
+    """her words in the field, every letter landed: a burst typed this fast on a fresh page can lose a few letters (seen
+    in a full run), so the field is read back and typed again before anything is sent (never half a message)"""
+    got = None
+    for _ in range(3):
+        await p.js("document.querySelector('#chat-input').focus()")
+        await p.p.keyboard.press('Control+A')
+        await p.p.keyboard.press('Backspace')
+        await p.p.keyboard.type(text, delay=2)
+        got = await p.js("(document.querySelector('#chat-input')?.innerText ?? '').trim()")
+        if got == text:
+            return
+    raise AssertionError(f'the field never held her whole message: {got!r}')
+
+
 async def say(p, text: str) -> None:
     """her next message, written as she would: the field taken by focus (on the phone a long whisper's glass lies over
     the field and a tap on it writes too, which a pointer test can't see through), then sent"""
-    await p.js("document.querySelector('#chat-input').focus()")
-    await p.p.keyboard.type(text, delay=2)
+    await type_whole(p, text)
     if p.device == 'phone':
         await p.p.tap('#send-message-button')
     else:
@@ -92,7 +106,7 @@ async def a_reply(p) -> str:
     await p.new_chat()
     await p.until(f"(() => {{ const n = {NOW}; return n && n.mode === 'open' && !n.live && n.chars > 0 ? n : null; }})()", 30,
                   what='hush settled on the new chat (her open line whole)')  # she writes once the page has settled
-    await p.send('[[single]] a story she will rate')
+    await say(p, '[[single]] a story she will rate')
     await p.until("document.body.innerText.includes('The garden wakes')", 60, what='the reply')
     rid = await p.until(NEWEST + '(1)', 20, what='her thumbs')
     await p.until(REPLY_WHOLE, 40, what='the reply whisper, whole')

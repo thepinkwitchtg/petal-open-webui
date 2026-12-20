@@ -57,9 +57,23 @@ async def settled(p) -> None:
                   what='hush settled on the new chat (her open line whole)')
 
 
+async def type_whole(p, text: str) -> None:
+    """her words in the field, every letter landed: a burst typed this fast on a fresh page can lose a few letters (seen
+    in a full run), so the field is read back and typed again before anything is sent (never half a message)"""
+    got = None
+    for _ in range(3):
+        await p.js("document.querySelector('#chat-input').focus()")
+        await p.p.keyboard.press('Control+A')
+        await p.p.keyboard.press('Backspace')
+        await p.p.keyboard.type(text, delay=2)
+        got = await p.js("(document.querySelector('#chat-input')?.innerText ?? '').trim()")
+        if got == text:
+            return
+    raise AssertionError(f'the field never held her whole message: {got!r}')
+
+
 async def write(p, text: str) -> None:
-    await p.js("document.querySelector('#chat-input').focus()")
-    await p.p.keyboard.type(text, delay=2)
+    await type_whole(p, text)
     assert await p.js(FOCUSED), 'she writes in the field (focused)'
 
 
@@ -67,7 +81,9 @@ async def a_chat(p) -> str:
     """a chat already going (the bug lived there: the same field focused again after each send): her first message,
     Petal's reply, hush's reply whisper whole · → the chat's id"""
     await settled(p)
-    await p.send('hello, a first question for the stand-in')
+    await write(p, 'hello, a first question for the stand-in')
+    await (p.p.tap('#send-message-button') if p.device == 'phone' else p.p.keyboard.press('Enter'))
+    await sent(p, 'hello, a first question for the stand-in')
     await p.until("document.body.innerText.includes('A small answer from the stand-in')", 60, what='Petal’s first reply')
     await p.until(REPLY_WHOLE, 40, what='hush’s first reply whisper, whole')
     return await p.until("(location.pathname.match(/\\/c\\/([^/?#]+)/) || [])[1] || null", 20, what='the chat')
