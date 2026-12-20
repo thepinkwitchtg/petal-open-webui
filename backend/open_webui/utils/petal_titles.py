@@ -529,7 +529,9 @@ def clean_title(raw) -> tuple[str | None, str | None]:
     line = re.sub(r'\s+', ' ', line).strip()
     if not line:
         return None, 'no words'
-    line = T.porcelain(line)
+    line = T.porcelain(line).strip()  # 🎨🏻 A-SMALL 3 · a tone with no skin under it leaves (a space it opened with too)
+    if not line:
+        return None, 'no words'
     if T.visible_len(line) > HARD_CHARS:
         words, out = line.split(' '), ''
         for w in words:

@@ -45,6 +45,8 @@ except ImportError:  # pragma: no cover
 import aiohttp
 from starlette.requests import Request
 
+from open_webui.utils import petal_tones as tones  # 🎨🏻 A-SMALL 3 · the one table of emojis that wear a tone
+
 log = logging.getLogger(__name__)
 
 CALLER = 'petal-open-webui/thanks'
@@ -75,22 +77,7 @@ _THINK = re.compile(r'<think>.*?</think>', re.S | re.I)
 _DETAILS = re.compile(r'<details\b[^>]*>.*?</details>', re.S | re.I)
 _LEAD = re.compile(r"^(?:line|here(?:'s| is)[^:]{0,40})\s*:\s*", re.I)
 _INVISIBLE = re.compile('[\u200d\ufe0e\ufe0f\U0001f3fb-\U0001f3ff]')
-_TONES = range(0x1F3FB, 0x1F400)
 _PORCELAIN = '\U0001f3fb'
-# Emoji_Modifier_Base (Unicode emoji-data): the emojis a skin tone sits on (👪 left out: it has no toned form)
-# fmt: off
-_BASES = (
-    (0x261D, 0x261D), (0x26F9, 0x26F9), (0x270A, 0x270D), (0x1F385, 0x1F385), (0x1F3C2, 0x1F3C4),
-    (0x1F3C7, 0x1F3C7), (0x1F3CA, 0x1F3CC), (0x1F442, 0x1F443), (0x1F446, 0x1F450), (0x1F466, 0x1F469),
-    (0x1F46B, 0x1F478), (0x1F47C, 0x1F47C), (0x1F481, 0x1F483), (0x1F485, 0x1F487), (0x1F48F, 0x1F48F),
-    (0x1F491, 0x1F491), (0x1F4AA, 0x1F4AA), (0x1F574, 0x1F575), (0x1F57A, 0x1F57A), (0x1F590, 0x1F590),
-    (0x1F595, 0x1F596), (0x1F645, 0x1F647), (0x1F64B, 0x1F64F), (0x1F6A3, 0x1F6A3), (0x1F6B4, 0x1F6B6),
-    (0x1F6C0, 0x1F6C0), (0x1F6CC, 0x1F6CC), (0x1F90C, 0x1F90C), (0x1F90F, 0x1F90F), (0x1F918, 0x1F91F),
-    (0x1F926, 0x1F926), (0x1F930, 0x1F939), (0x1F93C, 0x1F93E), (0x1F977, 0x1F977), (0x1F9B5, 0x1F9B6),
-    (0x1F9B8, 0x1F9B9), (0x1F9BB, 0x1F9BB), (0x1F9CD, 0x1F9CF), (0x1F9D1, 0x1F9DD), (0x1FAC3, 0x1FAC5),
-    (0x1FAF0, 0x1FAF8),
-)
-# fmt: on
 
 _STATE: dict = {'task': None, 'app': None, 'user': None, 'model': None, 'last': None, 'wakes': 0}
 
@@ -203,22 +190,18 @@ def visible_len(line: str) -> int:
     return len(_INVISIBLE.sub('', line))
 
 
-def _is_base(ch: str) -> bool:
-    o = ord(ch)
-    return any(a <= o <= b for a, b in _BASES)
-
-
 def porcelain(text: str) -> str:
-    """every emoji that can wear a skin tone wears the porcelain one (🏻); the rest stay as she wrote them"""
-    out, i = [], 0
-    while i < len(text):
-        ch = text[i]
+    """every emoji that can wear a skin tone wears the porcelain one (🏻); the rest stay as she wrote them · 🎨🏻 A-SMALL 3:
+    porcelain only where skin lives: a tone after an emoji that can't wear one (👁️, 🎀) or at the very start leaves,
+    never a square on her phone · one table with hush's line (petal_tones)"""
+    out: list = []
+    for ch in text:
+        if tones.is_tone(ch):
+            continue  # her tone gives way to porcelain, or it had no skin under it
+        if ch == tones.PRESENTATION and len(out) > 1 and out[-1] == _PORCELAIN and tones.can_wear(out[-2]):
+            continue  # the presentation mark after a toned emoji gives way too
         out.append(ch)
-        i += 1
-        if _is_base(ch):
-            nxt = text[i] if i < len(text) else ''
-            if nxt and (ord(nxt) in _TONES or nxt == '\ufe0f'):
-                i += 1  # her tone (or the presentation mark) gives way to porcelain
+        if tones.can_wear(ch):
             out.append(_PORCELAIN)
     return ''.join(out)
 

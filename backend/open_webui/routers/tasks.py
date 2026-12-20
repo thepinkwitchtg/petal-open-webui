@@ -759,6 +759,11 @@ async def generate_moa_response(request: Request, form_data: dict, user=Depends(
 #           the last word says {away: true, retry_s} and the page asks again then (never a canned line)
 #         · hush's store keeps it as mode 'thumb'; answered, it pins as kind 'thumb' with trains: false
 #
+# v0.25 · porcelain only where skin lives (A-SMALL 3, utils/petal_tones.py): a skin tone (🏻…🏿) in her line stays only
+#         right after an emoji that can wear one (👍 💅 ✋ 🙏 …), anywhere else it leaves (her phone drew one as a little
+#         square of skin, dec 20). every mode, on the stream and the whole answer alike, before her marks are counted.
+#         the page needs nothing new (≥ 0.24 still): hush.js mends the lines the server never saw on its own
+#
 ##################################
 
 import asyncio as _petal_asyncio

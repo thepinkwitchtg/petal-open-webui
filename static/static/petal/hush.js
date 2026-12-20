@@ -1,9 +1,17 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.25 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.26 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.24 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot and her thumb answered live; the server's startup
    check reads this line and names an older block)
+
+   v0.26 · porcelain only where skin lives (A-SMALL 3, lily dec 20: a whisper showed 👁️, then a little square of skin
+          before 🎀, on her phone):
+          · a skin tone (🏻…🏿) stays only right after an emoji that can wear one (Emoji_Modifier_Base: 💅 👍 ✋ 🙏 …,
+            less 👪, which has no toned form); after anything else (👁️, 🎀, a letter) or at the very start it leaves
+          · every line she sees: live as it's written, her pool, a line kept from before, the rest line · her marks
+            follow the letters that stay · the server mends her live lines the same way (block 0.25), this catches
+            the lines it never saw
 
    v0.25 · her thumb's whisper lets go (HUSH-THUMB-c, lily dec 18: it stayed on forever):
           · it holds as long as any whisper does (her linger's quiet: linger_after seconds of her presence, counted
@@ -301,6 +309,34 @@
 		console.info('🌸 petal hush:', ...msg);
 	};
 
+	/* v0.26 · porcelain only where skin lives (A-SMALL 3): a skin tone stays only right after an emoji that can wear one
+	   (base + FE0F + tone reads as base + tone), every other one leaves · her marks (counted in characters) follow the
+	   letters that stay · the same rule as the server's (utils/petal_tones.py) · {text, marks} */
+	const TONE = /[\u{1F3FB}-\u{1F3FF}]/u;
+	const WEARS = /^(?!\u{1F46A})\p{Emoji_Modifier_Base}$/u; // 👪 has no toned form: a tone after it is a square too
+	const mendTones = (text, marks) => {
+		if (typeof text !== 'string' || !TONE.test(text)) return { text, marks };
+		const out = [];
+		const at = []; // at[i]: where her i-th character lands among the ones that stay
+		for (const ch of text) {
+			at.push(out.length);
+			const cp = ch.codePointAt(0);
+			if (cp >= 0x1f3fb && cp <= 0x1f3ff) {
+				const n = out.length;
+				if (n && WEARS.test(out[n - 1])) out.push(ch);
+				else if (n > 1 && out[n - 1] === '\uFE0F' && WEARS.test(out[n - 2])) out[n - 1] = ch; // the mark gives way
+				continue; // a tone with no skin under it leaves
+			}
+			out.push(ch);
+		}
+		at.push(out.length);
+		const end = at.length - 1;
+		const to = (i) => at[Math.max(0, Math.min(end, i))];
+		const moved = Array.isArray(marks)
+			? marks.map((m) => (Array.isArray(m) && Number.isInteger(m[0]) && Number.isInteger(m[1]) ? [to(m[0]), to(m[1]), ...m.slice(2)] : m))
+			: marks;
+		return { text: out.join(''), marks: moved };
+	};
 	const toCss = (s) =>
 		'"' +
 		String(s)
@@ -1032,6 +1068,7 @@
 	/* what arrived becomes the head's target: where her words still agree with what was drawn the head stays (a line
 	   that begins again, shorter, or a word the measure let go, walks back to where they part) */
 	const flowTarget = (f, text, quote, marks) => {
+		({ text, marks } = mendTones(text, marks)); // v0.26 · porcelain only where skin lives
 		if (text !== f.target) {
 			const g = graphemes(text);
 			let same = 0;
@@ -1114,6 +1151,11 @@
 
 	const paint = (line, from, mode = 'open', lingered = 0, at = Date.now(), o = {}) => {
 		stopFlow(); // a live line still in hand gives way (its ask is let go)
+		const mended = mendTones(line, o.marks); // v0.26 · porcelain only where skin lives: a line kept from before too
+		if (mended.text !== line) {
+			line = mended.text;
+			if (Array.isArray(o.marks)) o = { ...o, marks: mended.marks };
+		}
 		delete document.documentElement.dataset.pHushTall; // a second row belongs to the line that asked for it
 		// v0.20 · her line's look: as the server sent it now, else as it came earlier this session (a line kept for a
 		// chat, a line read after her reply), else plain
@@ -2704,7 +2746,7 @@
 			} catch (_) {}
 		}
 		if (data) {
-			const lines = (v) => [...new Set((v ?? []).filter((l) => typeof l === 'string' && l.trim()).map((l) => l.trim()))];
+			const lines = (v) => [...new Set((v ?? []).filter((l) => typeof l === 'string' && l.trim()).map((l) => mendTones(l.trim()).text.trim()))]; // v0.26 · mended
 			live = data.live !== false;
 			cap = Number.isInteger(data.queue) ? Math.max(0, Math.min(data.queue, 6)) : cap;
 			replyLive = data.reply_live !== false;

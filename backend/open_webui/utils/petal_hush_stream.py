@@ -39,6 +39,11 @@ A53 · hush grows and speaks markdown:
     still open waits for its closing backticks (it shows once it closes)
   · the guard's default is off (A53): a line that fits the grown field (a few rows) is never cut; past the grown
     field's cap it's let go gracefully at a word, as measure does at one row (the route passes the cap)
+
+🎨🏻 A-SMALL 3 · porcelain only where skin lives: a skin tone (🏻…🏿) stays only right after an emoji that can wear one
+(utils/petal_tones.py), anywhere else it leaves before her marks are read (so they count the letters that stay): her
+phone drew a homeless one as a little square of skin (dec 20, between 👁️ and 🎀). the stream shows the same as the whole
+answer: a tone is judged by the letter before it, which has always arrived already
 """
 
 from __future__ import annotations
@@ -46,6 +51,8 @@ from __future__ import annotations
 import json
 import re
 from typing import AsyncIterator
+
+from open_webui.utils import petal_tones  # 🎨🏻 A-SMALL 3 · porcelain only where skin lives
 
 # the same rules as routers/tasks.py `_petal_hush_clean` (kept in step by the tests)
 THINK = re.compile(r'<think>.*?</think>', re.S | re.I)
@@ -72,7 +79,9 @@ LET_GO = ' ,;:–—-·'  # what a trimmed line lets go of at its end before the
 
 def _prepare(line: str, done: bool) -> tuple[str, bool]:
     """the line before its marks are read: a quote marker becomes the flag, a heading's # and a list marker leave, a
-    link keeps its words, a tag leaves · while she's still writing, a link or a tag not closed yet is held"""
+    link keeps its words, a tag leaves · while she's still writing, a link or a tag not closed yet is held · 🎨🏻 a skin tone
+    with no emoji under it that can wear one leaves first (A-SMALL 3)"""
+    line = petal_tones.mend(line)
     quote = False
     m = QUOTE.match(line)
     if m:
