@@ -1,3 +1,4 @@
+import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 import { WEBUI_API_BASE_URL } from '$lib/constants';
 
 // 🌙 trip markers (sprint contract 1) — admin-only router at /api/v1/petal/markers
@@ -128,7 +129,7 @@ const call = async <T>(token: string, url: string, init: RequestInit = {}): Prom
 		headers: {
 			Accept: 'application/json',
 			...(init.body ? { 'Content-Type': 'application/json' } : {}),
-			...(token && { authorization: `Bearer ${token}` })
+			...petalAuth(token)
 		}
 	});
 	const json = await res.json().catch(() => ({}));

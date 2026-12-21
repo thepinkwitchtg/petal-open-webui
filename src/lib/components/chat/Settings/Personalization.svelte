@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 	import { getAccessToken } from '$lib/stores/session';
 	import Switch from '$lib/components/common/Switch.svelte';
 	import { config, settings } from '$lib/stores';
@@ -58,6 +59,8 @@
 	let searchInput: HTMLInputElement;
 	let query = '';
 	let memoryListElement: HTMLElement;
+	const actionButtonClass =
+		'shrink-0 text-xs text-base-500 transition-colors hover:text-base-900 dark:text-base-500 dark:hover:text-base-0';
 
 	type Memory = {
 		id: string;
@@ -149,7 +152,7 @@
 		m.meta = { ...(m.meta ?? {}), enabled: next };
 		memories = memories;
 		try {
-			await updateMemoryMeta(localStorage.token, m.id, { enabled: next });
+			await updateMemoryMeta(petalToken(), m.id, { enabled: next });
 		} catch (error) {
 			toast.error(`${error}`);
 			m.meta.enabled = !next;
@@ -194,7 +197,7 @@
 		ordered.forEach((m, i) => {
 			if (m.meta?.order !== i) {
 				m.meta = { ...(m.meta ?? {}), order: i };
-				writes.push(updateMemoryMeta(localStorage.token, m.id, { order: i }));
+				writes.push(updateMemoryMeta(petalToken(), m.id, { order: i }));
 			}
 		});
 		memories = memories; // resort from new orders
@@ -328,7 +331,7 @@
 		try {
 			if (mode === 'replace') {
 				// drops rows AND the vector collection in one move → ghost-free
-				await deleteMemoriesByUserId(localStorage.token);
+				await deleteMemoriesByUserId(petalToken());
 				memories = [];
 			}
 
@@ -349,7 +352,7 @@
 				const key = `${type}\u0000${path ?? ''}\u0000${content}`;
 				if (mode === 'merge' && seen.has(key)) continue;
 				try {
-					await addNewMemory(localStorage.token, content, type, path, it?.meta ?? undefined);
+					await addNewMemory(petalToken(), content, type, path, it?.meta ?? undefined);
 					seen.add(key);
 					added += 1;
 				} catch {
@@ -422,7 +425,7 @@
 			</UserSettingRow>
 
 			{#if enableMemory}
-				<div class="petal-mem">
+				<div class="petal-mem" bind:this={memoryListElement}>
 					<div class="mb-1 flex items-center">
 						<div class="text-xs text-base-800 dark:text-base-200">
 							{$i18n.t('settings.personal.personalization.savedMemories.label')}

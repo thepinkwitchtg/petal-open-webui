@@ -178,6 +178,25 @@ export const setChatTitle = (id: string, title: string) => {
 	renameChatTabs(id, title);
 };
 
+// 📜 A53 · a title Petal wrote: patched in place wherever the chat shows (no refetch, so nothing reorders or flashes)
+export const patchChatTitle = (id: string, title: string) => {
+	const patch = (items: ChatListItem[] | null) =>
+		items?.some((c) => c.id === id && c.title !== title)
+			? items.map((c) => (c.id === id ? { ...c, title } : c))
+			: items;
+	chatsStore.update(patch);
+	pinnedChatsStore.update((items) => patch(items) ?? items);
+	// the landing's activity names chats too (0.14: it took the place of recent chats)
+	const named = (o: { type: string; id: string; title: string } | null) =>
+		o?.type === 'chat' && o.id === id && o.title !== title ? { ...o, title } : o;
+	activityStore.update((items) =>
+		items?.some((a) => named(a.object) !== a.object || named(a.target) !== a.target)
+			? items.map((a) => ({ ...a, object: named(a.object)!, target: named(a.target) }))
+			: items
+	);
+	setChatTitle(id, title);
+};
+
 export const refreshSidebar = async (token: string = '') => {
 	await Promise.all([
 		refreshChatList(token, { refreshPinned: true }),

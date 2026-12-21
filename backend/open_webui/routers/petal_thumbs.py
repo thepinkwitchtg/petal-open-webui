@@ -26,10 +26,57 @@ the chat as its snapshot → POST the whole chat back), without the page carryin
     POST /api/v1/petal/thumbs/tags  { chat_id, message_id }  → { tags, annotation, feedback_id }
 
 - OWUI's tag step (her first thumb of a reply), run here instead of from the page: the same task
-  (routers/tasks.generate_chat_tags: her tag template, the task model) over the same messages (root → this
+  (routers/system_model.generate_chat_tags: her tag template, the task model) over the same messages (root → this
   reply), read from the chat on the rig, so the phone never uploads the conversation. its answer is read the
   way the page read it (the JSON block's `tags`, [] on any failure, as the page saved). the tags land in the
   row's `data` and the reply's annotation, the snapshot kept (as OWUI's tag step re-sent the tap's)
+
+💗 A26 · her thank-yous (utils/petal_thanks.py): a landed verdict also answers `thanks`, the next line Petal wrote
+ahead of time (shown once, then retired; null when none is ready). the take is a file read, never a model call;
+it wakes one refill in the background, written when vLLM is quiet. it is handed only the reply's model id: never
+the verdict, never the note
+💗 A27 · one line per feedback: the page asks (`"thanks": true`) only on a feedback's first landing (the thumb),
+never on the note that follows it or a flip while the note is open; unasked, `thanks` is null and nothing is taken
+✍🏻 HUSH-THUMB · retired: `thanks` is always null (the field is still read, so an older page lands as before). Petal
+writes the whisper after her thumb right then, in hush (routers/tasks.py, mode thumb), never ahead of time
+
+🍒 A30b · her 💗 on an arm (the chosen reply of a pick whose replies differ only in pull) teaches the strength
+search (utils/petal_arms.py): the reply's arm as the server recorded it says whether the pulled one won. once per
+arm: a verdict sent again teaches nothing more
+🍒 A60 · each pick row's `arm` is the server's own record (who chose: `by`; a check's `decision_id`, `check`), as its
+`baseline` is (A54). her 💗 on a **check** (the decision service asked to verify what she taught in this kind of
+moment) tells it how the check went (utils/petal_decide.py: `{pull as sent, strength, won: pulled | plain}`), once:
+the service answers renewed · confirmed · noted, kept on the chosen reply's record (`arm.told`) and handed back
+(`told`). away: said once in the log, never retried (the arm still reaches it through her ledger)
+
+    GET  /api/v1/petal/thumbs/thanks         (admin) → { ready, target, recent, written, shown, writing, last }
+    POST /api/v1/petal/thumbs/thanks/refill  (admin) → the same, after waking a refill
+
+🌕 A34 · the fusion check (utils/petal_fusion.py): how is a stretch of conversation going? her three moons ride this
+door too, quietly, beside her thumbs:
+
+    POST /api/v1/petal/fusion/ask  { chat_id, message_id, rules: {on, start, floor} }
+         → { ask, why, stamp? }
+
+- asked by the page once a reply is finished. the rails, then the one decider (petal_pick.ask_fusion · v1: her rate,
+  aggressive at first, calming as her moons accumulate). a yes stamps the reply (`petal_fusion`, a top-level key:
+  never replayed to the model) without moving the chat in her sidebar, and hands the stamp back for the card
+
+    POST /api/v1/petal/thumbs  { chat_id, message_id, annotation: {}, fusion: 'flowing' | 'mixed' | 'off' }
+         → { feedback_id, created, score, changes }
+
+    GET  /api/v1/petal/fusion/audit?days=N   (admin) → A61 · how the moons have grown, numbers only, changes nothing
+
+- her moon: a `petal_fusion` row (one per reply: data = the score with its provenance, meta = chat, reply, turn), no
+  snapshot. a change replaces the score and keeps the one it replaced in `history`; the same moon again changes
+  nothing. the reply's stamp learns the score. only under a reply that was asked; temporary chats keep no moons.
+  never a thank-you, a tag step or a lesson for the arms, and her annotation (what petal_state reads) is never touched
+
+    GET  /api/v1/petal/fusion/rate?on&start&floor  → { on, every, rate, answers, counts, start, floor, reads,
+                                                       learner: {hits, misses, hit_rate, weighted, trust},
+                                                       half_days, weight_floor } (A58: learns from results)
+
+- numbers only: how often a finished reply asks now, and her moons so far (Settings → 🌸 Petal)
 """
 
 import asyncio
@@ -50,8 +97,9 @@ from open_webui.internal.db import get_async_db_context, get_async_session
 from open_webui.models.chats import ChatResponse, Chats
 from open_webui.models.feedbacks import Feedback, FeedbackForm, Feedbacks
 from open_webui.routers.chats import get_chat_by_id as read_chat_as_the_page_did
-from open_webui.routers.tasks import generate_chat_tags
-from open_webui.utils.auth import get_verified_user
+from open_webui.routers.system_model import generate_chat_tags  # 0.14 · the old tasks router became system_model
+from open_webui.utils import petal_arms, petal_decide, petal_fusion, petal_homecoming, petal_pick, petal_thanks
+from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.chat_id import is_saved_chat_id
 from open_webui.utils.misc import get_message_list
 
@@ -70,6 +118,8 @@ class ThumbForm(BaseModel):
     model_id: Optional[str] = None
     sibling_model_ids: Optional[list[str]] = None
     meta: dict = {}
+    thanks: bool = False  # 💗 A27 · this landing begins a feedback: hand back her next line (once per feedback)
+    fusion: Optional[str] = None  # 🌕 A34 · her moon on a fusion check (flowing · mixed · off): a petal_fusion row
     model_config = ConfigDict(extra='ignore', protected_namespaces=())
 
 
@@ -101,6 +151,10 @@ async def land_thumb(
     user=Depends(get_verified_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    # 💗 A54 · she's here (a pick, a thumb, a moon): after a pause, the 💗 slider goes home first
+    await petal_homecoming.touch(request, user, 'pick' if (form.annotation or {}).get('petal_pick') is True else 'thumb')
+    if form.fusion is not None:  # 🌕 A34 · a moon, not a thumb: its own row, quietly
+        return await _land_fusion(request, form, user, db)
     if not is_saved_chat_id(form.chat_id):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='temporary chats keep no thumbs')
     if len(repr(form.annotation)) > MAX_ANNOTATION_BYTES:
@@ -124,6 +178,13 @@ async def land_thumb(
             'model_id': form.model_id,
             **({'sibling_model_ids': form.sibling_model_ids} if form.sibling_model_ids else {}),
         }
+        # 🍒 A54 · a pick's row carries the baseline that side actually played, beside its arm (the server's own record)
+        record = stored.get('petal_pick') if isinstance(stored.get('petal_pick'), dict) else None
+        if annotation.get('petal_pick') is True and record and isinstance(record.get('baseline'), dict):
+            data['baseline'] = record['baseline']
+        # 🍒 A60 · and its arm as the server recorded it (who chose the strength, a check's decision): never the page's copy
+        if annotation.get('petal_pick') is True and record and isinstance(record.get('arm'), dict):
+            data['arm'] = record['arm']
 
         row = await _row_for(user, form, db)
         tags_only = set(form.annotation) <= {'tags'}
@@ -169,12 +230,247 @@ async def land_thumb(
                     data={'title': saved.title},
                 )
 
+        # 🍒 A30b · her 💗 on an arm teaches the strength search: the arm as the server recorded it, learned once
+        told = None
+        if annotation.get('petal_pick') is True and annotation.get('rating') == 1:
+            record = stored.get('petal_pick') if isinstance(stored.get('petal_pick'), dict) else {}
+            arm = record.get('arm') if isinstance(record.get('arm'), dict) else None
+            if arm is not None and isinstance(arm.get('steered'), bool):
+                try:
+                    await asyncio.to_thread(petal_arms.learn, form.message_id, arm['steered'])
+                except Exception as e:  # the search never costs her the verdict
+                    log.warning(f'🍒 the strength search did not learn ({e!r})')
+            # 🍒 A60 · a check: the decision service hears how it went, once
+            if arm is not None and arm.get('check') is True and arm.get('decision_id') and not arm.get('told'):
+                try:
+                    told = await _tell_check(form, record, arm, chat_json)
+                except Exception as e:  # a check never costs her the verdict
+                    log.warning(f'🍒 a check could not be told ({e!r})')
+
         return {
             'feedback_id': landed.id,
             'created': created,
             'annotation': annotation,
             'updated_at': landed.updated_at,
+            # 💗 A26 · A27 · ✍🏻 HUSH-THUMB: retired. nothing is written ahead of time any more: her thumb's whisper is
+            # written live in hush, so a landing never hands a line
+            'thanks': None,
+            **({'told': told} if told else {}),  # 🍒 A60 · what the decision service made of a check
         }
+
+
+_telling: set = set()  # 🍒 A60 · checks told (or being told) since boot: a verdict sent twice tells once
+
+
+async def _tell_check(form: ThumbForm, record: dict, arm: dict, chat_json: dict) -> str | None:
+    """🍒 A60 · her 💗 on a check, told: the steered side's pull as it was sent (none at home), its strength, and
+    which side won · the answer kept on the chosen reply's record (`arm.told`) · → renewed · confirmed · noted"""
+    did = str(arm['decision_id'])
+    if did in _telling:
+        return None
+    _telling.add(did)
+    if len(_telling) > 512:
+        _telling.clear()
+        _telling.add(did)
+    messages = ((chat_json.get('chat') or {}).get('history') or {}).get('messages') or {}
+    if arm.get('steered') is True:
+        pulled = record
+    else:
+        other = next((m for m in (record.get('pair') or []) if m != form.message_id), None)
+        sib = messages.get(other) if other else None
+        pulled = sib.get('petal_pick') if isinstance(sib, dict) and isinstance(sib.get('petal_pick'), dict) else {}
+    pulled_arm = pulled.get('arm') if isinstance(pulled.get('arm'), dict) else {}
+    outcome = {
+        'pull': pulled.get('pull'),  # the steer as sent (the service reads its played strength itself)
+        'strength': pulled_arm.get('strength', 0),
+        'won': 'pulled' if arm.get('steered') is True else 'plain',
+    }
+    said = await petal_decide.tell(did, outcome)
+    if said is None:  # said once in the log, never retried: the arm still reaches the service through her ledger
+        return None
+    kept = {**record, 'arm': {**arm, 'told': said}}
+    await Chats.upsert_message_to_chat_by_id_and_message_id(form.chat_id, form.message_id, {'petal_pick': kept})
+    log.info(f'🍒 a check was told: {said}')
+    return said
+
+
+async def _land_fusion(request: Request, form: ThumbForm, user, db: AsyncSession):
+    """🌕 A34 · her moon on a fusion check: one petal_fusion row per reply, its history kept, the stamp told"""
+    score = form.fusion
+    if score not in petal_fusion.SCORES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='a moon is flowing, mixed or off')
+    if not is_saved_chat_id(form.chat_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='temporary chats keep no moons')
+
+    async with _locks[(user.id, f'fusion:{form.message_id}')]:
+        chat = await Chats.get_chat_by_id_and_user_id(form.chat_id, user.id, db=db)  # her own chat only
+        messages = (((chat.chat or {}).get('history') or {}).get('messages') or {}) if chat else {}
+        reply = messages.get(form.message_id)
+        if not isinstance(reply, dict):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND)
+        stamp = reply.get('petal_fusion')
+        if not isinstance(stamp, dict) or not stamp.get('asked_at'):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='no fusion check was asked here')
+
+        row = await petal_fusion.row_for(user.id, form.message_id, db)
+        prior = dict(row.data or {}) if row else None
+        data = petal_fusion.row_data(stamp, score, form.chat_id, form.message_id, prior, model_id=reply.get('model'))
+        if row and prior and prior.get('score') == score:
+            landed, created = row, False  # the same moon again: nothing changes
+        else:
+            feedback_form = FeedbackForm(
+                type=petal_fusion.TYPE,
+                data=data,
+                meta={'chat_id': form.chat_id, 'message_id': form.message_id, 'turn_index': stamp.get('turn_index')},
+                snapshot=None,
+            )
+            if row:
+                landed = await Feedbacks.update_feedback_by_id_and_user_id(
+                    id=row.id, user_id=user.id, form_data=feedback_form, db=db
+                )
+                created = False
+            else:
+                landed = await Feedbacks.insert_new_feedback(user_id=user.id, form_data=feedback_form, db=db)
+                created = True
+            if not landed:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ERROR_MESSAGES.DEFAULT())
+            await publish_event(
+                request,
+                EVENTS.FEEDBACK_CREATED if created else EVENTS.FEEDBACK_UPDATED,
+                actor=user,
+                subject_id=landed.id,
+                data={'type': petal_fusion.TYPE},
+            )
+
+        kept = landed.data or data
+        told = {
+            **stamp,
+            'score': score,
+            'feedback_id': landed.id,
+            'answered_at': kept.get('answered_at'),
+            'changes': len(kept.get('history') or []),
+        }
+        if told != stamp:  # her sidebar keeps its order: a moon never moves the chat
+            await Chats.upsert_message_to_chat_by_id_and_message_id(
+                form.chat_id, form.message_id, {'petal_fusion': told}, touch=False
+            )
+        return {'feedback_id': landed.id, 'created': created, 'score': score, 'changes': told['changes']}
+
+
+class FusionAskForm(BaseModel):
+    chat_id: str
+    message_id: str
+    rules: dict = {}  # her settings (Settings → 🌸 Petal): {on, start, floor}, kept inside their ranges here
+
+
+@router.post('/fusion/ask')
+async def fusion_ask(
+    request: Request,
+    form: FusionAskForm,
+    user=Depends(get_verified_user),
+    db: AsyncSession = Depends(get_async_session),
+):
+    """🌕 A34 · a reply is finished: may it ask her how the fusion is going? (the rails, then the one decider)"""
+    if not is_saved_chat_id(form.chat_id):
+        return {'ask': False, 'why': 'temporary chats never ask'}
+    async with _locks[(user.id, f'fusion-ask:{form.chat_id}')]:  # two replies finishing at once: one ask a stretch
+        chat = await Chats.get_chat_by_id_and_user_id(form.chat_id, user.id, db=db)
+        if not chat:
+            return {'ask': False, 'why': 'not her chat'}
+        context = await petal_fusion.context_for(user, chat, form.message_id, form.rules, db=db)
+        ask, why = petal_pick.ask_fusion(context)
+        if not ask:
+            return {'ask': False, 'why': why}
+        stamp = await asyncio.to_thread(petal_fusion.stamp_for, context, why)  # 👁 is read once, for the pull
+        saved = await Chats.upsert_message_to_chat_by_id_and_message_id(
+            form.chat_id, form.message_id, {'petal_fusion': stamp}, touch=False
+        )
+        if not saved:
+            return {'ask': False, 'why': 'the ask could not be kept'}
+        # 🌕 A58 · Petal reads the stretch now, in the background: kept beside the ask, never shown before her moon
+        task = asyncio.create_task(_read_and_keep(request.app, user, form.chat_id, form.message_id, stamp.get('stretch_replies')))
+        _READS.add(task)
+        task.add_done_callback(_READS.discard)
+        return {'ask': True, 'why': why, 'stamp': stamp}
+
+
+_READS: set = set()
+
+
+async def _read_and_keep(app, user, chat_id: str, message_id: str, replies) -> None:
+    """🌕 A58 · Petal's read, kept on the ask's stamp; when her moon landed first, its row learns the hit too"""
+    got = await petal_fusion.read(app, user, chat_id, message_id, replies)
+    try:
+        async with _locks[(user.id, f'fusion:{message_id}')]:  # one writer of the stamp at a time (her moon too)
+            reply = await Chats.get_message_by_id_and_message_id(chat_id, message_id)
+            stamp = (reply or {}).get('petal_fusion')
+            if not isinstance(stamp, dict) or isinstance(stamp.get('read'), dict):
+                return
+            await Chats.upsert_message_to_chat_by_id_and_message_id(
+                chat_id, message_id, {'petal_fusion': {**stamp, 'read': got}}, touch=False
+            )
+            row = await petal_fusion.row_for(user.id, message_id)
+            if row and isinstance(row.data, dict):
+                data = {**row.data, 'read': got, 'hit': petal_fusion.hit_of(got, row.data.get('score'))}
+                await Feedbacks.update_feedback_by_id_and_user_id(
+                    id=row.id,
+                    user_id=user.id,
+                    form_data=FeedbackForm(type=petal_fusion.TYPE, data=data, meta=row.meta, snapshot=None),
+                )
+        log.info('🌕 petal fusion: her read kept (%s)', got.get('score') or f"none · {got.get('failed')}")
+    except Exception as e:
+        log.warning('🌕 petal fusion: her read was not kept (%s)', type(e).__name__)
+
+
+@router.get('/fusion/rate')
+async def fusion_rate(on: bool = True, start: int = petal_fusion.START, floor: int = petal_fusion.FLOOR, user=Depends(get_verified_user)):
+    """🌕 A34 · numbers only: how often a finished reply asks now, and her moons so far"""
+    r = petal_fusion.rules({'on': on, 'start': start, 'floor': floor})
+    got = await petal_fusion.moons(user.id)
+    counts = got['counts']
+    learner = petal_fusion.learned(got['results'])
+    p = petal_fusion.rate(learner, r['start'], r['floor'])
+    return {
+        'on': r['on'],
+        'every': petal_fusion.every(p),
+        'rate': round(p, 4),
+        'answers': counts['flowing'] + counts['off'],
+        'counts': counts,
+        'start': r['start'],
+        'floor': r['floor'],
+        # 🌕 A58 · what her moons taught: Petal's reads against them (numbers only)
+        'reads': got['reads'],
+        'learner': learner,
+        'half_days': petal_fusion.HALF_DAYS,
+        'weight_floor': petal_fusion.W_FLOOR,
+    }
+
+
+@router.get('/fusion/audit')
+async def fusion_audit(days: int = 0, user=Depends(get_admin_user)):
+    """🌕 A61 · how the moons have grown, numbers only (utils/petal_fusion_audit.py): how often the moon showed, how
+    often she answered, what followed a flowing moon · days=0: since her first moon · reads only, changes nothing"""
+    from open_webui.utils import petal_fusion_audit as audit
+
+    chats, rows = await audit.load(user.id)
+    got = await petal_fusion.moons(user.id)
+    ui = (user.settings.ui if getattr(user, 'settings', None) else None) or {}
+    return audit.audit(chats, rows, days=max(0, int(days or 0)), rules=ui.get('petalFusion'),
+                       learner=petal_fusion.learned(got['results']))
+
+
+@router.get('/thumbs/thanks')
+async def thanks_status(user=Depends(get_admin_user)):
+    """numbers only: how many lines wait, how many were shown, how the last refill went"""
+    return await petal_thanks.status()
+
+
+@router.post('/thumbs/thanks/refill')
+async def thanks_refill(request: Request, user=Depends(get_admin_user)):
+    """✍🏻 HUSH-THUMB · retired: nothing is written ahead of time any more, so this wakes nothing · the pool's numbers
+    as it was left, with `retired`"""
+    petal_thanks.wake(request.app, user)
+    return await petal_thanks.status()
 
 
 class TagsForm(BaseModel):

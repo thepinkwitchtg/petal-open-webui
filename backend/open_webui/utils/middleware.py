@@ -80,6 +80,16 @@ from open_webui.socket.main import (
     get_event_emitter,
 )
 from open_webui.runs import append_response_stream, clear_response_stream, save_response_stream
+from open_webui.utils import petal_pick  # 🍒 A29 · a pick's second reply never acts
+from open_webui.utils import petal_memory  # 🪶 A52 · the after-note stays outside OWUI's memory block
+from open_webui.utils import petal_lounge  # 🌊 A43 · the spoke-first line
+from open_webui.utils import petal_follow  # 🧵 A45 · her voice follows replies on the rig
+from open_webui.utils import petal_titles  # 📜 A53 · Petal names her chats as they grow
+from open_webui.utils import petal_homecoming  # 💗 A54 · the slider comes home after a pause
+from open_webui.utils import petal_sleep  # 😴 A61b · a turn of hers inside a sleep guess's window: she was awake
+from open_webui.utils import petal_route_tag  # 🧭 A61c · which weights answered: meta.route, from her map
+from open_webui.utils import petal_replay  # 🔁 A62 · how a reply can be sent again (its stamp)
+from open_webui.utils import petal_pictures  # 🖼️ A58 · pictures in long chats
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.access_control.files import get_owner_accessible_folder_files
 from open_webui.utils.access_control.folders import has_folder_access
@@ -2280,9 +2290,30 @@ async def load_messages_from_db(
         if skills_create and skills_create.get('original_text') == get_content_from_message(msg):
             set_last_user_message_content(skills_create['expanded_text'], [msg])
 
+    streamed = await _petal_stream_ids(chat_id, messages_map, db_messages)
     return [
-        {k: v for k, v in msg.items() if k in MESSAGE_REPLAY_KEYS} for msg in db_messages if not is_empty_reply(msg)
+        {
+            **{k: v for k, v in msg.items() if k in MESSAGE_REPLAY_KEYS},
+            # 🌊 A43 · a stream message is flagged (never its stamp): petal_lounge.mark() places the one spoke-first
+            # line before it and takes the flag off
+            **({petal_lounge.STAMP: True} if msg.get('id') in streamed else {}),
+        }
+        for msg in db_messages
+        if not is_empty_reply(msg)
     ]
+
+
+async def _petal_stream_ids(chat_id: str, messages_map: dict, db_messages: list[dict]) -> set:
+    """🌊 A43 · which messages of this branch are her stream messages. since 0.13.5 a message's every key lives in its
+    chat_message row (the stamp in `data`), so the branch read above already holds it: the stamp itself, or the
+    row's `meta.petal_spoke_first` (written beside it since A43), no second read"""
+    ids = {
+        m.get('id')
+        for m in db_messages
+        if isinstance(m.get(petal_lounge.STAMP), dict) or ((m.get('meta') or {}).get('petal_spoke_first') is True)
+    }
+    ids.discard(None)
+    return ids
 
 
 def get_reasoning_format(model: dict) -> str | None:
@@ -2563,8 +2594,18 @@ async def process_chat_payload(request, form_data, user, metadata, model):
 
             await apply_message_user_access(db_messages, user)
 
+            # 🖼️ A58 · older pictures fade into her notes of them, when she chose so (the stored chat never changes)
+            await petal_pictures.receive(form_data['messages'], metadata, user)
+
     if regeneration_prompt:
         form_data['messages'].append({'role': 'user', 'content': regeneration_prompt})
+
+    # 🌊 A43 · she knows she spoke first: one never-shown line before each of her stream messages (saved chats flag
+    # them in the replay, a temporary chat's page sends the flag), in every later request, stream or normal
+    try:
+        petal_lounge.mark(form_data.get('messages'))
+    except Exception as e:
+        log.warning(f'🌊 the spoke-first line skipped ({type(e).__name__})')
 
     filter_functions = (
         await get_filter_functions(request, model, metadata['enabled_filter_ids']) if ENABLE_FUNCTIONS else []
@@ -2769,6 +2810,9 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         form_data['files'] = files
 
     variables = form_data.pop('variables', None)
+    petal_memory.remember(form_data, metadata)  # 🪶 A52 · her words as she sent them, before any filter dresses them
+    await petal_homecoming.on_turn(request, user, metadata, event_emitter)  # 💗 A54 · she's here: after a pause the 💗 slider comes home before any filter reads it
+    petal_sleep.turn(user, metadata)  # 😴 A61b · she's here: in the background, a guess that said asleep learns it
 
     # Process the form_data through the pipeline
     try:
@@ -2806,7 +2850,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
 
         if not use_builtin_tools and await memory_context_enabled(user, features):
             form_data = await add_memory_context(
-                request, form_data, user, model, folder=await get_memory_folder(user, metadata)
+                request, form_data, user, model, folder=await get_memory_folder(user, metadata), metadata=metadata
             )
 
         if 'web_search' in features and features['web_search'] and await Config.get('web.search.enable'):
@@ -3463,7 +3507,14 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     # Added after compaction: it can summarize away the copy the model had, and it should not summarize this turn's.
     if use_builtin_tools and not metadata.get('assistant_message_id') and await memory_context_enabled(user, features):
         initial_output.extend(
-            await preload_memory(request, form_data['messages'], user, model, await get_memory_folder(user, metadata))
+            await preload_memory(
+                request,
+                form_data['messages'],
+                user,
+                model,
+                folder=await get_memory_folder(user, metadata),
+                metadata=metadata,
+            )
         )
     for name, manifest in manifests.items():
         if get_last_tool_result(form_data['messages'], name) != manifest:
@@ -3496,14 +3547,19 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     return form_data, metadata, events, False
 
 
-async def preload_memory(request, messages: list[dict], user, model: dict, folder=None) -> list[dict]:
+async def preload_memory(
+    request, messages: list[dict], user, model: dict, folder=None, metadata: dict | None = None
+) -> list[dict]:
     """Keep automatic recall in ordinary tool history so later turns replay it unchanged.
 
     Memories whose line is still in an earlier recall are left out, so each is sent again only once
     it changes, was cut off by the character limit, or its earlier copy was compacted away.
     """
     sent = ''.join(f'{result}\n' for result in get_tool_results(messages, 'recall_memories'))
-    result = await recall_memories(request, messages, user, model, sent=sent, folder=folder)
+    # 🪶 A52 · the recall searches with her words, never with a note a filter set beside them
+    result = await recall_memories(
+        request, petal_memory.query_messages(messages, metadata), user, model, sent=sent, folder=folder
+    )
     return hidden_tool_result('recall_memories', result) if result else []
 
 
@@ -4685,6 +4741,8 @@ async def non_streaming_chat_response_handler(response, ctx):
                                 'done': True,
                                 'output': response_output,
                                 'title': title,
+                                **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60 · its quiet mark
+                                **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                                 'has_upcoming_reply': save_to_chat
                                 and await has_upcoming_reply(
                                     request, user.id, metadata['chat_id'], metadata['message_id']
@@ -4707,10 +4765,16 @@ async def non_streaming_chat_response_handler(response, ctx):
                             metadata['message_id'],
                             {
                                 'done': True,
-                                'meta': {'response_ended_at': time.time()},
+                                # 🧭 A61c · the route this reply was served on (creative · everyday), when her map names it
+                                'meta': {'response_ended_at': time.time(), **petal_route_tag.stamp(request, response_data.get('selected_model_id') or ctx['form_data'].get('model'))},
                                 'role': 'assistant',
                                 'output': response_output,
                                 **({'usage': usage} if usage else {}),
+                                # 🖐️ A59 · what she held for this reply, stamped once at generation
+                                **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
+                                # 🍒 A60 · what it wore (the pull at its send, who chose it), stamped once
+                                **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),
+                                **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                             },
                         )
 
@@ -4724,6 +4788,8 @@ async def non_streaming_chat_response_handler(response, ctx):
                     }
                     await outlet_filter_handler(ctx)
                     await background_tasks_handler(ctx)
+                    petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
+                    petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
 
             response = build_response_object(response, merge_events_into_response(response_data, events))
         except Exception as e:
@@ -5157,6 +5223,7 @@ async def streaming_chat_response_handler(response, ctx):
 
             usage = normalize_usage((message or {}).get('usage') or {}) if existing_output else None
             finish_reason = None
+            petal_stream_end = False  # 🍒 A52 · the upstream said its last word ([DONE]): a pick's side cut short knows it
             last_response_id = None
 
             def is_message_continuation() -> bool:
@@ -5184,6 +5251,9 @@ async def streaming_chat_response_handler(response, ctx):
                         *output[1:],
                     ]
                 return prior_output + output if prior_output else output
+
+            # 🧵 A45 · her voice follows this reply on the rig, not the page (a sleeping phone feeds nothing)
+            petal_follow.provide(metadata.get('message_id'), full_output)
 
             stream_sequence = 0
             stream_size = 0
@@ -5347,6 +5417,7 @@ async def streaming_chat_response_handler(response, ctx):
                     nonlocal usage
                     nonlocal current_usage
                     nonlocal finish_reason
+                    nonlocal petal_stream_end
                     nonlocal output
                     nonlocal prior_output
                     nonlocal last_response_id
@@ -5355,6 +5426,7 @@ async def streaming_chat_response_handler(response, ctx):
 
                     response_tool_calls = []
                     finish_reason = None
+                    petal_stream_end = False
                     prior_usage = usage
                     current_usage = {}
                     form_data['model'] = current_form_data['model']
@@ -6239,7 +6311,7 @@ async def streaming_chat_response_handler(response, ctx):
                         except Exception as e:
                             done = 'data: [DONE]' in line
                             if done:
-                                pass
+                                petal_stream_end = True  # 🍒 A52
                             else:
                                 log.debug('Error: %s', e)
                                 stream_size = 0
@@ -6404,6 +6476,8 @@ async def streaming_chat_response_handler(response, ctx):
                     request.state, 'max_tool_call_iterations', CHAT_RESPONSE_MAX_TOOL_CALL_ITERATIONS
                 )
                 final_answer_requested = form_data.get('tool_choice') == 'none'
+                pick_holds = petal_pick.holds_tools(metadata)  # 🍒 A29 · a pick's second reply never acts
+                final_answer_requested = final_answer_requested or pick_holds
                 stop_reason = None
                 citation_source_ids = metadata.setdefault('citation_source_ids', {})
                 get_source_context(
@@ -6454,7 +6528,9 @@ async def streaming_chat_response_handler(response, ctx):
                     if max_tool_call_iterations is not None and tool_call_iterations >= max_tool_call_iterations:
                         round_error = 'Tool-call iteration limit reached.'
                     if final_answer_requested:
-                        round_error = round_error or 'Tool calls are disabled for this response.'
+                        round_error = round_error or (
+                            petal_pick.HELD if pick_holds else 'Tool calls are disabled for this response.'
+                        )
                     if not round_error:
                         tool_call_iterations += 1
 
@@ -6686,7 +6762,10 @@ async def streaming_chat_response_handler(response, ctx):
                     if finish_reason == 'failed':
                         break
                     if final_answer_requested:
-                        await emit_message_error(round_error or 'The provider requested tools after tool use stopped.')
+                        if not pick_holds:  # 🍒 A29 · a held sibling ends quietly: its unrun call shows in its output
+                            await emit_message_error(
+                                round_error or 'The provider requested tools after tool use stopped.'
+                            )
                         break
                     # The user sent a message meanwhile: stop here, and it is answered next with these results.
                     if is_saved_chat_id(metadata.get('chat_id')) and await ChatMessages.has_queued_message(
@@ -7097,12 +7176,24 @@ async def streaming_chat_response_handler(response, ctx):
                             _part['text'] = _t[:_cut].rstrip()
 
                 current_output = full_output()
+                petal_follow.done(metadata.get('message_id'), current_output)  # 🧵 A45 · all of it, guard applied
+                # 🍒 A52 · a pick's side whose stream ended before its end (no [DONE], no finish reason: the upstream
+                # let go mid-reply) says so in its record: the page marks it "didn't finish" (keep the other, or
+                # write it again), never offers it beside its sibling as if it were whole
+                if metadata.get('petal_pick') and not petal_stream_end and not finish_reason:
+                    metadata['petal_pick'] = {**metadata['petal_pick'], 'cut': True}
+                    log.warning('🍒 petal pick: side %s ended before its end (no [DONE], no finish reason)',
+                                metadata['petal_pick'].get('slot'))
                 title = await Chats.get_chat_title_by_id(metadata['chat_id']) if save_to_chat else ''
                 data = {
                     'done': True,
                     'output': current_output,
                     'title': title,
                     **({'usage': usage} if usage else {}),
+                    # 🍒 A29 · a pick's reply tells the page its full record (seed, pull) for the pick's verdict
+                    **({'petal_pick': metadata['petal_pick']} if metadata.get('petal_pick') else {}),
+                    **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60 · its quiet mark
+                    **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                 }
 
                 if save_to_chat:
@@ -7113,7 +7204,8 @@ async def streaming_chat_response_handler(response, ctx):
                         metadata['message_id'],
                         {
                             'done': True,
-                            'meta': {'response_ended_at': time.time()},
+                            # 🧭 A61c · the route this reply was served on (creative · everyday), when her map names it
+                            'meta': {'response_ended_at': time.time(), **petal_route_tag.stamp(request, form_data.get('model'))},
                             'output': current_output,
                             # Petal · resolved system (persona + two-room memory) → training capture.
                             # upstream renamed system_prompt → base_system_prompt (oct 9 'refac'), which
@@ -7131,6 +7223,13 @@ async def streaming_chat_response_handler(response, ctx):
                             **_petal_footnote(metadata),
                             # Petal · the mode chip's pick for this pair (A15), so L can weigh modes apart
                             **({'petal_mode': metadata['petal_mode']} if metadata.get('petal_mode') else {}),
+                            # Petal · which reply of a pick this is, its seed and its pull (A29), for L
+                            **({'petal_pick': metadata['petal_pick']} if metadata.get('petal_pick') else {}),
+                            # 🖐️ A59 · what she held for this reply (pictures whole · as her note · set aside)
+                            **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),
+                            # 🍒 A60 · what it wore (the pull at its send, who chose it), stamped once
+                            **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),
+                            **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                             **({'usage': usage} if usage else {}),
                         },
                     )
@@ -7168,6 +7267,8 @@ async def streaming_chat_response_handler(response, ctx):
                 }
                 await outlet_filter_handler(ctx)
                 await background_tasks_handler(ctx)
+                petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
+                petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
             except asyncio.CancelledError:
                 log.warning('Task was cancelled!')
 
@@ -7180,6 +7281,7 @@ async def streaming_chat_response_handler(response, ctx):
 
                 async def save_cancelled_state():
                     cancelled_output = full_output()
+                    petal_follow.done(metadata.get('message_id'), cancelled_output)  # 🧵 A45 · stopped: she ends with it
                     result_call_ids = {
                         item.get('call_id')
                         for item in cancelled_output
@@ -7204,6 +7306,9 @@ async def streaming_chat_response_handler(response, ctx):
                                 'done': True,
                                 'output': cancelled_output,
                                 **({'usage': {**usage, 'incomplete': True}} if usage else {}),
+                                **({petal_pictures.HELD: metadata[petal_pictures.HELD]} if metadata.get(petal_pictures.HELD) else {}),  # 🖐️ A59
+                                **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60
+                                **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
                             },
                         )
                     await clear_response_stream(request.app.state.redis, response_stream_run_id)

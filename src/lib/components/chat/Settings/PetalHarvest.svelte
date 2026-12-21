@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 	// 🌷 Garden harvest — store every chat from a precise time range (md + json).
 	// One tap on a chip gathers + previews; one tap on an action stores it.
 	import { getContext } from 'svelte';
@@ -51,8 +52,8 @@
 		if (chats || gathering) return;
 		gathering = true;
 		try {
-			chats = (await getAllChats(localStorage.token)) as any[];
-			getHarvestInfo(localStorage.token).then((i) => (gardenRoot = i?.root ?? ''));
+			chats = (await getAllChats(petalToken())) as any[];
+			getHarvestInfo(petalToken()).then((i) => (gardenRoot = i?.root ?? ''));
 		} catch (e) {
 			toast.error(`${e}`);
 		} finally {
@@ -115,7 +116,7 @@
 		if (!bundle?.chats) return;
 		busy = true;
 		try {
-			const res = await plantHarvest(localStorage.token, bundle.folder, bundle.files);
+			const res = await plantHarvest(petalToken(), bundle.folder, bundle.files);
 			lastPlanted = res.path;
 			remember();
 			toast.success(`🌷 ${bundle.chats} chats planted`);
@@ -137,7 +138,7 @@
 	const gatherFolder = async () => {
 		if (!bundle?.chats || !toGather.length) return;
 		busy = true;
-		const token = localStorage.token;
+		const token = petalToken();
 		try {
 			const all: any[] = (await getFolders(token)) ?? [];
 			let parent = all.find((f) => f.name === HARVEST_PARENT && !f.parent_id);
@@ -189,7 +190,7 @@
 	const undoGather = async () => {
 		if (!lastGather) return;
 		busy = true;
-		const token = localStorage.token;
+		const token = petalToken();
 		try {
 			for (const m of lastGather.moved) {
 				await updateChatFolderIdById(token, m.id, m.prev ?? undefined);

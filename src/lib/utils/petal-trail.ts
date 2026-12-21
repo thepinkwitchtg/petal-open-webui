@@ -4,21 +4,34 @@
 // drifting down. a leading sparkle travels the sentence's road on the compositor; every mark appears right
 // where her voice is and fades where it fell. it moves only while a sentence plays: it holds still when she
 // pauses, and rests off-screen, in a hidden tab or a minimized window. reduced motion shows a still dot
-// under her sentence; a low battery (auto quotes) keeps the lead alone. on a phone it flows at 60 %.
-import { batteryLow, deviceKind } from '$lib/utils/petal-battery';
+// under her sentence; a low battery (auto quotes) keeps the lead alone.
+// A33 · pinned to her voice: the lead goes where the audio's own clock says (each sentence's road laid from the
+// rig's B7 timings) and never past it. a lead that got ahead of her (a stall the page never heard of, a clock that
+// ran on) eases down and waits for her voice, still once she's far behind; it never jumps back over road it
+// already ran, so it can't loop. each road ends at its sentence's end: past the last sentence the rig has told,
+// it rests instead of guessing.
+// A35 · full beauty while she can see it: every mark flows on the phone as on the rig, and only auto quotes on a low
+// battery keep the lead alone (her setting). her voice paused, the lead holds where she is, and what it left behind
+// finishes falling and leaves; off her screen or in a hidden tab, everything holds where it is and carries on from
+// there. each mark leaves the page the moment its own fall ends (nothing lingers, nothing replays), and a trail
+// whose reply left the page (drawn again, or the chat changed) tells petal-voice, which lays it again where her
+// words are now.
+import { batteryLow } from '$lib/utils/petal-battery';
+import { atEnd } from '$lib/utils/petal-sight';
 
 type Spot = { x: number; y: number };
 
-const POOL = 64; // marks kept for reuse (past it, the oldest is reused)
+const CAP = 160; // marks alive at once, at most (about 90 at the fullest flow: past it, the oldest leaves at once)
 const PETAL_SHARE = 0.035; // now and then a petal among the sparkles
-const PHONE_FLOW = 0.6; // a phone's main thread pays for each mark: there it flows at 60 %
+const EASE_MS = 400; // a lead this far ahead of her voice holds still; closer, it slows in proportion
+const STILL = 0.001; // 🛰️ A50 · "holds still": a crawl of 1 ms a second, never a rate of 0 (see Trail.speed)
 
 const T = (x: number, y: number, extra = '') => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) ${extra}`;
 const either = () => (Math.random() < 0.5 ? -1 : 1);
 
 /** a sparkle or a four-ray star, scattered above and below the line; most fall a little, a few float up,
  *  some stars twinkle on their way out · each lives 0.8–2 s */
-function sparkle(s: HTMLElement, at: Spot) {
+function sparkle(s: HTMLElement, at: Spot): Animation {
 	const star = Math.random() < 0.45;
 	const twinkle = star && Math.random() < 0.4;
 	const size = star ? 6 + Math.random() * 8 : 2 + Math.random() * 7;
@@ -45,7 +58,7 @@ function sparkle(s: HTMLElement, at: Spot) {
 				{ transform: T(x, y, 'scale(1)'), opacity: peak, offset: 0.05, easing: out },
 				{ transform: T(x + dx, y + dy, `scale(0.25) rotate(${turn}deg)`), opacity: 0 }
 			];
-	s.animate(frames, { duration: 800 + Math.random() * 1200, easing: 'linear', fill: 'forwards' });
+	return s.animate(frames, { duration: 800 + Math.random() * 1200, easing: 'linear', fill: 'forwards' });
 }
 
 // petals' tints: candy, rose, blush, deep candy, a warmer candy · now and then a touch of iris
@@ -54,7 +67,7 @@ const TINTS_DAY = ['226 92 166', '234 112 178', '240 140 192', '214 76 152', '22
 
 /** a petal appears right where her voice is, then drifts down, turning and swaying, and fades · sizes,
  *  tints, turns and falls all vary · each lives 1.6–2.8 s */
-function petal(s: HTMLElement, at: Spot) {
+function petal(s: HTMLElement, at: Spot): Animation {
 	const tints = document.documentElement.classList.contains('dark') ? TINTS_NIGHT : TINTS_DAY;
 	const size = 5 + Math.random() * 6;
 	s.className = 'pv-mark pv-petal';
@@ -69,7 +82,7 @@ function petal(s: HTMLElement, at: Spot) {
 	const turn = either() * (40 + Math.random() * 160);
 	const peak = 0.72 + Math.random() * 0.22;
 	const soft = 'ease-in-out';
-	s.animate(
+	return s.animate(
 		[
 			{ transform: T(x, y, `rotate(${r0}deg) scale(0.7)`), opacity: 0, easing: 'ease-out' },
 			{ transform: T(x, y + fall * 0.04, `rotate(${r0 + turn * 0.05}deg) scale(1)`), opacity: peak, offset: 0.05, easing: soft },
@@ -80,13 +93,8 @@ function petal(s: HTMLElement, at: Spot) {
 	);
 }
 
-let phone: boolean | null = null;
-/** the wait before the next mark: a quick, uneven flow, about thirty a second (eighteen on a phone) */
-function flow() {
-	phone ??= deviceKind() === 'phone';
-	const ms = 18 + Math.random() * 30;
-	return phone ? ms / PHONE_FLOW : ms;
-}
+/** the wait before the next mark: a quick, uneven flow, about thirty a second (the phone as the rig, A35) */
+const flow = () => 18 + Math.random() * 30;
 
 const reduced = () =>
 	typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -122,15 +130,13 @@ export function lineBoxes(range: Range) {
 
 type Road = { lines: { x0: number; x1: number; y: number }[]; total: number };
 
-/** a mark let go: it finishes fading where it fell, then leaves (at once if it was holding still) */
-function retire(s: HTMLElement) {
-	const fading = s.getAnimations().filter((a) => a.playState === 'running');
-	if (!fading.length) return s.remove();
-	Promise.all(fading.map((a) => a.finished)).then(
-		() => s.remove(),
-		() => s.remove()
-	);
-}
+const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
+
+export type TrailHooks = {
+	back?: () => void; // the watched block came back on screen: meet her where she is
+	lost?: () => void; // the watched block left the page (her reply drawn again, or the chat changed)
+	simple?: () => boolean; // only the lead travels (auto quotes on a low battery)
+};
 
 /** one trail: lay it under a sentence, keep it on her clock, let it rest */
 export class Trail {
@@ -139,14 +145,23 @@ export class Trail {
 	private host: HTMLElement | null = null;
 	private lead: HTMLElement | null = null; // the leading sparkle (a still dot with reduced motion)
 	private leadAnim: Animation | null = null;
-	private marks: HTMLElement[] = [];
-	private at = 0;
+	private dust = new Set<HTMLElement>(); // marks alive: each leaves the page when its own fall ends (A35)
+	private held = new Set<Animation>(); // marks holding off her screen or in a hidden tab (only these play on)
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private io: IntersectionObserver | null = null;
-	onScreen = true; // the watched block, against the screen (nothing moves off it)
+	private hooks: Required<TrailHooks>;
+	onScreen = true; // the watched block, against the screen (off it, everything holds where it is)
 
-	/** back: called when the watched block comes back on screen (to meet her where she is) */
-	constructor(private back: () => void = () => {}) {}
+	/** hooks: back (her block came back on screen), lost (her block left the page), simple (lead alone) · a bare
+	 *  function reads as `back` */
+	constructor(hooks: TrailHooks | (() => void) = {}) {
+		const h = typeof hooks === 'function' ? { back: hooks } : hooks;
+		this.hooks = {
+			back: h.back ?? (() => {}),
+			lost: h.lost ?? (() => {}),
+			simple: h.simple ?? batteryLow
+		};
+	}
 
 	private mark(cls: string, host: HTMLElement) {
 		const i = document.createElement('i');
@@ -169,11 +184,14 @@ export class Trail {
 		return null;
 	}
 
-	/** lay the road under a sentence (or a line) for `ms` of her voice, the leading sparkle on it */
-	lay(range: Range, host: HTMLElement, ms: number) {
+	/** lay the road under a sentence (or a line) for `ms` of her voice, the leading sparkle on it · 🛰️ A50 · `keep`:
+	 *  the same sentence laid again (her reply drawn again, the page moved under it): the lead stays where it was on
+	 *  it (a share of its road), shown at once, never put back to her clock behind it (the next pin meets her from
+	 *  there: it waits, never steps back) */
+	lay(range: Range, host: HTMLElement, ms: number, keep: number | null = null) {
 		style();
 		this.stopDrops();
-		if (this.host && this.host !== host) this.clear(false); // another reply: the old trail fades there
+		if (this.host && this.host !== host) this.clear(false); // another reply (or her reply drawn again): the old trail leaves there
 		this.leadAnim?.cancel();
 		this.leadAnim = null;
 		this.host = host;
@@ -208,32 +226,76 @@ export class Trail {
 		}
 		this.leadAnim = this.lead.animate(frames, { duration: this.ms, easing: 'linear', fill: 'forwards' });
 		this.leadAnim.pause();
-		this.lead.classList.add('pv-on');
+		if (keep !== null && Number.isFinite(keep) && keep > 0) {
+			// 🛰️ A50 · laid again under the same sentence: where it was, shown at once
+			this.leadAnim.currentTime = Math.min(1, keep) * this.ms;
+			this.lead.classList.add('pv-on');
+			return;
+		}
+		// 🧵 A47 · it shows once it's pinned to her clock (the next pin): never a frame at the sentence's first word
+		// while her voice is further on (that flash read as the trail going back)
+		this.lead.classList.remove('pv-on');
 	}
 
-	/** may it move right now: a sentence playing, its block on screen, the tab visible */
+	/** 🧵 A47 · the sentence's true length is known (the road was laid on an estimate): the road is timed again and the
+	 *  lead keeps its place on it (never a step back); the next pin meets her clock from there */
+	retime(ms: number) {
+		const next = Math.max(120, ms);
+		const anim = this.leadAnim;
+		if (!anim || next === this.ms) {
+			this.ms = next;
+			return;
+		}
+		const frac = this.ms > 0 ? Math.min(1, Number(anim.currentTime ?? 0) / this.ms) : 0;
+		const going = anim.playState === 'running' || anim.playState === 'finished';
+		this.ms = next;
+		try {
+			// 🛰️ A50 · held while its length changes: a road run to its end (a take longer than its guess), given more
+			// length, ran on from its own start time (the flight recorder saw the lead go back): it takes its place
+			// first, then runs on from there
+			anim.pause();
+			anim.effect?.updateTiming({ duration: next });
+			anim.currentTime = frac * next;
+			if (going) this.run();
+		} catch {}
+	}
+
+	/** she can see it: its block on screen, the tab visible */
+	private seen() {
+		return this.onScreen && visible();
+	}
+
+	/** may a mark drop right now: a sentence playing, and she can see it */
 	private moving() {
-		return (
-			!!this.leadAnim &&
-			this.leadAnim.playState === 'running' &&
-			this.onScreen &&
-			document.visibilityState === 'visible'
-		);
+		return !!this.leadAnim && this.leadAnim.playState === 'running' && this.seen();
 	}
 
-	/** one mark right where her voice is now, left behind to fade */
+	/** one mark right where her voice is now, left behind to fall and fade · it leaves the page when its fall ends */
 	private drop() {
-		if (!this.host || !this.leadAnim || batteryLow()) return;
+		if (!this.host || !this.leadAnim || this.hooks.simple()) return;
 		const at = this.roadAt(Number(this.leadAnim.currentTime ?? 0) / this.ms);
 		if (!at) return;
-		let s = this.marks[this.at];
-		if (!s || s.parentElement !== this.host) {
-			s?.remove();
-			s = this.marks[this.at] = this.mark('', this.host);
-		}
-		this.at = (this.at + 1) % POOL;
-		for (const a of s.getAnimations()) a.cancel();
-		(Math.random() < PETAL_SHARE ? petal : sparkle)(s, at);
+		if (this.dust.size >= CAP) this.away(this.dust.values().next().value as HTMLElement);
+		const s = this.mark('', this.host);
+		this.dust.add(s);
+		const a = (Math.random() < PETAL_SHARE ? petal : sparkle)(s, at);
+		const gone = () => this.vanish(s);
+		a.addEventListener('finish', gone);
+		a.addEventListener('cancel', gone);
+	}
+
+	/** a mark leaves the page (its fall ended) */
+	private vanish(s: HTMLElement) {
+		if (!this.dust.delete(s)) return;
+		for (const a of s.getAnimations()) this.held.delete(a);
+		s.remove();
+	}
+
+	/** a mark leaves at once, mid-fall (held where she can't see it, or past the cap) */
+	private away(s: HTMLElement) {
+		const anims = s.getAnimations();
+		this.vanish(s);
+		for (const a of anims) a.cancel();
 	}
 
 	private stopDrops() {
@@ -243,7 +305,7 @@ export class Trail {
 
 	private startDrops() {
 		this.stopDrops();
-		if (batteryLow() || reduced()) return; // a low battery keeps just the lead; reduced motion, the dot
+		if (this.hooks.simple() || reduced()) return; // auto quotes on a low battery keep just the lead; reduced motion, the dot
 		const tick = () => {
 			this.timer = null;
 			if (!this.moving()) return;
@@ -253,41 +315,131 @@ export class Trail {
 		tick();
 	}
 
-	/** keep the lead on her clock: where she is (s), at her speed, paused with her and off-screen */
-	time(at: number, rate: number, paused: boolean) {
-		if (!this.leadAnim) return;
+	/** the marks held off her screen (or in a hidden tab) carry on from where they were: only those, never one
+	 *  whose fall already ended */
+	private wake() {
+		for (const a of [...this.held]) {
+			try {
+				if (a.playState !== 'paused') continue;
+				if (atEnd(a)) a.finish(); // its fall ended as it was held: it leaves, never replays
+				else a.play();
+			} catch {}
+		}
+		this.held.clear();
+	}
+
+	/** A33 · pin the lead to her clock (s into the sentence, at her speed): behind or on time, it meets her
+	 *  (a step forward); ahead, it never steps back: it slows the more it's ahead, and holds still past EASE_MS
+	 *  until her voice catches up (the next pin lets it go) · true when it had to wait for her */
+	pin(at: number, rate: number): boolean {
+		if (!this.leadAnim) return false;
+		this.lead?.classList.add('pv-on'); // 🧵 A47 · placed on her clock: now it may show
+		const want = Math.max(0, Math.min(this.ms, at * 1000));
+		const ahead = Number(this.leadAnim.currentTime ?? 0) - want;
+		this.ahead = Math.max(0, ahead);
+		if (ahead > 0) {
+			// 🛰️ A50 · far ahead it crawls too slowly to see (never a rate of 0: see speed())
+			this.speed(this.leadAnim, (rate || 1) * Math.max(STILL, 1 - ahead / EASE_MS));
+			return true;
+		}
+		this.speed(this.leadAnim, rate || 1);
+		if (ahead < -1) this.leadAnim.currentTime = want;
+		return false;
+	}
+
+	/** 🛰️ A50 · a new speed for the lead, where it is. the flight recorder caught it: a lead held at a rate of 0 (far
+	 *  ahead of her voice, a take longer than its guess) that was given a speed again was put back by the engine to
+	 *  where its start time said (Chromium: most of a sentence back, then a hop forward to her). so the lead never
+	 *  stands at 0 (it crawls, too slowly to see), and its place is held across every change of speed */
+	private speed(a: Animation, r: number) {
+		if (a.playbackRate === r) return;
+		const was = Number(a.currentTime ?? 0);
+		const going = a.playState === 'running' || a.playState === 'finished';
 		try {
-			this.leadAnim.playbackRate = rate || 1;
-			this.leadAnim.currentTime = Math.max(0, at * 1000);
-			if (paused || !this.onScreen || document.visibilityState !== 'visible') {
-				this.leadAnim.pause();
-				this.stopDrops();
-			} else {
-				this.leadAnim.play();
-				for (const s of this.marks) for (const a of s.getAnimations()) if (a.playState === 'paused') a.play();
-				this.startDrops();
-			}
+			a.pause(); // held where it is: a rate given to a held lead never moves it
+			a.playbackRate = r;
+			if (Number.isFinite(was)) a.currentTime = was;
+			if (going) this.run(); // and it runs on from there, on the animation clock (its start time set from now)
 		} catch {}
 	}
 
-	/** she paused (or the block left the screen, or the tab hid): the whole trail holds still */
+	ahead = 0; // ms the lead was ahead of her voice at the last pin (for the eyes and the tests)
+
+	/** 🛰️ A50 · where the lead is on its road now (ms into it, and as a share of it) and whether it shows: the flight
+	 *  recorder reads it before and after each move */
+	where(): { at: number | null; p: number | null; on: boolean; ms: number } {
+		const a = this.leadAnim;
+		const at = a ? Number(a.currentTime ?? 0) : null;
+		return {
+			at,
+			p: at !== null && this.ms > 0 ? Math.min(1, at / this.ms) : null,
+			on: !!this.lead?.classList.contains('pv-on'),
+			ms: this.ms
+		};
+	}
+
+	/** keep the lead on her clock: where she is (s), at her speed · paused with her · held off her screen */
+	time(at: number, rate: number, paused: boolean) {
+		if (!this.leadAnim) return;
+		try {
+			this.pin(at, rate);
+			if (!this.seen()) return this.freeze();
+			this.wake(); // what held off her screen carries on from where it was
+			if (paused) return this.hold();
+			this.run();
+			this.startDrops();
+		} catch {}
+	}
+
+	/** 🪟 A49 · the lead runs from where it's pinned, from the page's animation clock now: a play() only starts on the
+	 *  next frame (on a phone, a long frame later: the lead began behind her voice, then hopped to meet her) · a lead
+	 *  held still for her (rate 0) just plays, and stays held */
+	private run() {
+		const a = this.leadAnim;
+		if (!a) return;
+		const rate = a.playbackRate;
+		const raw = a.timeline?.currentTime; // null: its clock isn't running (it plays as before)
+		const tl = raw === null || raw === undefined ? NaN : Number(raw);
+		if (a.playState === 'running' || !rate || !Number.isFinite(tl)) return void a.play();
+		a.startTime = tl - Number(a.currentTime ?? 0) / rate;
+	}
+
+	/** her voice paused (or waiting for the stream): the lead holds where she is, no new mark drops, and what it
+	 *  left behind finishes its fall and leaves (A35: nothing hangs in the air while she's paused) */
+	hold() {
+		this.stopDrops();
+		try {
+			this.leadAnim?.pause();
+		} catch {}
+	}
+
+	/** off her screen, or the tab hid: the whole trail holds where it is (marks mid-fall too), and carries on from
+	 *  there once she can see it */
 	freeze() {
 		this.stopDrops();
 		try {
 			this.leadAnim?.pause();
-			for (const s of this.marks) for (const a of s.getAnimations()) a.pause();
+			for (const s of this.dust)
+				for (const a of s.getAnimations())
+					if (a.playState === 'running') {
+						a.pause();
+						this.held.add(a);
+					}
 		} catch {}
 	}
 
-	/** between two sentences: the lead fades; what it left behind finishes fading */
+	/** between two sentences: the lead fades; what it left behind finishes falling (held marks too, once she can
+	 *  see them) */
 	rest() {
 		this.stopDrops();
 		this.leadAnim?.pause();
 		this.lead?.classList.remove('pv-on');
+		if (this.seen()) this.wake();
 	}
 
-	/** the end: no new marks; the lead fades, what it left finishes fading where it fell, then all of it is
-	 *  gone (and the trail stops watching, unless told to keep its watch) */
+	/** the end: no new marks; the lead fades, the marks she can see finish their fall where they are and leave,
+	 *  the ones she can't (held, or on a page that left) leave at once · the trail stops watching, unless told to
+	 *  keep its watch */
 	clear(unwatch = true) {
 		this.stopDrops();
 		const lead = this.lead;
@@ -302,35 +454,56 @@ export class Trail {
 				lead.remove();
 			}, 320);
 		}
-		for (const s of this.marks) retire(s);
-		this.marks = [];
-		this.at = 0;
+		const seen = !!this.host?.isConnected && this.seen();
+		for (const s of [...this.dust]) {
+			const falling = s.isConnected && s.getAnimations().some((a) => a.playState === 'running');
+			if (seen && falling) continue; // it finishes its fall, then leaves by itself
+			this.away(s);
+		}
+		this.held.clear();
 		this.road = null;
 		this.host = null;
 		if (unwatch) this.watch(null);
 	}
 
-	/** watch a block: off the screen, nothing of the trail moves; back on it, `back` resyncs */
+	/** watch a block: off the screen, everything holds; back on it, `back` resyncs · gone from the page, `lost` */
 	watch(el: Element | null) {
 		this.io?.disconnect();
 		this.io = null;
 		this.onScreen = true;
 		if (!el || typeof IntersectionObserver === 'undefined') return;
-		this.io = new IntersectionObserver(([e]) => {
+		this.io = new IntersectionObserver((entries) => {
+			// A35 · a batch can hold several entries for her block, oldest first: only the newest is now (reading the
+			// first one froze a trail she could see, after a quick out-and-in)
+			const e = entries[entries.length - 1];
 			if (!e) return;
+			if (!e.target.isConnected) return this.hooks.lost(); // her block left the page: petal-voice finds her words again
 			const was = this.onScreen;
 			this.onScreen = e.isIntersecting;
 			if (was && !this.onScreen) this.freeze();
-			else if (!was && this.onScreen) this.back();
+			else if (!was && this.onScreen) this.hooks.back();
 		});
 		this.io.observe(el);
 	}
 
-	/** for the eyes and the tests: how its parts are doing */
+	/** the trail's reply left the page (drawn again, or the chat changed) */
+	get orphaned() {
+		return !!this.host && !this.host.isConnected;
+	}
+
+	/** for the eyes and the tests, numbers only: how its parts are doing */
 	get state() {
+		let alive = 0;
+		for (const s of this.dust) if (s.getAnimations().some((a) => a.playState === 'running')) alive += 1;
 		return {
 			lead: this.leadAnim?.playState ?? null,
-			alive: this.marks.filter((s) => s.getAnimations().some((a) => a.playState === 'running')).length
+			alive, // marks falling right now
+			particles: this.dust.size, // marks on the page (falling or held)
+			held: this.held.size, // marks holding off her screen or in a hidden tab
+			at: Math.round(Number(this.leadAnim?.currentTime ?? 0)), // ms into the road
+			ahead: Math.round(this.ahead), // ms ahead of her voice at the last pin
+			ms: Math.round(this.ms), // 🧵 A47 · the road's length (an estimate until the take is over)
+			on: !!this.lead?.classList.contains('pv-on') // 🧵 A47 · the lead shows (only once pinned to her clock)
 		};
 	}
 }

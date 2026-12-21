@@ -238,10 +238,12 @@
 	// Fill the tile, once its new size is settled.
 	$: activityTile = widgets.find(({ id }) => id === HOME_ACTIVITY);
 	$: activityRows = activityTile && !resizingId ? rowsIn(activityTile) : 0;
-	$: if (activityRows) refreshActivity(getAccessToken(), activityRows);
+	// 🌸 petal: the landing's lists are fetched only when she shows them (Settings → Interface · off: no fetch)
+	$: petalLandingLists = $settings?.landingRecentChats === true;
+	$: if (activityRows && petalLandingLists) refreshActivity(getAccessToken(), activityRows);
 
 	onMount(() => {
-		refreshActiveFolders(getAccessToken());
+		if (petalLandingLists) refreshActiveFolders(getAccessToken());
 	});
 
 	// Changes go to everything saved, with what isn't showing now kept as it is.

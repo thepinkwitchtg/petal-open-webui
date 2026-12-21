@@ -10,6 +10,10 @@ A thin door over utils/petal_eyes.py. Admin-only.
                                                    settings, model }: the round through vLLM's own chat
                                                    template (/tokenize → /detokenize), asked live (A13)
     GET /api/v1/petal/eyes/stats                → numbers only
+    GET /api/v1/petal/eyes/prefix?chat_id[&words][&limit] → (A58) turn by turn: where her prompt first changed since
+                                                   the turn before, its part, the pictures read again, the estimated
+                                                   reuse and vLLM's own (her replies' cached tokens) · numbers and
+                                                   source names, her words only with `words=1` (her eyes)
 """
 
 import asyncio
@@ -19,6 +23,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from open_webui.utils import petal_eyes as eyes
+from open_webui.utils import petal_prefix  # 🧭 A58
 from open_webui.utils.auth import get_admin_user
 from open_webui.utils.chat_id import is_saved_chat_id
 
@@ -70,3 +75,16 @@ async def read_wellspring(req_sha: str, at: Optional[float] = None, user=Depends
 @router.get('/eyes/stats')
 async def read_stats(user=Depends(get_admin_user)):
     return await asyncio.to_thread(eyes.stats)
+
+
+@router.get('/eyes/prefix')
+async def read_prefix(
+    chat_id: str, words: bool = False, limit: int = Query(60, ge=2, le=500), user=Depends(get_admin_user)
+):
+    """🧭 A58 · how much of each turn vLLM could keep, and where her prompt first changed"""
+    if not is_saved_chat_id(chat_id):
+        raise HTTPException(status_code=400, detail='her eyes keep saved chats only')
+    out = await petal_prefix.report(chat_id, words=words, limit=limit)
+    if not out['rows']:
+        raise _gone(chat_id)
+    return out

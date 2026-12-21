@@ -514,10 +514,20 @@ async def recall_memories(
 
 
 async def add_memory_context(
-    request, form_data: dict, user, model: dict | None = None, folder: FolderModel | None = None
+    request,
+    form_data: dict,
+    user,
+    model: dict | None = None,
+    folder: FolderModel | None = None,
+    metadata: dict | None = None,
 ):
-    context = await recall_memories(request, form_data.get('messages', []), user, model, folder=folder)
-    target = get_last_user_message_item(form_data.get('messages', []))
+    from open_webui.utils import petal_memory  # 🪶 A52 · her words search, the after-note stays last (outside the block)
+
+    messages = form_data.get('messages', [])
+    context = await recall_memories(request, petal_memory.query_messages(messages, metadata), user, model, folder=folder)
+    target = get_last_user_message_item(messages)
+    if context and target is not None and petal_memory.place(target, context, metadata):
+        return form_data
     if context and target is not None:
         content = target.get('content') or ''
         target['content'] = (

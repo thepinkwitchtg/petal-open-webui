@@ -40,6 +40,7 @@
 	import Download from '$lib/components/icons/Download.svelte';
 	import EditPencilIcon from '$lib/components/layout/Sidebar/icons/EditPencil.svelte';
 	import MoveIcon from '$lib/components/layout/Sidebar/icons/Move.svelte';
+	import { titlesSheet } from '$lib/utils/petal-titles'; // 📜 A53 · the chat's titles (one sheet, app-wide)
 
 	const i18n = getContext('i18n');
 	setContext('exporting', true);
@@ -295,6 +296,21 @@
 				>
 					<EditPencilIcon className="size-3.5" strokeWidth="1.5" />
 					<div class="flex items-center">{$i18n.t('Rename')}</div>
+				</button>
+			{/if}
+
+			{#if !readOnly && !isTemporary && chat?.id && $user?.role === 'admin'}
+				<!-- 📜 A53 · every name it wore: wear one again, let it evolve, ask Petal for a new one -->
+				<button
+					draggable="false"
+					class="flex h-[1.6875rem] w-full items-center gap-2 rounded-xl px-2 text-[0.8125rem] cursor-pointer select-none hover:bg-base-50/40 dark:hover:bg-base-800/40"
+					data-petal-titles-open
+					on:click={() => {
+						titlesSheet.set(chat.id);
+					}}
+				>
+					<span class="size-3.5 flex items-center justify-center text-[0.75rem] leading-none" aria-hidden="true">📜</span>
+					<div class="flex items-center">{$i18n.t('Titles')}</div>
 				</button>
 			{/if}
 

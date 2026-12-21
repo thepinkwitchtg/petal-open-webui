@@ -99,7 +99,15 @@ DEFAULTS = {
     "pairs_cap_mb": 8192,  # 🎙️ voice pairs for training (pairs/): past this, the oldest go first. 0 = keep none
     "thresholds": {},
     "baseline": dict(vm.DEFAULT_BASELINE),
+    # 🇰🇷 V-HANGUL · each script its own guard values (voice_measure.DEFAULT_SCRIPTS): pace, stretch, loop ear, tries
+    "scripts": {},
+    # 🔊 V-HANGUL · after max_tries: "loose" asks once more judged for her ears' safety only (clip · surge · broken,
+    # and a runaway past runaway_x her line's limit or a loop held runaway_x as long), so a line is spoken, not
+    # skipped · "silence" keeps the old clean silence · a line whose takes ran violent always gets the silence
+    "fallback": "loose",
+    "runaway_x": 2.0,
 }
+FALLBACKS = ("loose", "silence")
 ABOUT = ("voice welfare, read at the start of every reply and every speaker clip (no restart). "
          "enabled: the guard is awake. max_tries: takes per sentence before it's skipped with a clean silence "
          "(skip_silence_ms of it). hold: airtight (every take judged whole before it plays) or near-free (held "
@@ -111,7 +119,10 @@ ABOUT = ("voice welfare, read at the start of every reply and every speaker clip
          "error is never played as it arrived. ceiling_dbfs: no sample that plays ever goes above it, welfare awake or "
          "asleep (null turns it off). pairs_cap_mb: every kill keeps a training pair in pairs/ (the killed take, the "
          "accepted resample, the sentence, seeds, numbers); past this size the oldest go first, her labeled ones "
-         "last. 0 keeps none.")
+         "last. 0 keeps none. scripts: each script's own guard values (hangul: share_min, s_per_char, pace_x, stretch_x, "
+         "stretch_min_s, stretch_min_chars, loop_run_s, loop_sim, loop_cover, max_tries). fallback: after max_tries, loose "
+         "(one more take judged for safety only: clip, surge, broken, a runaway past runaway_x) or silence. every "
+         "fallback is a row in welfare.jsonl and a line in the log, never silent.")
 _lock = threading.Lock()
 
 
@@ -161,6 +172,11 @@ def load() -> dict:
             if k in cfg["acts"] and v in ACTS and k not in ALWAYS_KILL:
                 cfg["acts"][k] = v
     cfg["thresholds"] = vm.thresholds(raw.get("thresholds") if isinstance(raw.get("thresholds"), dict) else None)
+    cfg["scripts"] = vm.scripts(raw.get("scripts") if isinstance(raw.get("scripts"), dict) else None)
+    if raw.get("fallback") in FALLBACKS:
+        cfg["fallback"] = raw["fallback"]
+    if isinstance(raw.get("runaway_x"), (int, float)) and not isinstance(raw["runaway_x"], bool) and raw["runaway_x"] >= 1:
+        cfg["runaway_x"] = float(raw["runaway_x"])
     b = raw.get("baseline") if isinstance(raw.get("baseline"), dict) else {}
     for k in vm.DEFAULT_BASELINE:
         v = b.get(k)
@@ -448,9 +464,13 @@ class Sentence:
         self.message_id = message_id if temp is False else None
         self.t = cfg["thresholds"]
         self.spc = vm.pace(cfg["baseline"]) or vm.FALLBACK_S_PER_CHAR
+        # 🇰🇷 V-HANGUL · the guard values this line wears (its script's pace, stretch, loop ear and tries)
+        self.guard = vm.Guard(text, self.t, cfg.get("scripts") or vm.scripts(None), self.spc)
+        self.loose = False  # 🔊 the last resort is being asked (one take judged for safety only)
+        self.fallback: str | None = None  # 🔊 loose (spoken) · silence (given up) · None (no fallback needed)
         self.floor = cfg["baseline"].get("floor_db")
         self.acts = cfg["acts"]
-        self.max_tries = cfg["max_tries"]
+        self.max_tries = self.guard.max_tries or cfg["max_tries"]
         self.audit = audit_open(cfg)
         self.pairs = pairs_on(cfg)  # 🎙️ every kill keeps a training pair (not only during the fortnight)
         self.at = time.time()
@@ -471,12 +491,35 @@ class Sentence:
 
     def watch(self) -> vm.TakeWatch:
         b = self.cfg["baseline"]
+        g = self.guard
+        if self.loose:  # 🔊 the last resort: only a runaway, a long-held loop or a violent take still kills
+            g = vm.Guard(self.text, self.t, self.cfg.get("scripts") or vm.scripts(None), self.spc)
+            x = float(self.cfg.get("runaway_x") or 2.0)
+            g.limit_s = g.limit_s * x if g.limit_s is not None else None
+            g.t = {**g.t, "loop_run_s": g.t["loop_run_s"] * x, "loop_cover": 1.01}
         return vm.TakeWatch(len(self.text), t=self.t, s_per_char=self.spc, floor_ref=self.floor, acts=self.acts,
-                            level_ref=b.get("level_db"), zcr_ref=b.get("zcr_hz"))
+                            level_ref=b.get("level_db"), zcr_ref=b.get("zcr_hz"), guard=g)
 
     @property
     def spent(self) -> bool:
-        return len(self.kills) >= self.max_tries
+        return len(self.kills) >= self.max_tries + (1 if self.loose else 0)
+
+    def last_resort(self) -> bool:
+        """🔊 V-HANGUL · every take was killed: True when one more is asked, judged for her ears' safety only (welfare
+        "fallback": "loose", and no take of this line ran violent). False: the clean silence (fallback "silence").
+        either way it is logged, never silent"""
+        if self.loose or self.cfg.get("fallback", "loose") != "loose" or self.violent:
+            self.fallback = "silence"
+            log.warning("🔊 voice welfare: %s sentence %s · every take killed (%s) · the last resort is a clean silence%s",
+                        self.path, self.idx, "+".join(self.kills[-1]["why"]) if self.kills else "?",
+                        " (a take ran violent)" if self.violent else "")
+            return False
+        self.loose = True
+        self.fallback = "loose"
+        log.info("🔊 voice welfare: %s sentence %s · %d takes killed (%s) · asking once more, judged for safety only "
+                 "(%s · hangul %.0f%%)", self.path, self.idx, len(self.kills),
+                 "+".join(self.kills[-1]["why"]) if self.kills else "?", self.guard.script, 100 * self.guard.mix["share"])
+        return True
 
     @property
     def skipped(self) -> bool:
@@ -545,6 +588,8 @@ class Sentence:
                "hold": self.hold if self.path == "stream" else "whole clip",
                "heard_s": round(sum(k["heard_s"] for k in self.kills), 3),
                "watch": self.watched, "unjudged": self.unjudged or None, "audit": folder, "pair": pair,
+               **({"script": self.guard.script, "hangul_share": self.guard.mix["share"]} if self.guard.mix["hangul"] else {}),
+               "fallback": self._fallback_word(),
                "numbers": [{k: v for k, v in kk.items() if k not in ("why",)} for kk in self.kills]
                + ([{"kept": True, **{k: v for k, v in self.kept.items() if k != "why"}}] if self.kept and (self.kills or self.watched) else [])}
         try:
@@ -553,8 +598,15 @@ class Sentence:
             log.warning("voice welfare: welfare.jsonl not written (%s)", e)
         if self.kills:
             log.info("🕊️ voice welfare: %s sentence %s · killed %s · %s", self.path, self.idx,
-                     row["kills"], "a fresh take replaced it" if self.kept else "skipped with a clean silence")
+                     row["kills"], ("the last resort spoke it (judged for safety only)" if self.loose else
+                                    "a fresh take replaced it") if self.kept else "skipped with a clean silence")
         return folder
+
+    def _fallback_word(self) -> str | None:
+        """🔊 how the line ended past max_tries: loose (the last resort spoke it) · silence · None (never needed)"""
+        if self.fallback == "loose":
+            return "loose" if self.kept is not None else "silence"
+        return self.fallback
 
     def _token(self) -> str:
         """a saved chat's message (8 chars); a temp chat or a speaker clip gets a random one (no link)"""

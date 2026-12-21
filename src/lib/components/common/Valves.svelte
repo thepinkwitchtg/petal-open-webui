@@ -12,8 +12,10 @@
 	import NativeSelect from './NativeSelect.svelte';
 	import MultiSelect from './MultiSelect.svelte';
 	import MapSelector from './Valves/MapSelector.svelte';
+	import ValveText from './Valves/ValveText.svelte'; // 🌸 A52 · text valves she can write in
 
 	export let valvesSpec = null;
+	/** @type {Record<string, any>} 🌸 A52 · typed (her text valves bind through it) */
 	export let valves = {};
 	export let meta = {};
 	export let userValves = false;
@@ -243,6 +245,18 @@
 										}}
 									/>
 								</div>
+							{:else if displaySpec.properties[property]?.input?.type === 'textarea'}
+								<!-- 🌸 A52 · a valve that asks for a textarea gets the one she can write in (before, it drew nothing) -->
+								<ValveText
+									id="valve-{prefix}-{property}"
+									label={displaySpec.properties[property].title}
+									placeholder={displaySpec.properties[property]?.description ?? displaySpec.properties[property].title}
+									bind:value={valves[property]}
+									required={(displaySpec?.required ?? []).includes(property)}
+									on:change={() => {
+										dispatch('change');
+									}}
+								/>
 							{:else if displaySpec.properties[property]?.input?.type === 'map'}
 								<!-- EXPERIMENTAL INPUT TYPE, DO NOT USE IN PRODUCTION -->
 								<div class="flex flex-col items-center gap-1">
@@ -272,17 +286,17 @@
 								</div>
 							{/if}
 						{:else}
-							<textarea
-								class="w-full rounded-lg py-2 px-4 text-sm dark:text-base-300 dark:bg-base-850 outline-hidden border border-base-100/30 dark:border-base-850/30"
-								aria-label={displaySpec.properties[property].title}
+							<!-- 🌸 A52 · grows with her words, a resize handle, ⤢ a full editor (phone too) -->
+							<ValveText
+								id="valve-{prefix}-{property}"
+								label={displaySpec.properties[property].title}
 								placeholder={displaySpec.properties[property].title}
 								bind:value={valves[property]}
-								autocomplete="off"
 								required
 								on:change={() => {
 									dispatch('change');
 								}}
-							></textarea>
+							/>
 						{/if}
 					</div>
 				</div>

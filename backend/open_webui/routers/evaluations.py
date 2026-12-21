@@ -2,6 +2,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from fastapi.concurrency import run_in_threadpool
 from open_webui.constants import ERROR_MESSAGES
 from open_webui.env import MPS_INFERENCE_LOCK
@@ -283,7 +284,12 @@ async def export_all_feedbacks(
     user=Depends(get_admin_user),
     db: AsyncSession = Depends(get_async_session),
 ):
-    return await Feedbacks.get_all_feedbacks(model_id=model_id, start_date=start_date, end_date=end_date, db=db)
+    # Petal (A24) · the same bytes, one row at a time, straight to the wire (see Feedbacks.export_all_feedbacks_json);
+    # upstream's filters (model, start, end) ride along in the query
+    return StreamingResponse(
+        Feedbacks.export_all_feedbacks_json(model_id=model_id, start_date=start_date, end_date=end_date),
+        media_type='application/json',
+    )
 
 
 PAGE_ITEM_COUNT = 30

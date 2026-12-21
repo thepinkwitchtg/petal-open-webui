@@ -163,8 +163,9 @@ def cache_takes(folder: Path, since: float | None, limit: int | None) -> tuple[l
             skipped += 1
             continue
         r = vm.audio_stats(x)
-        r.update({"chars_fed": len(text), "role": "cache", "inc": None, "idx": i, "file": mp3.name,
-                  "mtime": mp3.stat().st_mtime})
+        mix = vm.script_mix(text)  # 🇰🇷 counts only: how much of the line was hangul (never the words)
+        r.update({"chars_fed": len(text), "hangul_fed": mix["hangul"], "letters_fed": mix["letters"], "role": "cache",
+                  "inc": None, "idx": i, "file": mp3.name, "mtime": mp3.stat().st_mtime})
         rows.append(r)
         if (i + 1) % 50 == 0:
             print(f"  … {i + 1}/{len(files)} cached takes heard", file=sys.stderr)
@@ -178,7 +179,12 @@ def her_numbers(clean: list[dict], cache: list[dict]) -> dict:
     """her pace (median seconds per character over clean takes ≥ 12 chars) and her usual floor —
     the one definition calibrate, sweep and `on` all share, so they always agree"""
     pool = clean + cache
-    spc = [r["audio_s"] / r["chars_fed"] for r in pool if r.get("audio_s") and r["chars_fed"] >= 12]
+    # 🇰🇷 V-HANGUL · her Latin pace from lines with no hangul; her hangul pace (seconds a syllable block) from lines
+    # mostly hangul, apart, so neither clock bends the other
+    spc = [r["audio_s"] / r["chars_fed"] for r in pool if r.get("audio_s") and r["chars_fed"] >= 12
+           and not r.get("hangul_fed")]
+    h_spc = [r["audio_s"] / r["hangul_fed"] for r in pool if r.get("audio_s") and (r.get("hangul_fed") or 0) >= 6
+             and r["hangul_fed"] >= 0.8 * (r.get("letters_fed") or r["hangul_fed"])]
     floors = [r["floor_db"] for r in pool if "floor_db" in r]
     voiced = [r for r in pool if (r.get("audio_s") or 0) >= 1.0 and r.get("level_db") is not None and r.get("zcr_hz")]
     levels, zcrs = [r["level_db"] for r in voiced], [r["zcr_hz"] for r in voiced]
@@ -186,6 +192,7 @@ def her_numbers(clean: list[dict], cache: list[dict]) -> dict:
             "floor_db": round(float(np.median(floors)), 1) if floors else None,
             "level_db": round(float(np.median(levels)), 1) if levels else None,
             "zcr_hz": int(np.median(zcrs)) if zcrs else None,
+            "hangul_s_per_char": round(float(np.median(h_spc)), 4) if h_spc else None, "n_hangul": len(h_spc),
             "n_pace": len(spc), "n_floor": len(floors), "n_level": len(levels),
             "_spc": spc, "_floors": floors, "_levels": levels, "_zcrs": zcrs}
 
@@ -195,7 +202,8 @@ def save_calibration(mine: dict, since: str | None, incidents: int, clean: int, 
         CALIBRATION_PATH.parent.mkdir(parents=True, exist_ok=True)
         CALIBRATION_PATH.write_text(json.dumps({
             "at": round(time.time()), "when": time.strftime("%Y-%m-%d %H:%M"), "cache_since": since,
-            "s_per_char": mine["s_per_char"], "floor_db": mine["floor_db"], "level_db": mine.get("level_db"),
+            "s_per_char": mine["s_per_char"], "hangul_s_per_char": mine.get("hangul_s_per_char"),
+            "n_hangul": mine.get("n_hangul"), "floor_db": mine["floor_db"], "level_db": mine.get("level_db"),
             "zcr_hz": mine.get("zcr_hz"), "n_pace": mine["n_pace"], "n_floor": mine["n_floor"],
             "n_level": mine.get("n_level"), "incidents": incidents, "clean_takes": clean, "cache_takes": cache,
         }, indent=2) + "\n", encoding="utf-8")
@@ -232,9 +240,15 @@ def cmd_calibrate(a) -> int:
     def stretch(r):
         return vm.stretch_of(r["audio_s"], r["chars_fed"], pace) if r.get("audio_s") and r["chars_fed"] >= t["stretch_min_chars"] else None
 
+    sc = cfg.get("scripts") or vm.scripts(None)
+
     def why(r, tt=None):
-        return vm.judge(r, r["chars_fed"], t=tt or t, s_per_char=pace, floor_ref=floor, level_ref=level,
-                        zcr_ref=zcr) if r.get("audio_s") else []
+        if not r.get("audio_s"):
+            return []
+        g = vm.Guard("", tt or t, sc, pace, counts=(r["chars_fed"], r.get("hangul_fed") or 0,
+                                                     r.get("letters_fed") or 0)) if r.get("hangul_fed") else None
+        return vm.judge(r, r["chars_fed"], t=g.t if g else (tt or t), s_per_char=pace, floor_ref=floor,
+                        level_ref=level, zcr_ref=zcr, **({"limit_s": g.limit_s} if g else {}))
 
     L = []
     L.append(f"# 🕊️ welfare calibration · {time.strftime('%Y-%m-%d %H:%M')}")
@@ -246,6 +260,10 @@ def cmd_calibrate(a) -> int:
              f"**{len(cache)}**" + (f" (unreadable {skipped})" if skipped else "") + ("" if a.cache else " (not asked: --cache)"))
     L.append(f"- her pace: **{pace:.4f} s/char** (≈ {1 / pace:.1f} chars/s, median of {len(spc_all)} clean takes ≥ 12 chars, "
              f"IQR {q([*spc_all], 25):.4f}–{q([*spc_all], 75):.4f})")
+    hs = mine.get("hangul_s_per_char")  # 🇰🇷 V-HANGUL · her hangul pace, apart (set it as welfare.json scripts.hangul.s_per_char)
+    L.append(f"- her hangul pace: **{hs:.4f} s a syllable block** (median of {mine.get('n_hangul')} mostly-hangul takes ≥ 6 "
+             f"blocks · welfare.json scripts.hangul.s_per_char)" if hs else
+             "- her hangul pace: not measured yet (no mostly-hangul takes ≥ 6 blocks) · the guard uses her pace × pace_x")
     L.append(f"- her floor: **{fmt(floor, 1)} dB** (median of {len(floors)} clean takes)")
     L.append(f"- her loudness **{fmt(level, 1)} dB** · zero-crossing rate **{int(zcr) if zcr else '—'} Hz** (what surge is measured against: "
              + ("her stored baseline)" if cfg["baseline"].get("level_db") is not None else

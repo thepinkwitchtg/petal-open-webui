@@ -1,61 +1,67 @@
 """
-🚩🎀 voice trace — a little black box for Petal's voice
-───────────────────────────────────────────────────────
-petal stream keeps the last few replies she spoke, in memory only: every sentence's own take
-(exactly as the omni voice made it), the stream exactly as you heard it, and when each sentence
-sat on the timeline. nothing touches the disk until you flag one.
+🚩🎀 voice trace · the station's notes, handed to the voice's black box (V1, nov 24 2026)
+──────────────────────────────────────────────────────────────────────────────────────────
+the black box lives at the voice now (petal-voice's gate, :8100): every utterance any app asks of
+her is kept there, and any app can flag one. petal stream is a station on top of it, so it keeps
+only what the voice can't see, in memory, for the last few replies: the stream exactly as it
+reached your ears (heard), when each sentence sat on that timeline, the pacing, welfare's kills and
+the ceiling.
 
-a flag (the 🚩 on a message, or your earbuds' "next track" while she speaks) plants an incident:
+🎧 A48 · her playback rides with a 🚩: the page's last ~90 s of what it played (and its play/pause/seek timeline)
+waits in memory beside the trace until the voice names the incident, then goes to its clip door
+(POST <voice>/v1/petal/incidents/<id>/clip + PUT …/clip/<name>/timeline) and is let go.
 
-  ~/Gardens/Documents/Petal-App-Data/petal-voice/incidents/<when>_<msg8>/
-      heard.mp3        the stream exactly as it reached your ears
-      takes/NN.wav     each sentence's own take, 24 kHz mono, untouched
-      trace.json       private: chat id, message id, timestamps, the text she was given, flags
-      analysis.json    numbers: loop runs, hiss floor, how long each take ran for its text
-                       (heard by voice_measure.py, the same ear the live welfare guard listens with)
+a flag (the 🚩 on a message, or your earbuds' "next track" while she speaks) goes to the voice:
 
-the incidents folder is private data (her words live in trace.json). what you share is the report:
+  POST <voice>/v1/petal/flag                {group: <this trace's id>, at_s, part, note, via, station}
+  PUT  <voice>/v1/petal/groups/<id>/heard   what reached her ears, once the stream is over
 
-  ./petal-voice-incidents.sh          re-analyse every incident + print the stats-only report
-                                      (also written to incidents/report-<date>.md — numbers and
-                                      categories only, never a sentence of hers)
+and the voice plants the incident in Petal-App-Data/petal-voice/incidents/ (700 · 600).
 
-can run on its own:  ~/.venvs/openwebui/bin/python voice_trace.py report
+🌙 while studio (qwen) wears the voice there is no gate in front of her yet (Lily decides whether
+Siren's studio path shares the floor), so a flag the voice can't take is planted here, as before:
+this station still keeps each take's pcm for that. that fallback retires the day studio joins.
+
+the analysis and the numbers-only report are the voice's (voice_report.py, read by path), and they
+hear with welfare's ear (voice_measure.py, beside this file):
+  ./petal-voice-incidents.sh          (in petal-voice; the fork's helper points there)
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import os
 import re
 import secrets
+import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import wave
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import numpy as np
-
-# 🔎 the one ear (shared with the live welfare guard) + welfare's thresholds and her baseline
 if __package__:  # inside OWUI (open_webui.routers.audio)
-    from open_webui.routers.audio import voice_measure as vm
-    from open_webui.routers.audio import voice_welfare
     from open_webui.utils.chat_id import is_saved_chat_id
-else:  # on its own (./petal-voice-incidents.sh): siblings only, so OWUI's config (and its DB
-    import voice_measure as vm  # migrations) never wakes up for a report
-    import voice_welfare
+else:  # on its own: never wake OWUI's config
 
     def is_saved_chat_id(chat_id: str | None) -> bool:  # same rule as open_webui.utils.chat_id
         return bool(chat_id) and not chat_id.startswith(("temporary:", "local:", "channel:"))
 
 log = logging.getLogger(__name__)
 
-RATE = vm.RATE
+RATE = 24000
 APP = Path(os.environ.get("PETAL_APP_DATA", Path.home() / "Gardens/Documents/Petal-App-Data")).expanduser()
 INCIDENTS = APP / "petal-voice" / "incidents"
+VOICE_URL = os.environ.get("PETAL_VOICE_BOX_URL") or re.sub(
+    r"/v1/?$", "", os.environ.get("PETAL_STREAM_TTS_URL", "http://127.0.0.1:8100/v1").rstrip("/"))
+DEFAULT_VOICE_DIR = "~/Gardens/Transformation Sequences - Automation/petal_core/petal-voice"
+UA = "petal-open-webui/stream"
 
 RING = 8  # replies kept in memory
 MAX_REC_BYTES = 80 * 1024 * 1024  # per reply (takes + heard); past this she still speaks, we just stop recording
@@ -76,9 +82,10 @@ class Take:
     t_done: float | None = None
     start_s: float | None = None  # where it sits on the heard timeline
     end_s: float | None = None
-    pcm: bytearray = field(default_factory=bytearray)
+    pcm: bytearray = field(default_factory=bytearray)  # 🌙 only for the studio fallback
     tries: int = 1  # 🕊️ takes asked of the voice for this sentence (welfare resamples a bad one)
     kills: list = field(default_factory=list)  # why each dropped take was dropped ("loop", "stretch"…)
+    voice: str | None = None  # 🎙️ A51 · the voice that spoke it (a voice tag's, or her home voice)
 
 
 @dataclass
@@ -91,7 +98,7 @@ class Trace:
     wall: float = field(default_factory=time.time)
     t0: float = field(default_factory=time.monotonic)
     pacing: str = "tight"
-    sieve_mode: str = "?"
+    sieve_mode: str = "?"  # the mood this reply was spoken in
     heard: bytearray = field(default_factory=bytearray)
     started: bool = False
     done: bool = False
@@ -100,6 +107,9 @@ class Trace:
     flags: list[dict] = field(default_factory=list)
     folder: Path | None = None
     ceiling: dict | None = None  # 🛡️ set when the voice ceiling had to turn this reply down
+    at_voice: str | None = None  # the incident's name once the voice has planted it
+    clip: dict | None = None  # 🎧 A48 · her playback, sent with her 🚩 (memory only until the voice names the incident)
+    auto_tagged: bool = False  # 🛰️ A50 · an incident that flagged itself wears "auto" in her diary (told once)
 
     def rel(self) -> float:
         return round(time.monotonic() - self.t0, 3)
@@ -127,6 +137,26 @@ class Trace:
                 return t.idx
         return best
 
+    def station(self) -> dict:
+        """what only the station knows: the heard timeline, pacing, welfare, the ceiling"""
+        return {"pacing": self.pacing, "cut_short": self.cut_short, "complete": self.done and not self.cut_short,
+                "truncated": self.truncated, "ceiling": self.ceiling, "sieve_mood": self.sieve_mode,
+                "heard_s": max((t.end_s or 0 for t in self.takes), default=0), "source": self.meta.get("source"),
+                "takes": [{"idx": t.idx, "start_s": t.start_s, "end_s": t.end_s, "t_req": t.t_req,
+                           "t_first": t.t_first, "t_done": t.t_done, "tries": t.tries, "welfare_kills": t.kills,
+                           "status": t.status, "error": t.error, **({"voice": t.voice} if t.voice else {})}
+                          for t in self.takes]}
+
+    def headers(self, idx: int, mood: str) -> dict:
+        """what each sentence tells her voice's gate (mood + where it belongs in the black box)"""
+        h = {"User-Agent": UA, "X-Petal-Mood": mood, "X-Petal-Group": self.id, "X-Petal-Idx": str(idx)}
+        if idx < len(self.takes):
+            h["X-Petal-Para-End"] = "1" if self.takes[idx].para_end else "0"
+        for k, hk in (("chat_id", "X-Petal-Chat"), ("message_id", "X-Petal-Message"), ("model", "X-Petal-Model")):
+            if self.meta.get(k):
+                h[hk] = self.meta[k][:200]
+        return h
+
 
 _ring: OrderedDict[str, Trace] = OrderedDict()
 
@@ -134,7 +164,7 @@ _ring: OrderedDict[str, Trace] = OrderedDict()
 def open_trace(user: str, parts: list[dict], voice: str, meta: dict | None) -> Trace:
     m = meta if isinstance(meta, dict) else {}
     clean = {k: str(m[k])[:40000 if k == "source" else 200] for k in ("chat_id", "message_id", "model", "source") if m.get(k)}
-    tr = Trace(id=secrets.token_urlsafe(9), user=user, meta=clean, voice=voice,
+    tr = Trace(id="st-" + secrets.token_urlsafe(9), user=user, meta=clean, voice=voice,
                takes=[Take(idx=i, raw=p["text"], para_end=bool(p.get("para_end"))) for i, p in enumerate(parts)])
     with _lock:
         _ring[tr.id] = tr
@@ -158,24 +188,237 @@ def find(user: str, trace_id: str | None = None, message_id: str | None = None) 
     return traces[0] if traces else None
 
 
-def flag(tr: Trace, at_s, note, via) -> dict:
+STEP_KEYS = {"at": (int, float), "state": str, "why": str, "note": str, "cause": str, "kind": str, "message_id": str,
+             "idx": int, "seq": int, "t": (int, float), "voice": str}  # 🎙️ A51 · voice: the one sounding then
+
+
+def thread_steps(raw) -> list[dict] | None:
+    """🧵 A47 · the page's last voice transitions, as a 🚩 carries them: at most 20, known keys only, short strings
+    (ids, states, causes: never her words)"""
+    if not isinstance(raw, list):
+        return None
+    out = []
+    for s in raw[-20:]:
+        if not isinstance(s, dict):
+            continue
+        row = {}
+        for k, kind in STEP_KEYS.items():
+            v = s.get(k)
+            if v is None or isinstance(v, bool) or not isinstance(v, kind):
+                continue
+            row[k] = v[:200] if isinstance(v, str) else v
+        if row:
+            out.append(row)
+    return out or None
+
+
+def flag(tr: Trace, at_s, note, via, thread=None) -> dict:
     at = float(at_s) if isinstance(at_s, (int, float)) and at_s >= 0 else None
     f = {"wall": time.time(), "local": time.strftime("%Y-%m-%d %H:%M:%S"), "at_s": at,
          "part": tr.part_at(at), "via": str(via or "button")[:24],
-         "note": str(note)[:2000] if note else None, "while_speaking": not tr.done}
+         "note": str(note)[:2000] if note else None, "while_speaking": not tr.done,
+         "thread": thread_steps(thread)}  # 🧵 A47 · why did she stop: the page's last transitions
     tr.flags.append(f)
     return f
 
 
+# ── 🎧 A48 · her playback: what the page played, riding with a 🚩 ─────────────────
+# the page keeps the last ~90 s of what it played (and when she paused, sought, skipped) in memory; a 🚩 hands that
+# here at once. it waits in memory beside the trace until the voice names the incident (at once when she had already
+# finished, at the station's last word otherwise), then goes to the incident's clip door, and is let go. studio wears
+# her: it lands in the folder planted here instead.
+CLIP_MAX = 40 * 1024 * 1024
+TIMELINE_MAX = 256 * 1024
+CLIP_EXT = {"audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/webm": "webm", "audio/ogg": "ogg",
+            "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/flac": "flac"}
+
+
+def hold_clip(tr: Trace, data: bytes, ctype: str) -> None:
+    c = tr.clip or {"lock": threading.Lock(), "data": None, "ctype": None, "timeline": None, "name": None,
+                    "timeline_sent": False, "error": None, "bytes": 0}
+    with c["lock"]:
+        c.update({"data": bytes(data), "ctype": (ctype or "audio/wav").split(";")[0].strip().lower(), "name": None,
+                  "timeline_sent": False, "error": None, "bytes": len(data)})
+    tr.clip = c
+
+
+def hold_timeline(tr: Trace, timeline) -> None:
+    if tr.clip is None:
+        hold_clip(tr, b"", "audio/wav")
+        tr.clip["data"] = None
+    with tr.clip["lock"]:
+        tr.clip["timeline"] = timeline
+        tr.clip["timeline_sent"] = False
+
+
+def clip_state(tr: Trace) -> dict:
+    c = tr.clip or {}
+    return {"incident": tr.at_voice or (tr.folder.name if tr.folder else None), "name": c.get("name"),
+            "timeline": bool(c.get("timeline_sent")), "held": bool(c.get("data")) or (
+                c.get("timeline") is not None and not c.get("timeline_sent")), "bytes": c.get("bytes", 0),
+            "error": c.get("error")}
+
+
+def deliver_clip(tr: Trace) -> dict:
+    """her playback → the incident, once there is one (the voice's clip door, or the folder planted here) · → state"""
+    c = tr.clip
+    if not c:
+        return clip_state(tr)
+    with c["lock"]:
+        if tr.at_voice:
+            iid = urllib.parse.quote(tr.at_voice, safe="")
+            if c["data"] and not c["name"]:
+                code, out = _voice("POST", f"/v1/petal/incidents/{iid}/clip", c["data"], c["ctype"] or "audio/wav",
+                                   timeout=120)
+                if code == 200 and isinstance(out.get("name"), str):
+                    c["name"], c["data"], c["error"] = out["name"], None, None
+                    log.info("🎧 her playback joined %s as %s", tr.at_voice, c["name"])
+                else:
+                    c["error"] = f"clip door {code}: {out.get('detail') or 'no answer'}"[:200]
+            if c["name"] and c["timeline"] is not None and not c["timeline_sent"]:
+                name = urllib.parse.quote(c["name"], safe="")
+                body = json.dumps(c["timeline"], ensure_ascii=False).encode("utf-8")
+                code, out = _voice("PUT", f"/v1/petal/incidents/{iid}/clip/{name}/timeline", body)
+                if code == 200:
+                    c["timeline_sent"], c["timeline"] = True, None
+                else:
+                    c["error"] = f"timeline door {code}: {out.get('detail') or 'no answer'}"[:200]
+        elif tr.folder is not None and tr.folder.exists():  # 🌙 studio: the folder planted here keeps it
+            try:
+                if c["data"] and not c["name"]:
+                    n = 1 + len(list(tr.folder.glob("clip-*.*"))) - len(list(tr.folder.glob("clip-*.json")))
+                    name = f"clip-{n}.{CLIP_EXT.get(c['ctype'] or '', 'wav')}"
+                    path = tr.folder / name
+                    path.write_bytes(c["data"])
+                    os.chmod(path, 0o600)
+                    c["name"], c["data"] = name, None
+                if c["name"] and c["timeline"] is not None and not c["timeline_sent"]:
+                    tp = tr.folder / (c["name"].rsplit(".", 1)[0] + ".json")
+                    tp.write_text(json.dumps(c["timeline"], ensure_ascii=False) + "\n", encoding="utf-8")
+                    os.chmod(tp, 0o600)
+                    c["timeline_sent"], c["timeline"] = True, None
+            except OSError as e:
+                c["error"] = f"could not write beside the incident ({e.__class__.__name__})"
+    return clip_state(tr)
+
+
+# ── the voice's black box ────────────────────────────────────────────────────
+def _voice(method: str, path: str, body: bytes | None = None, ctype: str = "application/json", timeout: float = 15):
+    req = urllib.request.Request(f"{VOICE_URL}{path}", data=body, method=method,
+                                 headers={"Content-Type": ctype, "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
+    except (OSError, ValueError):
+        return None, {}
+
+
+def to_voice(tr: Trace, f: dict | None = None) -> dict | None:
+    """a flag (and, once she's done, the station's notes + what she heard) → the voice's black box.
+    → the voice's answer, or None when her box isn't there (studio, or the gate asleep)"""
+    body = {"group": tr.id, "station": tr.station(), "wait": not tr.done}
+    if f:
+        body.update({"at_s": f["at_s"], "part": f["part"], "note": f["note"], "via": f["via"], "thread": f.get("thread")})
+        code, out = _voice("POST", "/v1/petal/flag", json.dumps(body, ensure_ascii=False).encode("utf-8"))
+    else:
+        code, out = _voice("POST", f"/v1/petal/groups/{tr.id}/station",
+                           json.dumps(body["station"], ensure_ascii=False).encode("utf-8"))
+    if code != 200:
+        return None
+    if tr.done and tr.heard:
+        _voice("PUT", f"/v1/petal/groups/{tr.id}/heard", bytes(tr.heard), "audio/mpeg", timeout=60)
+    if out.get("incident"):
+        tr.at_voice = out["incident"]
+        if tr.clip:  # 🎧 A48 · her playback waited for this name
+            deliver_clip(tr)
+        if is_auto(tr):  # 🛰️ A50 · it flagged itself: "auto" in her diary
+            auto_tag(tr)
+    return out
+
+
+# ── 🛰️ A50 · part 3 · a broken stop flags itself (via auto) ──────────────────────────────────────────────────────
+# the page files it through the 🚩's door when her voice ends broken: at most one per reply, ten a day (her day turns
+# at 05:00; the count lives in her private data, numbers only), and only with audio kept: her playback ring (the page
+# says how many seconds it holds), the voice's own takes (planted as a 🚩 plants them), or the takes this trace holds
+# (planted here when the voice is away). none of them: nothing is filed
+AUTO_PER_DAY = 10
+AUTO_FILE = APP / "petal-open-webui" / "voice-auto.json"
+_auto_lock = threading.Lock()
+
+
+def her_day(now: float | None = None) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime((now if now is not None else time.time()) - 5 * 3600))
+
+
+def _auto_rows() -> dict:
+    try:
+        d = json.loads(AUTO_FILE.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def auto_today(user: str) -> int:
+    row = _auto_rows().get(user)
+    return int(row.get("n", 0)) if isinstance(row, dict) and row.get("day") == her_day() else 0
+
+
+def auto_count(user: str) -> int:
+    with _auto_lock:
+        d = _auto_rows()
+        n = auto_today(user) + 1
+        d[user] = {"day": her_day(), "n": n}
+        AUTO_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = AUTO_FILE.with_name(AUTO_FILE.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(d, f)
+        os.replace(tmp, AUTO_FILE)
+        return n
+
+
+def is_auto(tr: Trace) -> bool:
+    return any(isinstance(f, dict) and f.get("via") == "auto" for f in tr.flags)
+
+
+def holds_takes(tr: Trace) -> bool:
+    """this trace holds some of her voice's own audio (what the station received, take by take)"""
+    return any(getattr(t, "pcm", None) for t in tr.takes)
+
+
+def auto_tag(tr: Trace) -> None:
+    """its diary page wears "auto" beside her own tags (valence stays unsure until she marks it or lets it go)"""
+    if tr.auto_tagged or not tr.at_voice:
+        return
+    code, got = _voice("GET", f"/v1/petal/incidents/{tr.at_voice}")
+    tags = [t for t in (got.get("tags") or []) if isinstance(t, str)] if code == 200 and isinstance(got, dict) else []
+    if "auto" in tags:
+        tr.auto_tagged = True
+        return
+    code, _ = _voice("PUT", f"/v1/petal/incidents/{tr.at_voice}/notes",
+                     json.dumps({"tags": [*tags, "auto"]}, ensure_ascii=False).encode("utf-8"))
+    tr.auto_tagged = code == 200
+
+
 def finish(tr: Trace, cut_short: bool) -> None:
-    """the stream is over (ended, stopped, or the phone hung up). a flagged reply gets planted."""
+    """the stream is over (ended, stopped, or the phone hung up). a flagged reply's notes go to the voice"""
     tr.done = True
     tr.cut_short = cut_short
     if tr.flags:
-        threading.Thread(target=plant, args=(tr,), daemon=True).start()
+        threading.Thread(target=_settle, args=(tr,), daemon=True).start()
 
 
-# ── planting an incident ─────────────────────────────────────────────────────
+def _settle(tr: Trace) -> None:
+    if to_voice(tr) is None:
+        plant_here(tr)  # 🌙 no box at the voice (studio): kept here, as before
+
+
+# ── 🌙 the studio fallback: planted here, exactly as the black box always did ─
 def _write_wav(path: Path, pcm: bytes) -> None:
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
@@ -184,326 +427,102 @@ def _write_wav(path: Path, pcm: bytes) -> None:
         w.writeframes(pcm)
 
 
-def plant(tr: Trace) -> Path | None:
+def plant_here(tr: Trace) -> Path | None:
     # 🧪 contract 0: a flag is her choice, so it's honored in a temp chat too, but kept with no
     # chat/message link and "temp": true
     saved = is_saved_chat_id(tr.meta.get("chat_id"))
     try:
         with _lock:
             if tr.folder is None:
-                msg = (re.sub(r"[^A-Za-z0-9]", "", tr.meta.get("message_id", ""))[:8] if saved else "") or tr.id[:8]
+                msg = (re.sub(r"[^A-Za-z0-9]", "", tr.meta.get("message_id", ""))[:8] if saved else "") or tr.id[-8:]
                 stamp = time.strftime("%Y-%m-%d_%Hh%Mm%S", time.localtime(tr.wall))
                 tr.folder = INCIDENTS / f"{stamp}_{msg}"
             folder = tr.folder
         (folder / "takes").mkdir(parents=True, exist_ok=True)
+        for d in (INCIDENTS, folder, folder / "takes"):
+            os.chmod(d, 0o700)
         (folder / "heard.mp3").write_bytes(bytes(tr.heard))
         for t in tr.takes:
             if t.pcm:
                 _write_wav(folder / "takes" / f"{t.idx:02d}.wav", bytes(t.pcm))
+        st = tr.station()
         trace = {
-            "trace": tr.id,
-            "when": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(tr.wall)),
-            "wall": tr.wall,
+            "trace": tr.id, "planted_by": "petal-open-webui (studio fallback)",
+            "when": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(tr.wall)), "wall": tr.wall,
             "chat_id": tr.meta.get("chat_id") if saved else None,
             "message_id": tr.meta.get("message_id") if saved else None,
-            "chat_url": f"/c/{tr.meta['chat_id']}" if saved else None,
-            "temp": not saved,
-            "model": tr.meta.get("model"),
-            "voice": tr.voice,
-            "pacing": tr.pacing,
-            "sieve_mode": tr.sieve_mode,
-            "complete": tr.done and not tr.cut_short,
-            "cut_short": tr.cut_short,
-            "truncated": tr.truncated,
-            "heard_s": max((t.end_s or 0 for t in tr.takes), default=0),
-            "flags": tr.flags,
-            "ceiling": tr.ceiling,
+            "chat_url": f"/c/{tr.meta['chat_id']}" if saved else None, "temp": not saved,
+            "caller": UA, "model": tr.meta.get("model"), "voice": tr.voice, "mode": "studio?",
+            "pacing": tr.pacing, "sieve_mode": tr.sieve_mode,
+            "complete": st["complete"], "cut_short": tr.cut_short, "truncated": tr.truncated,
+            "heard_s": st["heard_s"], "heard": True, "flags": tr.flags, "ceiling": tr.ceiling,
             "takes": [{
-                "idx": t.idx, "para_end": t.para_end, "raw": t.raw, "fed": t.fed,
-                "status": t.status, "error": t.error,
+                "idx": t.idx, "para_end": t.para_end, "raw": t.raw, "fed": t.fed, "mood": tr.sieve_mode,
+                "silenced": not t.fed.strip(), "status": t.status, "error": t.error,
                 "t_req": t.t_req, "t_first": t.t_first, "t_done": t.t_done,
-                "start_s": t.start_s, "end_s": t.end_s,
-                "audio_s": round(len(t.pcm) / (2 * RATE), 3),
+                "start_s": t.start_s, "end_s": t.end_s, "audio_s": round(len(t.pcm) / (2 * RATE), 3),
                 "wav": f"takes/{t.idx:02d}.wav" if t.pcm else None,
                 "tries": t.tries, "welfare_kills": t.kills,
             } for t in tr.takes],
-            "source": tr.meta.get("source"),
+            "source": tr.meta.get("source") if saved else None,
         }
-        (folder / "trace.json").write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        analyse_incident(folder)
-        log.info("🚩 voice incident planted: %s", folder)
+        for p in [folder / "heard.mp3", *(folder / "takes").glob("*.wav")]:
+            os.chmod(p, 0o600)
+        tp = folder / "trace.json"
+        tp.write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.chmod(tp, 0o600)
+        try:
+            analyse_incident(folder)
+        except Exception as e:
+            log.info("voice trace: the analysis waits for the voice's report (%s)", e.__class__.__name__)
+        log.info("🚩 voice incident planted here (studio fallback): %s", folder)
+        if tr.clip:  # 🎧 A48 · her playback, beside it
+            deliver_clip(tr)
         return folder
     except Exception as e:  # a flag must never hurt her stream
         log.warning("voice trace: could not plant incident (%s)", e)
         return None
 
 
-# ── listening for the wrongness: the shared ear lives in voice_measure.py ────
-audio_stats = vm.audio_stats  # the very numbers this file always wrote, now shared with the live guard
+# ── the analysis + the report: the voice's, read by path ─────────────────────
+_report = None
 
 
-def _read_wav(path: Path) -> np.ndarray:
-    with wave.open(str(path), "rb") as w:
-        return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
-
-
-# ── what was in the words ────────────────────────────────────────────────────
-try:
-    if __package__:
-        from open_webui.routers.audio.tts_sieve import EMOJI_RE as _EMOJI_RE
-    else:
-        from tts_sieve import EMOJI_RE as _EMOJI_RE
-except ImportError:
-    _EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]+")
-
-_TEXT_CUES = {
-    "tilde": re.compile(r"~"),
-    "asterisk": re.compile(r"\*"),
-    "underscore": re.compile(r"_"),
-    "backtick": re.compile(r"`"),
-    "pipe": re.compile(r"\|"),
-    "hash": re.compile(r"#"),
-    "bracket": re.compile(r"[\[\]{}<>]"),
-    "paren": re.compile(r"[()]"),
-    "quote": re.compile(r"[\"“”«»]"),
-    "ellipsis": re.compile(r"…|\.{3}"),
-    "exclaim": re.compile(r"!"),
-    "question": re.compile(r"\?"),
-    "dash": re.compile(r"[—–]| - "),
-    "stretched": re.compile(r"([A-Za-zÀ-ÿ])\1{2,}"),  # sooo, mmmh
-    "repeat_syllable": re.compile(r"(\w{2,4})\1{2,}", re.I),  # luvluvluv, hahaha
-    "caps_word": re.compile(r"\b[A-Z]{3,}\b"),
-    "digit": re.compile(r"\d"),
-    "accent": re.compile(r"[À-ÿ]"),  # french, mostly
-    "non_latin": re.compile(r"[^\x00-ɏ\s\W]"),
-    "url": re.compile(r"https?://|www\."),
-    "slash": re.compile(r"/"),
-    "colon": re.compile(r":"),
-}
-
-
-def _ending(t: str) -> str:
-    e = t.rstrip(" \t\n\"'”’»)]*_`")
-    if not e:
-        return "empty"
-    for k, s in (("ellipsis", ("…", "...")), ("question", ("?",)), ("exclaim", ("!",)), ("tilde", ("~",)),
-                 ("period", (".",)), ("colon", (":", ";")), ("comma", (",",))):
-        if e.endswith(s):
-            return k
-    return "emoji" if _EMOJI_RE.search(e[-2:]) else "none"
-
-
-def _md_context(raw: str, source: str | None) -> str:
-    """where the sentence lived in the reply's markdown (best effort)"""
-    if not source:
-        return "unknown"
-    key = re.sub(r"\W+", "", raw.lower())[:24]
-    if len(key) < 6:
-        return "unknown"
-    for line in source.splitlines():
-        if key in re.sub(r"\W+", "", line.lower()):
-            s = line.lstrip()
-            if s.startswith("|"):
-                return "table"
-            if s.startswith("#"):
-                return "heading"
-            if s.startswith(">"):
-                return "quote"
-            if re.match(r"([-*+]|\d+[.)])\s", s):
-                inner = "list"
-            else:
-                inner = "plain"
-            if "**" in s or "__" in s:
-                return inner + "+bold"
-            if re.search(r"(?<!\*)\*[^*\s][^*]*\*(?!\*)|(?<!_)_[^_\s][^_]*_(?!_)", s):
-                return inner + "+italic"
-            if "`" in s:
-                return inner + "+code"
-            return inner
-    return "unknown"
-
-
-def text_stats(raw: str, fed: str, source: str | None) -> dict:
-    out = {"chars_raw": len(raw), "chars_fed": len(fed), "words_fed": len(fed.split()),
-           "emoji_raw": len(_EMOJI_RE.findall(raw)), "emoji_fed": len(_EMOJI_RE.findall(fed)),
-           "ending_fed": _ending(fed), "md": _md_context(raw, source)}
-    for k, rx in _TEXT_CUES.items():
-        out[k] = len(rx.findall(fed))
-    out["wordless"] = int(bool(raw.strip()) and not re.search(r"[^\W_]", raw) and not _EMOJI_RE.search(raw))  # "---", "***"
-    return out
-
-
-# ── the analysis that lives beside each incident ─────────────────────────────
-# the rule is voice_measure.judge() with welfare.json's thresholds: whatever the live guard would
-# call a loop, a stretch or a hiss, this report calls the same. her pace and floor come from
-# welfare.json's baseline once calibrated; until then each reply is measured against its own median.
+def voice_report():
+    """petal-voice's voice_report.py ($PETAL_VOICE_REPORT, else in $PETAL_VOICE_DIR, else petal_core/petal-voice)"""
+    global _report
+    if _report is not None:
+        return _report
+    path = os.environ.get("PETAL_VOICE_REPORT")
+    if not path:
+        path = str(Path(os.environ.get("PETAL_VOICE_DIR") or DEFAULT_VOICE_DIR).expanduser() / "voice_report.py")
+    p = Path(path).expanduser()
+    if not p.exists():
+        raise FileNotFoundError(f"the voice's report isn't at {p} (set $PETAL_VOICE_DIR)")
+    os.environ.setdefault("PETAL_OWUI_DIR", str(Path(__file__).resolve().parents[4]))  # its ear is the one beside us
+    spec = importlib.util.spec_from_file_location("petal_voice_report", p)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["petal_voice_report"] = mod
+    spec.loader.exec_module(mod)
+    _report = mod
+    return mod
 
 
 def analyse_incident(folder: Path) -> dict | None:
-    tp = folder / "trace.json"
-    if not tp.exists():
-        return None
-    tr = json.loads(tp.read_text(encoding="utf-8"))
-    rows = []
-    for t in tr["takes"]:
-        row = {"idx": t["idx"], "status": t.get("status"), "lost": bool(t.get("error")),
-               "pos": round(t["idx"] / max(1, len(tr["takes"]) - 1), 3),
-               "start_s": t.get("start_s"), "ttfb_s": None, "gen_s": None}
-        if t.get("t_req") is not None and t.get("t_first") is not None:
-            row["ttfb_s"] = round(t["t_first"] - t["t_req"], 3)
-        if t.get("t_req") is not None and t.get("t_done") is not None:
-            row["gen_s"] = round(t["t_done"] - t["t_req"], 3)
-        row.update(text_stats(t.get("raw", ""), t.get("fed", ""), tr.get("source")))
-        wav = folder / (t.get("wav") or "")
-        if t.get("wav") and wav.exists():
-            row.update(audio_stats(_read_wav(wav)))
-        rows.append(row)
-
-    spc = [r["audio_s"] / max(1, r["chars_fed"]) for r in rows if r.get("audio_s") and r["chars_fed"] >= 12]
-    med_spc = float(np.median(spc)) if spc else None
-    floors = [r["floor_db"] for r in rows if "floor_db" in r]
-    med_floor = float(np.median(floors)) if floors else None
-    cfg = voice_welfare.load()
-    t, base = cfg["thresholds"], cfg["baseline"]
-    pace = vm.pace(base, med_spc)  # her calibrated pace, else this reply's own median
-    floor_ref = base["floor_db"] if base.get("floor_db") is not None else med_floor
-    flagged = {f["part"] for f in tr.get("flags", []) if f.get("part") is not None}
-    for r in rows:
-        why = vm.judge(r, r["chars_fed"], t=t, s_per_char=pace, floor_ref=floor_ref, level_ref=base.get("level_db"),
-                       zcr_ref=base.get("zcr_hz")) if r.get("audio_s") else []
-        if pace and r.get("audio_s") and r["chars_fed"] >= t["stretch_min_chars"]:
-            r["stretch"] = vm.stretch_of(r["audio_s"], r["chars_fed"], pace)
-        r["hot_frac"], r["hot_s"] = vm.hot_of(r, t)
-        r["surge_frac"], r["surge_s"] = vm.surge_of(r, t, base.get("level_db"), base.get("zcr_hz"))
-        if r["lost"]:  # the voice ended it with an error: welfare calls that broken (always a kill)
-            why.insert(0, "broken")
-        r["suspect"] = why
-        r["flagged"] = r["idx"] in flagged
-    out = {"analysed": time.strftime("%Y-%m-%d %H:%M:%S"), "thresholds": t,
-           "pace_from": "welfare baseline" if base.get("s_per_char") else "this reply's median",
-           "s_per_char": round(pace, 4) if pace else None, "floor_ref_db": floor_ref,
-           "median_s_per_char": round(med_spc, 4) if med_spc else None, "median_floor_db": med_floor,
-           "flagged_parts": sorted(flagged), "takes": rows}
-    windows = ("win_rms", "win_zcr", "blk_peak")  # callers get the windows; the file keeps the numbers
-    slim = {**out, "takes": [{k: v for k, v in r.items() if k not in windows} for r in rows]}
-    (folder / "analysis.json").write_text(json.dumps(slim, indent=2) + "\n", encoding="utf-8")
-    return out
-
-
-# ── the report you can share: numbers and categories, never her words ───────
-_NUM_CUES = ["wordless", "emoji_raw", "emoji_fed"] + list(_TEXT_CUES)
+    return voice_report().analyse_incident(folder)
 
 
 def report() -> str:
-    folders = sorted(p for p in INCIDENTS.glob("*/") if (p / "trace.json").exists()) if INCIDENTS.exists() else []
-    if not folders:
-        return "🌸 no voice incidents planted yet — flag one with 🚩 or your earbuds' next-track press."
-    bad, good, lines = [], [], []
-    lines.append(f"# 🚩 petal voice incidents · {time.strftime('%Y-%m-%d %H:%M')}")
-    lines.append("")
-    lines.append("stats only: numbers and categories, no text. a take is *bad* when flagged or auto-suspect.")
-    cfg = voice_welfare.load()
-    t, acts = cfg["thresholds"], cfg["acts"]
-
-    def act(k: str) -> str:
-        return "" if acts.get(k) == "kill" else f" ({acts.get(k)})"
-
-    lines.append(f"auto-suspect = the live welfare rule: loop ≥ {t['loop_run_s']} s{act('loop')} · cover ≥ {t['loop_cover']} "
-                 f"over ≥ {t['loop_cover_min_s']} s{act('cover')} · stretch > {t['stretch_x']}× her pace (never under "
-                 f"{t['stretch_min_s']} s){act('stretch')} · hiss ≥ {t['hiss_db']} dB{act('hiss')} · clip: ≥ {t['clip_win']:.0%} "
-                 f"of a half second at full scale, or quarter seconds peaking ≥ {t['hot_db']} dBFS in ≥ {t['hot_frac']:.0%} "
-                 f"of it or ≥ {t['hot_total_s']} s anywhere{act('clip')} · surge: half seconds ≥ {t['surge_db']} dB louder "
-                 f"and ≥ {t['surge_zcr_x']}× harsher than her voice in ≥ {t['surge_frac']:.0%} of it or ≥ "
-                 f"{t['surge_total_s']} s anywhere{act('surge')}"
-                 + ("" if cfg["baseline"].get("level_db") is not None else " (waits for her baseline)")
-                 + " · broken: the voice ended it with an error · pace: "
-                 + ("her welfare baseline" if cfg["baseline"].get("s_per_char") else "each reply's own median (not calibrated yet)"))
-    lines.append("")
-    lines.append("| incident | when | sieve | takes | flagged | auto-suspect (idx:why) | worst loop s | heard s |")
-    lines.append("|---|---|---|---|---|---|---|---|")
-    for i, f in enumerate(folders):
-        a = analyse_incident(f)
-        tr = json.loads((f / "trace.json").read_text(encoding="utf-8"))
-        rows = a["takes"]
-        sus = [f"{r['idx']}:{'+'.join(r['suspect'])}" for r in rows if r["suspect"]]
-        worst = max((r.get("repeat_run_s", 0) for r in rows), default=0)
-        heard = sum(r.get("audio_s", 0) for r in rows)
-        lines.append(f"| #{i + 1} | {tr['when'][5:16]} | {tr.get('sieve_mode')} | {len(rows)} | "
-                     f"{','.join(map(str, a['flagged_parts'])) or 'whole'} | {' '.join(sus) or '—'} | {worst} | {heard:.0f} |")
-        for r in rows:
-            (bad if (r["flagged"] or r["suspect"]) else good).append(r)
-    lines.append("")
-    lines.append(f"**{len(bad)} bad takes vs {len(good)} clean takes** across {len(folders)} incidents")
-    lines.append("")
-
-    def rate(rs, k):
-        return sum(1 for r in rs if r.get(k, 0) > 0) / len(rs) if rs else 0.0
-
-    def mean(rs, k):
-        v = [r[k] for r in rs if isinstance(r.get(k), (int, float))]
-        return sum(v) / len(v) if v else float("nan")
-
-    lines.append("## text cues — how often a take contained it")
-    lines.append("")
-    lines.append("| cue | bad | clean | lift |")
-    lines.append("|---|---|---|---|")
-    cue_rows = []
-    for k in _NUM_CUES:
-        b, g = rate(bad, k), rate(good, k)
-        if b or g:
-            cue_rows.append((k, b, g, (b + 0.02) / (g + 0.02)))
-    for k, b, g, lift in sorted(cue_rows, key=lambda c: -c[3]):
-        lines.append(f"| {k} | {b:.0%} | {g:.0%} | {lift:.1f}× |")
-    lines.append("")
-    lines.append("## shape — means")
-    lines.append("")
-    lines.append("| measure | bad | clean |")
-    lines.append("|---|---|---|")
-    for k in ("chars_fed", "words_fed", "pos", "start_s", "ttfb_s", "gen_s", "audio_s", "stretch",
-              "repeat_run_s", "repeat_cover", "floor_db", "quiet_flatness", "hf_ratio", "peak_db",
-              "hot_frac", "hot_s", "clip_win", "level_db", "zcr_hz", "surge_frac", "surge_s"):
-        lines.append(f"| {k} | {mean(bad, k):.3g} | {mean(good, k):.3g} |")
-    for cat in ("ending_fed", "md"):
-        lines.append("")
-        lines.append(f"## {cat} — share of takes")
-        lines.append("")
-        lines.append("| kind | bad | clean |")
-        lines.append("|---|---|---|")
-        kinds = sorted({r.get(cat) for r in bad + good})
-        for kd in kinds:
-            b = sum(1 for r in bad if r.get(cat) == kd) / len(bad) if bad else 0
-            g = sum(1 for r in good if r.get(cat) == kd) / len(good) if good else 0
-            lines.append(f"| {kd} | {b:.0%} | {g:.0%} |")
-    lines.append("")
-    lines.append("_a lift only means something once a few incidents are planted~ one reply is a story, five are a pattern._")
-    md = "\n".join(lines) + "\n"
-    (INCIDENTS / f"report-{time.strftime('%Y-%m-%d')}.md").write_text(md, encoding="utf-8")
-    return md
+    return voice_report().report()
 
 
 if __name__ == "__main__":
-    import sys
-
     cmd = sys.argv[1] if len(sys.argv) > 1 else "report"
     if cmd == "report":
         print(report())
-        print(f"📄 written beside your incidents: {INCIDENTS}/report-{time.strftime('%Y-%m-%d')}.md")
     elif cmd == "last":
-        folders = sorted(p for p in INCIDENTS.glob("*/") if (p / "trace.json").exists()) if INCIDENTS.exists() else []
-        if not folders:
-            sys.exit("🌸 no incidents yet")
-        a = analyse_incident(folders[-1])
-        print(f"🚩 {folders[-1].name}   flagged: {a['flagged_parts'] or 'whole reply'}")
-        print(f"{'idx':>3} {'audio_s':>7} {'stretch':>7} {'loop_s':>6} {'cover':>5} {'floor':>6} {'peak':>5} "
-              f"{'hot_s':>5} {'surge':>5} {'ttfb':>5}  suspect")
-        for r in a["takes"]:
-            print(f"{r['idx']:>3} {r.get('audio_s', 0):>7} {r.get('stretch', '-'):>7} {r.get('repeat_run_s', '-'):>6} "
-                  f"{r.get('repeat_cover', '-'):>5} {r.get('floor_db', '-'):>6} {r.get('peak_db', '-'):>5} "
-                  f"{r.get('hot_s') if r.get('hot_s') is not None else '-':>5} "
-                  f"{r.get('surge_s') if r.get('surge_s') is not None else '-':>5} "
-                  f"{r.get('ttfb_s') or '-':>5}  {'🚩 ' if r['flagged'] else ''}{'+'.join(r['suspect'])}")
-        print(f"🎧 takes: {folders[-1]}/takes/")
+        print(voice_report().last())
     elif cmd == "analyse" and len(sys.argv) > 2:
-        print(json.dumps(analyse_incident(Path(sys.argv[2]).expanduser()), indent=2))
+        print(json.dumps(analyse_incident(Path(sys.argv[2]).expanduser()), indent=2, default=str))
     else:
         sys.exit("usage: voice_trace.py [report | last | analyse <incident folder>]")

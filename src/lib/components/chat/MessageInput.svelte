@@ -140,7 +140,13 @@
 	import StatusDetails from './StatusDetails.svelte';
 	import PetalStatusChip from './MessageInput/PetalStatusChip.svelte'; // 🌙 trip markers
 	import PetalModeChip from './MessageInput/PetalModeChip.svelte'; // 🌀 the forge's modes, by send
+	import PetalPickArm from './MessageInput/PetalPickArm.svelte'; // 🍒 her ask for a pick (A29)
 	import PetalVoiceBubble from './MessageInput/PetalVoiceBubble.svelte'; // 🎙️ her voice, always at hand (slice A19)
+	import PetalEarChip from './MessageInput/PetalEarChip.svelte'; // 🎧 earphones in · ⏹ stop her voice (A37)
+	import PetalHeart from './MessageInput/PetalHeart.svelte'; // 💗 every Petal control under one heart (A39)
+	import { typed as petalTyped } from '$lib/utils/petal-homecoming'; // 💗 A54 · the slider comes home after a pause
+	import { heartPins } from '$lib/utils/petal-heart';
+	import { foldAfterSend, keyboardOnScreen } from '$lib/utils/petal-keyboard'; // 📱 A-SMALL · her phone's keyboard folds on send
 	import { getChatContext } from '$lib/components/chat/context';
 	import { machineIdOf } from '$lib/utils/machines';
 
@@ -167,6 +173,7 @@
 	const handleTypingInput = (event: Event) => {
 		const input = event.target as HTMLElement;
 		if (input.isContentEditable) dispatch('typing', Boolean(input.textContent?.trim()));
+		void petalTyped(event); // 💗 A54 · she's here: the rig hears it (once a minute at most); after a pause her slider comes home
 	};
 	export let onWebSearchToggle: Function = () => {};
 
@@ -554,8 +561,9 @@
 	};
 
 	export const setText = (text: string = '') => {
-		chatInputElement?.setText(text);
-		if (autofocus && !$mobile && !$voiceCall) {
+		writeField(text);
+		// 📱 A-SMALL · a keyboard on the screen is never pulled back by a text being set (a send clears the field)
+		if (autofocus && !$mobile && !$voiceCall && !keyboardOnScreen()) {
 			focus();
 		}
 	};
@@ -737,6 +745,22 @@
 	$: showCommands =
 		['/', '#', '@', '$', ':'].includes(command?.charAt(0)) || '\\#' === command?.slice(0, 2);
 	let suggestions = null;
+	let seededEditor: unknown = null; // 📷 A33 · the editor whose first word has been heard
+	// 🩷 A62b · her own changes to the field's words (her letters, a paste, her phone's keyboard), counted · the page's
+	// own writes (setText, a draft seeded into a new editor) aren't hers and never count · a chat's set-up reads this
+	// to never write over letters she typed while it ran
+	let writing = 0;
+	let edits = 0;
+	let lastWords = '';
+	export const edited = () => edits;
+	const writeField = (text: string) => {
+		writing += 1;
+		try {
+			chatInputElement?.setText(text);
+		} finally {
+			writing -= 1;
+		}
+	};
 	$: atSelectedModelName = resolveLocalizedModelName(atSelectedModel, $i18n.language);
 
 	let showTools = false;
@@ -925,7 +949,7 @@
 		.map((id) => (($models ?? []).find((model) => model.id === id) || {})?.filters ?? [])
 		.reduce((acc, filters) => acc.filter((f1) => filters.some((f2) => f2.id === f1.id)));
 
-    $: showInputSelections = $settings?.showInputSelections ?? false;
+	$: showInputSelections = $settings?.showInputSelections ?? false;
 
 	// 🌸 petal: a filter whose icon carries "#petal-pinned:<emoji>" lives on the bar always — no ✕ to lose it by,
 	// lit when on, dim when a chat turned it off (one click lights it again) — and its emoji is drawn as text, in
@@ -942,6 +966,29 @@
 	};
 	let petalPinnedIds: string[] = [];
 	$: petalPinnedIds = (toggleFilters ?? []).filter((f) => petalEmojiOf(f)).map((f) => f.id);
+	// 💗 A39 · her pinned filters live under the heart (on or off in this chat, their sliders); 📌 keeps one on the bar
+	let petalTrip: { trip: { emoji: string; text: string } | null; vow: { text: string } | null } = { trip: null, vow: null };
+	let petalStatusChip: { openPanel?: (anchor: HTMLElement, which?: 'trip' | 'vow') => void } | null = null;
+	type PetalToggle = { id: string; has_user_valves?: boolean; [k: string]: any };
+	$: petalHeartFilters = ((toggleFilters ?? []) as PetalToggle[])
+		.filter((f: PetalToggle) => petalEmojiOf(f))
+		.map((f: PetalToggle) => ({
+			id: f.id,
+			emoji: petalEmojiOf(f) ?? '',
+			name: resolveLocalizedFunction(f, $localizedFunctions, $i18n.language),
+			on: (selectedFilterIds ?? []).includes(f.id),
+			valves: !!f.has_user_valves && ($_user?.role === 'admin' || ($_user?.permissions?.chat?.valves ?? true))
+		}));
+	const petalHeartFilter = (id: string, what: 'toggle' | 'valves') => {
+		if (what === 'valves') {
+			selectedValvesType = 'function';
+			selectedValvesItemId = id;
+			showValvesModal = true;
+		} else
+			selectedFilterIds = (selectedFilterIds ?? []).includes(id)
+				? selectedFilterIds.filter((x) => x !== id)
+				: [...(selectedFilterIds ?? []), id];
+	};
 	let petalChipIds: string[] = [];
 	$: petalChipIds = [
 		...petalPinnedIds,
@@ -2225,6 +2272,7 @@
 						class="w-full flex flex-col gap-1.5 {recording || audioRecording ? 'hidden' : ''}"
 						on:submit|preventDefault={() => {
 							dispatch('submit', prompt);
+							foldAfterSend(inputId); // 📱 A-SMALL · her phone: the field lets go, the keyboard folds
 						}}
 					>
 						<button
@@ -2317,6 +2365,7 @@
 							id={inputId === 'chat-input' ? 'message-input-container' : `${inputId}-wrapper`}
 							data-composer-id={inputId}
 							inert={disabled && !isActive}
+							data-petal-bar={$temporary ? 'temporary' : ''}
 							class="flex-1 flex flex-col relative w-full shadow-[0_6px_24px_-4px_rgba(0,0,0,0.1)] rounded-3xl border {$temporary
 								? 'border-dashed border-base-300/70 dark:border-base-700/70'
 								: ' border-base-200/60 dark:border-base-800/40'} {($settings?.highContrastMode ??
@@ -2496,6 +2545,14 @@
 													id={inputId}
 													editable={!showInputModal}
 													onChange={(content) => {
+														// 📷 A33 · a draft restored before its editor existed (a reload): the editor's
+														// first, empty word never erases it; the draft is written into it instead
+														if (seededEditor !== chatInputElement) {
+															seededEditor = chatInputElement;
+															if (!content.md && prompt) return void writeField(prompt);
+														}
+														if (!writing && content.md !== lastWords) edits += 1; // 🩷 A62b · hers
+														lastWords = content.md;
 														prompt = content.md;
 														inputContent = content;
 														command = getCommand();
@@ -2612,6 +2669,7 @@
 																	e.preventDefault();
 																	if (prompt !== '' || files.length > 0) {
 																		dispatch('submit', prompt);
+																		foldAfterSend(inputId); // 📱 A-SMALL · a touch device sending on Enter folds too
 																	}
 																}
 															}
@@ -2876,7 +2934,12 @@
 											<!-- 🌙 petal (A13): 💗 her pinned Heartstrings lead (order-first), then 🍄 what she's
 											     on, then 🔥 her vow, then everything else · one row, so the order holds -->
 											<div class="flex gap-1.5 shrink-0" style="order: -9000">
-												<PetalStatusChip temporary={$temporary || isTemporaryChatId(chatId)} />
+												<PetalStatusChip
+													bind:this={petalStatusChip}
+													bind:summary={petalTrip}
+													shown={$heartPins.includes('trip')}
+													temporary={$temporary || isTemporaryChatId(chatId)}
+												/>
 											</div>
 										{/if}
 										{#if showInputSelections && (selectedToolIds ?? []).length > 0 && $visibleControls['chat.selected_tools']}
@@ -2929,7 +2992,7 @@
 											{@const filter = toggleFilters.find((f) => f.id === filterId)}
 											{@const petalEmoji = petalEmojiOf(filter)}
 											{@const filterOn = selectedFilterIds.includes(filterId)}
-											{#if filter && (petalEmoji || showInputSelections) && $visibleControls['chat.selected_filters']}
+											{#if filter && (petalEmoji ? $heartPins.includes(`filter:${filterId}`) : showInputSelections) && $visibleControls['chat.selected_filters']}
 												<Tooltip
 													className={petalEmoji ? 'flex order-first' : 'flex'}
 													content={resolveLocalizedFunction(
@@ -3128,6 +3191,16 @@
 								</div>
 
 								<div class="self-end flex space-x-1 me-1 min-w-0 gap-[0.03125rem]">
+									<!-- 💗 petal (A39): every Petal control under one heart · left of the model picker, where her 💗 always sat -->
+									<PetalHeart
+										chatId={chatId || null}
+										admin={$_user?.role === 'admin'}
+										filters={petalHeartFilters}
+										onFilter={petalHeartFilter}
+										trip={petalTrip.trip}
+										vow={petalTrip.vow}
+										onTrip={(which, anchor) => petalStatusChip?.openPanel?.(anchor, which)}
+									/>
 									{#if $models !== null}
 										<div class="flex min-w-0 max-w-[10rem] items-center sm:max-w-[13rem]">
 											<ModelSelector
@@ -3150,9 +3223,14 @@
 									/>
 
 									{#if $_user?.role === 'admin'}
-										<!-- 🌀 petal (A15): the mode chip, by send · nothing here unless the forge declares modes -->
-										<PetalModeChip chatId={chatId || null} />
+										<!-- 🌀 petal (A15): the mode chip, by send · on the bar when pinned (A39), its key always -->
+										<PetalModeChip chatId={chatId || null} shown={$heartPins.includes('mode')} />
 									{/if}
+									<!-- 🍒 petal (A29): her ask for a pick on the next send · on the bar when pinned (A39), its key always -->
+									<PetalPickArm shown={$heartPins.includes('pick')} />
+									<!-- 🎧 petal (A37): earphones in (phone, pinned by default) · ⏹ stop her voice, by the mic · 🛰️ the
+									     trail's send, only where she pinned it (A57: it lives under the heart) -->
+									<PetalEarChip ear={$heartPins.includes('ear')} trail={$heartPins.includes('trail')} />
 
 									{#if isActive && (history.messages[history.currentId]?.user_id ?? $_user?.id) === $_user?.id && prompt === '' && files.length === 0}
 										<div class=" flex items-center">

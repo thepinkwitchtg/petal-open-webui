@@ -940,6 +940,11 @@ class ChatTable:
 
                 stored = self._without_history(chat_item.chat or {})
                 updated = {**stored, **chat}
+                for key in self.PETAL_CHAT_STAMPS:  # 🖐️ A59 · the server's own keys stay as the server wrote them
+                    if key in stored:
+                        updated[key] = stored[key]
+                    else:
+                        updated.pop(key, None)
                 if 'machine_id' in chat:
                     updated.pop('terminal_id', None)  # former name; would otherwise linger in the merge
                 if 'history' in chat:
@@ -981,6 +986,22 @@ class ChatTable:
                 return ChatModel.model_validate(chat_item).model_copy(update={'chat': updated})
         except Exception:
             return
+
+    async def append_petal_hands(self, id: str, events: list[dict]) -> list[dict] | None:
+        """🖐️ A59 · her hands' events, appended to the chat (never one rewritten, never moves it in her sidebar)
+        → every event now, or None when the chat isn't there or can't be written"""
+        try:
+            async with self._chat_transaction(id) as (_, chat_item):
+                if chat_item is None:
+                    return None
+                blob = dict(chat_item.chat or {})
+                hands = [e for e in (blob.get('petal_hands') or []) if isinstance(e, dict)]
+                hands.extend(e for e in events if isinstance(e, dict))
+                blob['petal_hands'] = hands
+                chat_item.chat = self._clean_null_bytes(blob)
+                return hands
+        except Exception:
+            return None
 
     async def update_chat_params_by_id(self, id: str, params: dict) -> ChatModel | None:
         async with self._chat_transaction(id) as (_, chat):
@@ -1130,7 +1151,23 @@ class ChatTable:
     # Petal · what Petal saw, stamped on a reply by the server alone (the ledger's capture): the page
     # never writes these keys, so a page save (a thumb, an edit) never wipes them, and a page holding
     # an older copy (a reply continued since it loaded) never brings the old one back
-    PETAL_STAMPS = ('system', 'petal_state', 'petal_footnote', 'petal_mode')
+    PETAL_STAMPS = ('system', 'petal_state', 'petal_footnote', 'petal_mode', 'petal_pick',  # 🍒 A29: a pick's record
+                    'petal_pick_end',  # 🍒 A52: why a pick ended unpicked (a page's save never drops it)
+                    'petal_seen', 'petal_held',  # 🖐️ A58 her notes of her pictures · A59 what each reply held
+                    'petal_wore',  # 🍒 A60 · what each reply wore (the pull at its send, who chose it)
+                    'petal_sleep',  # 😴 A61b · a reply's sleep check: the rig's copy wins (labels land there)
+                    'petal_replay',  # 🔁 A62 · its seed, model, params, what it wore, its request's sha
+                    'petal_brought')  # 🔁 A62c · a replay she brought in: {from, model, seed, of}
+    # 🖐️ A59 · keys of the chat itself the server alone writes (her hands' events): a page's save never writes them,
+    # never drops them; the server appends through append_petal_hands
+    PETAL_CHAT_STAMPS = ('petal_hands',)
+
+    @staticmethod
+    def meta_route(message) -> str | None:
+        """🧭 A61c · the route a reply was served on (meta.route), else None"""
+        meta = message.get('meta') if isinstance(message, dict) else None
+        route = meta.get('route') if isinstance(meta, dict) else None
+        return route if isinstance(route, str) and route else None
 
     @staticmethod
     def merge_history(existing_history: dict | None, incoming_history: dict | None) -> dict:
@@ -1142,6 +1179,12 @@ class ChatTable:
             if message_id not in incoming or not isinstance(old, dict):
                 return message
             stamps = {k: old[k] for k in ChatTable.PETAL_STAMPS if k in old and message.get(k) != old[k]}
+            # 🧭 A61c · the route a reply was served on lives in its meta (the ledger and the mirror read meta.route):
+            # the rig's copy wins there too, the rest of a page's meta stays the page's
+            route = ChatTable.meta_route(old)
+            if route is not None and ChatTable.meta_route(message) != route:
+                page_meta = message.get('meta') if isinstance(message.get('meta'), dict) else {}
+                stamps['meta'] = {**page_meta, 'route': route}
             return {**message, **stamps} if stamps else message
 
         merged = {
@@ -1172,12 +1215,16 @@ class ChatTable:
 
         parent_id = message.get('parentId')
         child_ids = [child_id for child_id in (message.get('childrenIds') or []) if child_id in messages]
-        grandchild_ids = [
-            grandchild_id
-            for child_id in child_ids
-            for grandchild_id in (messages.get(child_id, {}).get('childrenIds') or [])
-            if grandchild_id in messages
-        ]
+        if isinstance(message.get('petal_stream'), dict):
+            # 🌊 A42 · words Petal spoke on her own are a turn of one: only they go, their children are re-linked
+            grandchild_ids, child_ids = child_ids, []
+        else:
+            grandchild_ids = [
+                grandchild_id
+                for child_id in child_ids
+                for grandchild_id in (messages.get(child_id, {}).get('childrenIds') or [])
+                if grandchild_id in messages
+            ]
 
         if parent_id in messages:
             messages[parent_id]['childrenIds'] = [
@@ -1216,7 +1263,8 @@ class ChatTable:
             existing_meta = existing_meta if isinstance(existing_meta, dict) else {}
             incoming_meta = message.get('meta')
             if isinstance(incoming_meta, dict):
-                if set(incoming_meta) <= {'voice', 'run_id', 'response_started_at', 'response_ended_at'}:
+                # Petal · 🧭 A61c: the route a reply was served on (meta.route) is kept like its timing
+                if set(incoming_meta) <= {'voice', 'run_id', 'response_started_at', 'response_ended_at', 'route'}:
                     message = {**message, 'meta': {**existing_meta, **incoming_meta}}
                 else:
                     message = {
@@ -1224,7 +1272,7 @@ class ChatTable:
                         'meta': {
                             **{
                                 key: existing_meta[key]
-                                for key in ('voice', 'run_id', 'response_started_at', 'response_ended_at')
+                                for key in ('voice', 'run_id', 'response_started_at', 'response_ended_at', 'route')
                                 if key in existing_meta
                             },
                             **incoming_meta,
@@ -2012,6 +2060,12 @@ class ChatTable:
             return ChatModel.model_validate(chat)
         return None
 
+    async def get_chat_access_fields_by_id(self, id: str, db: AsyncSession | None = None):
+        """Petal (A24) · the columns ``has_chat_access`` reads (owner, meta, folder), never the chat itself"""
+        async with get_async_db_context(db) as session:
+            result = await session.execute(select(Chat.user_id, Chat.meta, Chat.folder_id).filter_by(id=id))
+            return result.first()
+
     async def has_chat_access(
         self,
         id: str,
@@ -2024,9 +2078,7 @@ class ChatTable:
         if user.role not in {'user', 'admin'}:
             return False
         if chat is None:
-            async with get_async_db_context(db) as session:
-                result = await session.execute(select(Chat.user_id, Chat.meta, Chat.folder_id).filter_by(id=id))
-                chat = result.first()
+            chat = await self.get_chat_access_fields_by_id(id, db=db)
         if not chat:
             return False
         if chat.user_id == user.id or user.role == 'admin' and permission == 'read' and ENABLE_ADMIN_CHAT_ACCESS:

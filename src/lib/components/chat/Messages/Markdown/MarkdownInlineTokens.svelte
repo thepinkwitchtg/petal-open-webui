@@ -30,8 +30,8 @@
 
 	import { WEBUI_BASE_URL } from '$lib/constants';
 	import { config, skills, machineSkills, user } from '$lib/stores';
-    import { copyToClipboard, safeLinkUrl, unescapeHtml } from '$lib/utils';
-    import { quoteLines } from '$lib/utils/petal-quote';
+	import { copyToClipboard, safeLinkUrl, unescapeHtml } from '$lib/utils';
+	import { quoteLines } from '$lib/utils/petal-quote';
 
 	import Image from '$lib/components/common/Image.svelte';
 	import KatexRenderer from './KatexRenderer.svelte';
@@ -130,15 +130,15 @@
 {:else if inlineHtml !== null}
 	{@html inlineHtml}
 {/if}{#each inlineHtml === null && !lines ? displayTokens : [] as token, tokenIdx (tokenIdx)}
-    {#if token.type === 'machinePath'}
-       <button
-          type="button"
-          class="max-w-full cursor-pointer text-start break-all hover:opacity-75"
-          title={$i18n.t('Open')}
-          on:click={() => onOpenPath?.(token.path)}>{token.path}</button
-       >
-    {:else if token.type === 'escape'}
-       {token.text}
+	{#if token.type === 'machinePath'}
+		<button
+			type="button"
+			class="max-w-full cursor-pointer text-start break-all hover:opacity-75"
+			title={$i18n.t('Open')}
+			on:click={() => onOpenPath?.(token.path)}>{token.path}</button
+		>
+	{:else if token.type === 'escape'}
+		{token.text}
 	{:else if token.type === 'html'}
 		<HtmlToken {id} {token} {onSourceClick} />
 	{:else if token.type === 'link'}

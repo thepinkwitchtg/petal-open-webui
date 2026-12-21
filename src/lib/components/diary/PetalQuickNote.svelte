@@ -1,4 +1,5 @@
 <script context="module" lang="ts">
+	import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 	import { writable } from 'svelte/store';
 	/** 📔 the quick note sheet: the sidebar's ＋ (or Ctrl+Alt+J on the rig) opens it over any page */
 	export const quickNote = writable(false);
@@ -32,7 +33,7 @@
 		if (busy || !$text.trim()) return;
 		busy = true;
 		try {
-			await postDiary(localStorage.token, { kind: 'note', text: $text, petal_sees: $sees, via: markerVia() });
+			await postDiary(petalToken(), { kind: 'note', text: $text, petal_sees: $sees, via: markerVia() });
 			text.set('');
 			sees.set(false);
 			close();

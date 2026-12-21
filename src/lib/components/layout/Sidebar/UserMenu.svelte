@@ -3,6 +3,7 @@
 	import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import HotkeyHint from '$lib/components/common/HotkeyHint.svelte';
 	import { createEventDispatcher, getContext, onMount, tick } from 'svelte';
+	import type { Writable } from 'svelte/store';
 
 	import { goto } from '$app/navigation';
 	import type { AppLayoutContext } from '$lib/types';
@@ -44,6 +45,7 @@
 	import PinIcon from './icons/Pin.svelte';
 	import PinSlashIcon from './icons/PinSlash.svelte';
 	import Settings from '$lib/components/icons/Settings.svelte';
+	import Sparkles from '$lib/components/icons/Sparkles.svelte'; // 🌸 A52 · the Personalization row
 	import KeyIcon from './icons/Key.svelte';
 	import UserIcon from './icons/User.svelte';
 	import WorkspaceIcon from './icons/Workspace.svelte';
@@ -51,7 +53,7 @@
 	import { updateUserStatus, updateUserSettings } from '$lib/apis/users';
 	import { toast } from 'svelte-sonner';
 
-	const i18n = getContext('i18n');
+	const i18n: Writable<any> = getContext('i18n'); // 🌸 A52 · typed (the Personalization row speaks through it)
 	const appLayout = getContext<AppLayoutContext | undefined>('appLayout');
 
 	export let show = false;
@@ -699,6 +701,32 @@
 					</div>
 					<div class=" self-center truncate">{$i18n.t('User Management')}</div>
 				</a>
+			{/if}
+
+			<!-- 🌸 A52 · her memories in one tap: Settings opened straight on Personalization (on the phone they sat
+			     behind Settings and a scroll) · shown when that tab exists (memories on, and hers to use) -->
+			{#if $config?.features?.enable_memories && ($user?.role === 'admin' || ($user?.permissions?.features?.memories ?? true))}
+			<button
+				role="menuitem"
+				class="flex h-[1.6875rem] items-center gap-2 rounded-xl px-2 text-[0.8125rem] w-full hover:bg-base-50/60 dark:hover:bg-base-800/60 transition cursor-pointer select-none"
+				type="button"
+				data-petal-personalization
+				on:click={async () => {
+					show = false;
+
+					await showSettings.set('personalization');
+
+					if ($mobile) {
+						await tick();
+						showSidebar.set(false);
+					}
+				}}
+			>
+				<div class="self-center">
+					<Sparkles className="size-3.5" strokeWidth="1.5" />
+				</div>
+				<div class=" self-center truncate">{$i18n.t('settings.personal.personalization.title')}</div>
+			</button>
 			{/if}
 
 			<button

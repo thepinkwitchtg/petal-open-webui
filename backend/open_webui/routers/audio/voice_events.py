@@ -18,18 +18,48 @@ the stream:  GET /api/v1/audio/petal-stream/{id}/events      text/event-stream
                                                                   out; otherwise once its take is complete
                                                                   (still ahead of her ears: the voice runs
                                                                   ~11× faster than she speaks)
+  saying    {type, seq, message_id, idx, text, start}             🧵 A47 · a take's first sample is placed:
+                                                                  where the sentence begins, before its
+                                                                  length is known (its `sentence` follows
+                                                                  with the same start once the take is over;
+                                                                  a whole take is told as `sentence` at once)
+  skip      {type, seq, message_id, idx, text, at, why}           🧵 A46 · a part given up (welfare spent every
+                                                                  take, or the gate refused it outright): the
+                                                                  page says so in the trail, at `at`
+  retry     {type, seq, message_id, idx, try, wait_s, why}        🧵 A54 · a take the voice broke (an error, a
+                                                                  cut, nothing at all) is asked again after
+                                                                  wait_s: growing waits, a few quick tries,
+                                                                  then a slower keep-trying while the stream
+                                                                  plays (quiet holds the line meanwhile)
   end       {type, seq, message_id, at}                           all of her is in the stream, its audio
                                                                   ends at `at`
   stop      {type, seq, message_id, at, reason}                   the stream was cut short at `at`
                                                                   (reason: gone · broken · unplayed)
+            + {gave_up: true, idx, tries}                         🧵 A54 · every try of one part failed (the
+                                                                  retry window ran out): the stream stops at
+                                                                  that part (reason "gave up · <why>",
+                                                                  message_id is that part's reply) and the
+                                                                  page's play picks up from it
+
+  🔓 A48 · sentence and saying carry "floor": "open" | "closed" when the gate named it (X-Petal-Floor on that
+  take's own answer, V2): open means the veil was up for that sentence, and the page marks it.
+
+  🎙️ A51 · sentence and saying carry "voice": the voice that spoke it (the gate's X-Petal-Voice), and "tag" + "why"
+  when a voice tag around it didn't take (why: noop · unknown · not-hers · held · refused · plain) ·
+  voices    {type, seq, message_id, home, voices: {name: {sentences, seconds, tags}}, tags, unclosed, stray, unknown,
+             noop, not_hers, held, refused, plain?}                    one per reply the stream spoke, right before
+                                                                       its `end` or `stop` (numbers only)
 
   start · duration · at are seconds on the player's own clock (audio.currentTime, the mp3's 46 ms
   delay included), so the page lights a sentence while start ≤ currentTime < start + duration: right
-  through pauses, buffering and any playback rate. idx is the part's place in the parts the page sent
-  (a part with nothing to say, or one welfare skipped, sends no sentence). text is that part exactly
-  as the page sent it, before the TTS sieve, so the page finds it in the reply, quotes included. one
-  idx can start twice only in near-free welfare (a take let out early, then killed): the later start
-  wins from its start.
+  through pauses, buffering and any playback rate. idx is the part's place in its own reply: in the
+  parts the page sent (from `first` when a stream picks up where a broken one left off), or for a
+  followed reply (A45) its place in that reply. 🧵 A46 · a cue said before a reply (🍒 A38) is idx -1
+  with "cue": true, so a sentence's idx never shifts by one. a wordless line (the gate's floor) sends
+  nothing: silence is not a sentence. text is that part exactly as the page sent it, before the TTS
+  sieve, so the page finds it in the reply, quotes included. one idx can start twice (near-free welfare
+  let a take out early, then killed it; or a failed take was asked once more): the later start wins
+  from its start.
 
   pause · resume, and the moment playback truly ends or stops, only the page can know: it makes them
   from its own <audio> (pause · play · ended · its stop), in the same shape.
@@ -73,6 +103,56 @@ class Saying:
     idx: int
     text: str
     seconds: float | None  # known when the whole take goes out at once (welfare airtight)
+    message_id: str | None = None  # 🧵 A45 · a followed stream's reply this take belongs to (🍒 a pick reads two)
+    ix: int | None = None  # 🧵 A45 · its place in that reply (🧵 A46: her cue is -1), the follower's idx
+    cue: bool = False  # 🧵 A46 · her cue before a reply (🍒): said, never part of the reply's words
+    floor: str | None = None  # 🔓 A48 · the gate's X-Petal-Floor for this take: open | closed (V2's mark)
+    voice: str | None = None  # 🎙️ A51 · the voice that spoke it (the gate's X-Petal-Voice, else the one asked)
+    tag: str | None = None  # 🎙️ A51 · the tag's name, when the tag didn't take (why says how)
+    why: str | None = None  # 🎙️ A51 · noop · unknown · not-hers · held · refused · plain
+    loose: bool = False  # 🔊 spoken on its last chance (V-HANGUL's last resort, judged for her ears' safety only)
+
+
+@dataclass
+class Skipped:
+    """🧵 A46 · a part given up: the voice failed it twice (welfare asleep), or welfare spent every take"""
+
+    idx: int
+    text: str
+    message_id: str | None = None
+    ix: int | None = None
+    why: str = "broken"
+
+
+@dataclass
+class Retry:
+    """🧵 A54 · a take the voice broke is asked again after `wait_s` (her player hears quiet meanwhile)"""
+
+    idx: int
+    message_id: str | None = None
+    ix: int | None = None
+    tries: int = 1  # the tries that broke so far (the next one is tries + 1)
+    wait_s: float = 0.0
+    why: str = "broken"
+
+
+@dataclass
+class GaveUp:
+    """🧵 A54 · every try of one part failed (the retry window ran out): the stream stops at that part, naming it"""
+
+    idx: int
+    text: str
+    message_id: str | None = None
+    ix: int | None = None
+    tries: int = 0
+    why: str = "broken"
+
+
+@dataclass
+class Broke:
+    """🧵 A47 · the voice's maker failed mid-reply (an error nobody caught): the stream stops naming it, never `end`"""
+
+    why: str
 
 
 @dataclass
@@ -81,6 +161,7 @@ class Said:
 
     idx: int
     seconds: float
+    whole: bool = True  # 🛰️ A55 · False: a take cut short (dropped by welfare, broken): its seconds are no pace
 
 
 def clock(sent_s: float) -> float:
@@ -200,8 +281,9 @@ def take_petal(body: bytes) -> tuple[bytes, dict | None]:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), ask
 
 
-def clip_events(ask: dict, seconds: float | None, said: bool = True) -> str:
-    """X-Petal-Voice's value: the stream's events for one clip, url-encoded JSON"""
+def clip_events(ask: dict, seconds: float | None, said: bool = True, loose: bool = False) -> str:
+    """X-Petal-Voice's value: the stream's events for one clip, url-encoded JSON · loose: the clip was spoken on its
+    last chance (its sentence says `fallback: "loose"`, as the stream's do)"""
     d = round(seconds or 0.0, 3)
     evs = []
     if said and seconds:
@@ -209,6 +291,8 @@ def clip_events(ask: dict, seconds: float | None, said: bool = True) -> str:
               "text": (ask.get("text") or "")[:TEXT_MAX], "start": 0.0, "duration": d}
         if len(ask.get("text") or "") > TEXT_MAX:
             ev["cut"] = True
+        if loose:
+            ev["fallback"] = "loose"  # 🔊 the page marks it quietly: it nearly got skipped
         evs.append(ev)
     evs.append({"type": "end", "seq": len(evs) + 1, "message_id": ask.get("message_id"), "at": d})
     return quote(json.dumps({"v": 1, "events": evs}, ensure_ascii=False, separators=(",", ":")), safe="")
@@ -252,14 +336,17 @@ async def follow(response, ask: dict | None, said: bool = True):
             return response
         if headers.get("X-Petal-Welfare") == "skipped":
             said = False  # welfare spent every take: a clean silence, nothing was said
+        loose = headers.get("X-Petal-Welfare") == "loose"  # 🔊 spoken on its last chance
+        if headers.get("X-Petal-Silenced"):
+            said = False  # 🧵 A46 · the gate's floor: a wordless line is silence, never a sentence (nor an error)
         path = getattr(response, "path", None)  # a FileResponse (a cached or fresh take)
         if path:
             secs = await asyncio.to_thread(file_seconds, path)
         else:
             body = getattr(response, "body", None)
             secs = await asyncio.to_thread(clip_seconds, body, getattr(response, "media_type", None)) if body else None
-        headers[HEADER] = clip_events(ask, secs, said=said)
-        headers["Access-Control-Expose-Headers"] = HEADER
+        headers[HEADER] = clip_events(ask, secs, said=said, loose=loose)
+        headers["Access-Control-Expose-Headers"] = f"{HEADER}, X-Petal-Welfare, X-Petal-Silenced"
     except Exception as e:  # noqa: BLE001 — a clip is never lost over its events
         log.debug("voice events: speaker clip sent without its events (%s)", e)
     return response

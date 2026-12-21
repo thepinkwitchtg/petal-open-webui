@@ -1,3 +1,4 @@
+import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 // 🌙 trip markers · shared state for the status chip and the ✧ marks on replies
 // the server is the truth (it replays markers.jsonl and writes auto-transitions when it
 // notices a boundary); between reads the page only re-derives the phase from the
@@ -35,7 +36,7 @@ export const refreshMarkers = (): Promise<void> => {
 	if (inflight) return inflight;
 	inflight = (async () => {
 		try {
-			markersNow.set(await getMarkersNow(localStorage.token));
+			markersNow.set(await getMarkersNow(petalToken()));
 			markersError.set(null);
 		} catch (e) {
 			markersError.set(`${e}`);
@@ -50,14 +51,14 @@ export const markerVia = (): MarkerVia =>
 	typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'phone' : 'owui';
 
 export const writeMarker = async (body: Record<string, unknown>) => {
-	const r = await postMarker(localStorage.token, { via: markerVia(), ...body });
+	const r = await postMarker(petalToken(), { via: markerVia(), ...body });
 	await refreshMarkers();
 	return r;
 };
 
 /** a new status, past or present (one lock: the start, then her real end) · dry_run writes nothing */
 export const writeTrip = async (body: Record<string, unknown>) => {
-	const r = await postTrip(localStorage.token, { via: markerVia(), ...body });
+	const r = await postTrip(petalToken(), { via: markerVia(), ...body });
 	if (r.written) await refreshMarkers();
 	return r;
 };
@@ -150,8 +151,8 @@ export const marksFor = (chatId: string) => {
 		markAsked.set(chatId, Date.now());
 		const into = st;
 		Promise.all([
-			getMarkers(localStorage.token, { kind: 'orbit', chat_id: chatId }),
-			getMarkers(localStorage.token, { kind: 'climax', chat_id: chatId })
+			getMarkers(petalToken(), { kind: 'orbit', chat_id: chatId }),
+			getMarkers(petalToken(), { kind: 'climax', chat_id: chatId })
 		])
 			.then(([orbits, climaxes]) => {
 				const m: Marks = {};
@@ -211,7 +212,7 @@ const patchById = (id: string, fn: (v: ReplyMarks) => ReplyMarks) => {
 };
 
 const post = (body: Record<string, unknown>) =>
-	postMarker(localStorage.token, { via: markerVia(), ...body });
+	postMarker(petalToken(), { via: markerVia(), ...body });
 
 const anchor = (chatId: string, messageId: string) =>
 	isSavedChatId(chatId) ? { chat_id: chatId, message_id: messageId, temp: false } : { temp: true };
@@ -361,7 +362,7 @@ const markSeen = (ids: string[]) => {
 };
 
 const undoGather = async (line: { owui_folder: string | null; moved: Move[] }) => {
-	const token = localStorage.token;
+	const token = petalToken();
 	let back = 0;
 	let left = 0;
 	for (const m of line.moved) {
@@ -390,7 +391,7 @@ export const offerGatherUndo = async () => {
 	if (gatherOffered) return; // once per page load
 	gatherOffered = true;
 	try {
-		const lines = (await getMarkers(localStorage.token, {
+		const lines = (await getMarkers(petalToken(), {
 			kind: 'harvest',
 			from: nowS() - LOOKBACK_S
 		})) as any[];

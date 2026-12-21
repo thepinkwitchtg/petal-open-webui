@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 	// 📔 the diary (slice A11) — her notes and the markers in one stream: ✧ orbits, 🌊 climaxes,
 	// trips and vows, newest first, by day, searchable. every mark that lives on a reply jumps to
 	// /c/<chat>#<message> in one tap. 🔥 a vow (8b) is committed here as a ritual (its name, how
@@ -28,6 +29,10 @@
 		vowBrakes
 	} from '$lib/utils/petal-markers';
 	import SidebarIcon from '$lib/components/icons/Sidebar.svelte';
+	import PetalPathReview from './PetalPathReview.svelte'; // 🌿 A61c · her review of moved paths
+
+	// 🌿 A61c · the diary's two views: the stream, and her review of moved paths (?review=paths opens it)
+	let view: 'stream' | 'paths' = $page.url.searchParams.get('review') === 'paths' ? 'paths' : 'stream';
 
 	let items: DiaryItem[] = [];
 	let more = false;
@@ -45,7 +50,7 @@
 		const query = q.trim();
 		try {
 			const before = append && items.length ? items[items.length - 1].at : undefined;
-			const r = await getDiaryStream(localStorage.token, { q: query || undefined, before });
+			const r = await getDiaryStream(petalToken(), { q: query || undefined, before });
 			items = append ? [...items, ...r.items] : r.items;
 			more = r.more;
 			asked = query;
@@ -97,7 +102,7 @@
 	const keep = () =>
 		text.trim() &&
 		act(async () => {
-			await postDiary(localStorage.token, { kind: 'note', text, petal_sees: sees, via: markerVia() });
+			await postDiary(petalToken(), { kind: 'note', text, petal_sees: sees, via: markerVia() });
 			text = '';
 			sees = false;
 		});
@@ -161,12 +166,12 @@
 	const saveEdit = (n: DiaryItem & { type: 'note' }) =>
 		act(async () => {
 			if (draft.trim() && draft.trim() !== n.text)
-				await postDiary(localStorage.token, { kind: 'amend', ref: n.id, fields: { text: draft }, via: markerVia() });
+				await postDiary(petalToken(), { kind: 'amend', ref: n.id, fields: { text: draft }, via: markerVia() });
 			editing = null;
 		});
 	const toggleSees = (n: DiaryItem & { type: 'note' }) =>
 		act(() =>
-			postDiary(localStorage.token, {
+			postDiary(petalToken(), {
 				kind: 'amend',
 				ref: n.id,
 				fields: { petal_sees: !n.petal_sees },
@@ -179,7 +184,7 @@
 			return;
 		}
 		act(async () => {
-			await postDiary(localStorage.token, { kind: 'void', ref: n.id, reason: 'let go', via: markerVia() });
+			await postDiary(petalToken(), { kind: 'void', ref: n.id, reason: 'let go', via: markerVia() });
 			letting = null;
 		});
 	};
@@ -187,6 +192,8 @@
 	const pick = (it: DiaryItem & { type: 'orbit' }, o: 'held' | 'leaked') =>
 		act(() => setOutcome(it.id, it.outcome === o ? null : o));
 
+	// A61 · the chat opens on the path she chose: a reply on it is scrolled to, one on another branch is asked
+	// about first (Chat.svelte), and nothing is saved
 	const jump = (it: { chat_id: string | null; message_id: string | null }) =>
 		it.chat_id && goto(`/c/${it.chat_id}${it.message_id ? `#${it.message_id}` : ''}`);
 
@@ -242,8 +249,21 @@
 			</button>
 		{/if}
 		<h1 class="pd-title"><span class="pd-emoji">📔</span> diary</h1>
-		<span class="pd-dim">{items.length ? `${items.length}${more ? '+' : ''}` : ''}</span>
+		<span class="pd-dim">{items.length && view === 'stream' ? `${items.length}${more ? '+' : ''}` : ''}</span>
+		<span class="pd-grow"></span>
+		<button
+			class="pd-chip"
+			class:on={view === 'paths'}
+			aria-pressed={view === 'paths'}
+			data-petal-diary-view="paths"
+			title="chats whose path may have been moved by an old jump"
+			on:click={() => (view = view === 'paths' ? 'stream' : 'paths')}><span class="pd-emoji">🌿</span> moved paths</button
+		>
 	</header>
+
+	{#if view === 'paths'}
+		<PetalPathReview />
+	{:else}
 
 	{#if vow}
 		<section class="pd-vow" aria-label="your vow">
@@ -413,7 +433,7 @@
 								>
 								{#if !it.outcome}<span class="pd-dim">open</span>{/if}
 								<span class="pd-grow"></span>
-								{#if it.chat_id}<button class="pd-jump" on:click={() => jump(it)}>the reply ↗</button>{/if}
+								{#if it.chat_id}<button class="pd-jump" data-petal-jump={it.message_id ?? ''} on:click={() => jump(it)}>the reply ↗</button>{/if}
 							</div>
 						{:else if it.type === 'climax'}
 							<div class="pd-mark">
@@ -426,7 +446,7 @@
 									{#if it.quality}<span class="pd-tag">{QUALITY[it.quality] ?? it.quality}</span>{/if}
 									{#if it.after}<span class="pd-dim">after: {it.after}</span>{/if}
 									<span class="pd-grow"></span>
-									{#if it.chat_id}<button class="pd-jump" on:click={() => jump(it)}>the reply ↗</button>{/if}
+									{#if it.chat_id}<button class="pd-jump" data-petal-jump={it.message_id ?? ''} on:click={() => jump(it)}>the reply ↗</button>{/if}
 								</div>
 							{/if}
 						{:else if it.type === 'trip'}
@@ -460,6 +480,7 @@
 
 	{#if more}
 		<button class="pd-chip pd-older" disabled={busy} on:click={() => act(() => load(true), false)}>older</button>
+	{/if}
 	{/if}
 </div>
 

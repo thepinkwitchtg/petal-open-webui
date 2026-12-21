@@ -1,3 +1,4 @@
+import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 // 🌀 the mode chip's mind (slice A15) — which of the forge's modes dresses her next message.
 // the modes themselves (their names, emoji and order) live in the forge's own doc and are read
 // through its door (/api/v1/petal/forge, admin-only): this fork ships none, names none, and shows
@@ -59,7 +60,7 @@ export function loadModes(force = false): Promise<void> {
 	asking = (async () => {
 		try {
 			const res = await fetch(`${WEBUI_API_BASE_URL}/petal/forge`, {
-				headers: { Authorization: `Bearer ${localStorage.token}` }
+				headers: { ...petalAuth(petalToken()) }
 			});
 			const j = res.ok ? await res.json() : null;
 			modes.set(j?.installed ? modesOf(j.doc) : []);

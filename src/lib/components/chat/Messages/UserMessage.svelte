@@ -28,6 +28,8 @@
 	import FileItem from '$lib/components/common/FileItem.svelte';
 	import Markdown from './Markdown.svelte';
 	import { lendWords } from '$lib/utils/petal-voice'; // 💬 her own quotes can be said alone (slice A19)
+	import PetalPictureHand from './PetalPictureHand.svelte'; // 🖐️ A59 · her hand on each picture
+	import PetalEye from './PetalEye.svelte'; // 🖐️ A59 · the eye: set a message aside, bring it back
 	import Image from '$lib/components/common/Image.svelte';
 	import DeleteConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import SubagentResultRow from './SubagentResultRow.svelte';
@@ -211,20 +213,23 @@
 			{#if edit !== true}
 				{#if message.files}
 					<div class="mb-1 w-full flex flex-col justify-end overflow-x-auto gap-1 flex-wrap">
-						{#each message.files as file}
+						{#each message.files as file, fileIndex}
 							{@const fileUrl =
 								file.url?.startsWith('data') || file.url?.startsWith('http')
 									? file.url
 									: `${WEBUI_API_BASE_URL}/files/${file.url}${file?.content_type ? '/content' : ''}`}
 							<div class={chatBubble ? (isOwn ? 'self-end' : 'self-start') : ''}>
 								{#if file.type === 'image' || isRasterImageContentType(file?.content_type)}
-									<Image
-										src={fileUrl}
-										mask={file.file?.meta?.data?.mask
-											? `${WEBUI_API_BASE_URL}/files/${file.file.meta.data.mask}/content`
-											: ''}
-										imageClassName=" max-h-96 rounded-lg"
-									/>
+									<PetalPictureHand {chatId} messageId={message.id} files={message.files} index={fileIndex}
+										enabled={!readOnly && !compactPreview}>
+										<Image
+											src={fileUrl}
+											mask={file.file?.meta?.data?.mask
+												? `${WEBUI_API_BASE_URL}/files/${file.file.meta.data.mask}/content`
+												: ''}
+											imageClassName=" max-h-96 rounded-lg"
+										/>
+									</PetalPictureHand>
 								{:else}
 									<!-- A saved view of a chat has no tabs to open a file in -->
 									<FileItem
@@ -543,6 +548,11 @@
 								</button>
 							</div>
 						{/if}
+					{/if}
+					{#if !compactPreview && !readOnly}
+						<!-- 🖐️ A59 · set this message aside from what Petal receives, or bring it back -->
+						<PetalEye {chatId} messageId={message.id}
+							reveal={($settings?.highContrastMode ?? false) ? '' : 'hover-reveal'} />
 					{/if}
 					{#if !compactPreview && (!readOnly || writeAccess) && ($_user?.role === 'admin' || ($_user?.permissions?.chat?.edit ?? true))}
 						<Tooltip content={$i18n.t('Edit')} placement="bottom">

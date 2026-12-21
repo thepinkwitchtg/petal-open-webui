@@ -13,7 +13,15 @@
 
 	import { updateFolderById } from '$lib/apis/folders';
 
-	import { config, user, selectedFolder, activeFolders, activity, activityView } from '$lib/stores';
+	import {
+		config,
+		user,
+		selectedFolder as _selectedFolder,
+		activeFolders,
+		activity,
+		activityView,
+		settings
+	} from '$lib/stores';
 	import { sanitizeResponseContent, extractCurlyBraceWords } from '$lib/utils';
 	import {
 		resolveLocalizedModelDescription,
@@ -34,7 +42,14 @@
 	import HomeWidgets from './Placeholder/HomeWidgets.svelte';
 	import { getChatContext } from '$lib/components/chat/context';
 
-	const { models: _models, temporary } = getChatContext();
+	const { models: _models, temporary, selectedFolder: chatFolder } = getChatContext();
+	// 🌸 A44 · the enclosing chat's folder: a chat tab has its own (none), never the main view's
+	const selectedFolder = chatFolder ?? _selectedFolder;
+	// 🌸 A44 · a chat tab's composer keeps its own ids (two #chat-input would answer for each other)
+	export let inputId = 'chat-input';
+	export let embedded = false;
+	export let dropzoneId = 'chat-pane';
+	export let messagesContainerId = 'messages-container';
 
 	const i18n: any = getContext('i18n');
 
@@ -144,12 +159,16 @@
 	$: modelSuggestionPrompts =
 		resolveLocalizedModelPromptSuggestions(atSelectedModel, $i18n.language) ??
 		resolveLocalizedModelPromptSuggestions(models[selectedModelIdx], $i18n.language);
+	// 🌸 petal: the landing's lists (activity + continue-folders) sit under a new chat's input only when she turns
+	// them on (Settings → Interface → 🌸 Recent activity on a new chat · off by default: a new chat is a clean page)
+	$: petalLandingLists = $settings?.landingRecentChats === true;
 	// A filtered list stays even when empty, so its menu can clear the filter.
 	$: showActivity =
+		petalLandingLists &&
 		!modelSuggestionPrompts?.length &&
 		(($activity?.length ?? 0) > 0 || !!($activityView.show || $activityView.actor));
 	// Until activity first loads, show neither rather than flash the defaults.
-	$: waitingForActivity = !modelSuggestionPrompts?.length && $activity === null;
+	$: waitingForActivity = petalLandingLists && !modelSuggestionPrompts?.length && $activity === null;
 	$: selectedSuggestionPrompts =
 		modelSuggestionPrompts ??
 		resolveLocalizedPromptSuggestions(
@@ -173,6 +192,10 @@
 
 {#snippet composer(defaultPlaceholder = '')}
 	<MessageInput
+		{inputId}
+		{embedded}
+		{dropzoneId}
+		{messagesContainerId}
 		{selectedMachineId}
 		{autofocus}
 		{machineSelectionEnabled}
@@ -363,7 +386,8 @@
 
 {#snippet activityList(limit: number)}
 	<!-- Folders lead back to saved work, so a temporary chat leaves them out. They take half the rows at most. -->
-	{@const folderCount = $temporary ? 0 : Math.min($activeFolders.length, Math.floor(limit / 2))}
+	{@const folderCount =
+		$temporary || !petalLandingLists ? 0 : Math.min($activeFolders.length, Math.floor(limit / 2))}
 	{#snippet folders()}
 		<ContinueFolders limit={folderCount} />
 	{/snippet}

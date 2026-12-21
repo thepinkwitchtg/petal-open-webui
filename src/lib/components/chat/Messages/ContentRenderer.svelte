@@ -16,6 +16,7 @@
 	import FloatingButtons from '../ContentRenderer/FloatingButtons.svelte';
 	import { createMessagesList, replaceOutsideCode } from '$lib/utils';
 	import { getCitations } from '$lib/utils/citations';
+	import { voiceShown } from '$lib/utils/petal-voice-tags'; // 🎙️ A51 · her voice tags never render
 
 	/**
 	 * Extracts all top-level <details>...</details> blocks from content,
@@ -136,12 +137,17 @@
 	};
 
 	/** @param {string} messageContent */
-	const formatMessageContent = (messageContent) =>
-		model?.info?.meta?.capabilities?.citations == false
-			? replaceOutsideCode(messageContent, (segment) =>
-					segment.replace(/\s*(\[(?:\d+(?:#[^,\]\s]+)?(?:,\s*\d+(?:#[^,\]\s]+)?)*)\])+/g, '')
-				)
-			: messageContent;
+	// 🎙️ A51 · her voice tags never render (the passage reads as normal text), and a half-written one never flashes
+	// while she writes: `done` is read here, so the words are shown again the moment she finishes
+	$: formatMessageContent = (/** @type {string} */ messageContent) =>
+		voiceShown(
+			model?.info?.meta?.capabilities?.citations == false
+				? replaceOutsideCode(messageContent, (segment) =>
+						segment.replace(/\s*(\[(?:\d+(?:#[^,\]\s]+)?(?:,\s*\d+(?:#[^,\]\s]+)?)*)\])+/g, '')
+					)
+				: messageContent,
+			done
+		);
 
 	const initialContent = content;
 	const initialOutputText = getOutputText(output);
@@ -348,7 +354,7 @@
 			/>
 		</div>
 	{:else}
-		{@const extracted = extractDetailsBlocks(content)}
+		{@const extracted = extractDetailsBlocks(voiceShown(content, done))}
 
 		{#if extracted.detailsContent}
 			<!-- Render structural blocks (tool calls, reasoning, etc.) through Markdown -->

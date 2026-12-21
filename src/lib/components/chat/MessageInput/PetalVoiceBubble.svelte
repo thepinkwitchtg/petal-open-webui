@@ -3,6 +3,7 @@
 	// the focus, or to a lone bubble when nothing does
 	const bubbles = new Set<HTMLElement>();
 	let made = 0; // each bubble's own gradient id (its pink glyph)
+	let noted = 0; // 🧵 A46 · the last note said (a split view holds two bubbles: said once)
 </script>
 
 <script lang="ts">
@@ -19,21 +20,48 @@
 	// it or within 24 px it fades out by how close they are. and whenever the speaker button at the bottom of
 	// the reply it would play (or is playing) is on screen, it fades out: that button is right there. faded
 	// out, taps and selections pass through it (the hotkey still works).
+	// 👁 A31 · it follows her eyes: the reply most in view (petal-voice's one IntersectionObserver, never a
+	// scroll listener: nothing runs while she's idle), the one she swiped to or pointed at inside an open pick,
+	// and its tooltip names that reply by its first words. only while her voice plays does the chat's scroll
+	// reach it, for the words-near fade above (they move under it between the observer's steps).
 	import { getContext, onDestroy, onMount } from 'svelte';
-	import { get, type Writable } from 'svelte/store';
+	import { toast } from 'svelte-sonner';
+	import type { Writable } from 'svelte/store';
 	import type { i18n as i18nType } from 'i18next';
 
 	import { formatChord, keybindings, matchKeybinding, Shortcut } from '$lib/shortcuts';
 	import { settings } from '$lib/stores';
 	import {
-		heardReplies,
-		mostInView,
-		voiceReplies,
+		firstWords,
+		heardReplies as heardAll,
+		tapTarget,
+		speakersInView as speakersAll,
+		voiceReplies as repliesAll,
 		voiceTap,
-		voiceUI
+		voiceTarget as targetAll,
+		voiceNotes as notesAll,
+		voiceUI as uiAll,
+		watchSoon,
+		type VoiceUI
 	} from '$lib/utils/petal-voice';
+	import { everAlive, gate, inertAt, type PetalScreen } from '$lib/utils/petal-screen';
 
 	const i18n = getContext<Writable<i18nType>>('i18n');
+	// 🪟 A49 · the bubble of a chat she can't see (under the phone's tabs drawer, a tab parked behind another) listens
+	// to nothing: each of her voice's stores reaches it only while its screen is alive, and alive again it reads them
+	// as they are now
+	const screen = getContext<PetalScreen | undefined>('petal-screen') ?? everAlive;
+	const alive = screen.active;
+	const voiceUI = gate(uiAll, screen, 'bubble·voiceUI');
+	const voiceTarget = gate(targetAll, screen, 'bubble·voiceTarget');
+	const heardReplies = gate(heardAll, screen, 'bubble·heardReplies');
+	const voiceReplies = gate(repliesAll, screen, 'bubble·voiceReplies');
+	const speakersInView = gate(speakersAll, screen, 'bubble·speakersInView');
+	const voiceNotes = gate(notesAll, screen, 'bubble·voiceNotes');
+	/** its own chat's box (a tab's chat has its own; outside any chat: the page's) */
+	const chatBox = (): HTMLElement | null =>
+		screen.root()?.querySelector<HTMLElement>('#messages-container, [id^="note-messages-"]') ??
+		document.getElementById('messages-container');
 	const gid = `pvb-ink-${++made}`;
 	const WAKE_MS = 2000; // a tap's full strength, before it steps back again
 	const DIM = 0.26; // the ghost while she speaks
@@ -41,46 +69,35 @@
 
 	let root: HTMLElement;
 	let btn: HTMLElement;
-	let target: string | null = null; // the reply most in view, done
 	let beside = false; // room on the bar's left: the bubble sits beside it, never over words
-	let speakerSeen = false; // the speaker button of the reply it would act on is on screen
-	let frame = 0;
 
 	/** the reply a tap would act on: the one she's speaking, the paused one (or an unheard one in view,
 	 *  as voiceTap decides), else the one most in view */
-	function subjectNow(): string | null {
-		const ui = get(voiceUI);
+	function subjectOf(ui: VoiceUI, target: string | null, heard: Set<string>): string | null {
 		if (ui.state === 'playing' || ui.state === 'loading') return ui.message_id;
 		if (ui.state === 'paused') {
-			const unheard = target && target !== ui.message_id && !get(heardReplies).has(target);
+			const unheard = target && target !== ui.message_id && !heard.has(target);
 			return unheard ? target : ui.message_id;
 		}
 		return target;
 	}
 
-	/** that reply's own speaker (OWUI's Read Aloud, at its bottom) shown on screen: at least half of it
-	 *  inside the chat's visible box. a button that only appears on hover (older replies) isn't there for
+	/** that reply's own speaker (OWUI's Read Aloud, at its bottom) shown on screen: at least half of it in the
+	 *  chat's visible box (her eyes say). a button that only appears on hover (older replies) isn't there for
 	 *  her eyes until then, so it doesn't count */
-	function speakerShown(id: string | null): boolean {
-		const sp = id ? document.getElementById(`speak-button-${id}`) : null;
-		if (!sp || sp.classList.contains('hover-reveal')) return false;
-		const r = sp.getBoundingClientRect();
-		if (!r.width || !r.height) return false;
-		const box = document.getElementById('messages-container')?.getBoundingClientRect();
-		const h = Math.min(r.bottom, box?.bottom ?? innerHeight) - Math.max(r.top, box?.top ?? 0);
-		const w = Math.min(r.right, box?.right ?? innerWidth) - Math.max(r.left, box?.left ?? 0);
-		return h >= r.height / 2 && w >= r.width / 2;
+	function speakerShown(id: string | null, inView: Set<string>): boolean {
+		if (!id || !inView.has(id)) return false;
+		const sp =
+			(screen.root() ?? document).querySelector<HTMLElement>(`[id="speak-button-${id}"]`) ??
+			document.getElementById(`speak-button-${id}`);
+		return !!sp && !sp.classList.contains('hover-reveal');
 	}
 
-	const look = () => {
-		frame = 0;
-		target = mostInView();
+	// room on the bar's left: measured once, and again when the window or the bar changes size (a sidebar)
+	let barRO: ResizeObserver | null = null;
+	const placeBar = () => {
 		const bar = root?.parentElement?.getBoundingClientRect();
 		beside = !!bar && bar.left >= 56;
-		speakerSeen = speakerShown(subjectNow());
-	};
-	const lookSoon = () => {
-		if (!frame) frame = requestAnimationFrame(look);
 	};
 
 	// awake: full while she speaks. a pointer over it or keyboard focus on it keeps it awake; once they
@@ -129,7 +146,7 @@
 	/** only the chat's own words count (never the bar's): a grid of probes around the ring finds what's
 	 *  there, and each line of their text is measured against it */
 	function clearance(b: DOMRect): number {
-		const chat = document.getElementById('messages-container');
+		const chat = chatBox();
 		if (!chat) return 1;
 		const R = NEAR_PX;
 		let d = R;
@@ -164,15 +181,16 @@
 	const measureSoon = () => {
 		if (speaking && !nearFrame) nearFrame = requestAnimationFrame(measure);
 	};
-	/** while she speaks: new lines, a growing bar, a resize or a scroll may bring words close (and move the
-	 *  reply's speaker button in or out of view) */
+	/** while she speaks: new lines, a growing bar, a resize or the chat scrolling may bring words close (the
+	 *  chat's scroll is listened to only now, while her voice plays) */
+	let scroller: HTMLElement | null = null;
 	function watchNear() {
+		scroller?.removeEventListener('scroll', measureSoon);
+		scroller = chatBox();
+		scroller?.addEventListener('scroll', measureSoon, { passive: true });
 		if (typeof ResizeObserver !== 'undefined') {
-			nearRO ??= new ResizeObserver(() => {
-				measureSoon();
-				lookSoon();
-			}); // observing twice is a no-op
-			const chat = document.getElementById('messages-container');
+			nearRO ??= new ResizeObserver(() => measureSoon()); // observing twice is a no-op
+			const chat = chatBox();
 			const lines = chat?.firstElementChild ?? chat;
 			if (lines) nearRO.observe(lines);
 			if (root?.parentElement) nearRO.observe(root.parentElement);
@@ -180,6 +198,8 @@
 		measureSoon();
 	}
 	function unwatchNear() {
+		scroller?.removeEventListener('scroll', measureSoon);
+		scroller = null;
 		nearRO?.disconnect();
 		nearRO = null;
 		if (nearFrame) cancelAnimationFrame(nearFrame);
@@ -188,14 +208,21 @@
 	}
 
 	$: bubble = ($settings?.voiceControl ?? 'bubble') !== 'speaker';
+	$: if (bubble) watchSoon(); // chosen again: her eyes find the speaker buttons back
 	$: running = $voiceUI.state !== 'idle';
 	$: paused = $voiceUI.state === 'paused';
 	$: loading = $voiceUI.state === 'loading';
-	// a reply came, went or finished arriving, one was heard, her voice changed: look again
-	$: ($voiceReplies, $heardReplies, $voiceUI, lookSoon());
+	$: target = $voiceTarget; // the reply most in view (her eyes)
+	$: subject = subjectOf($voiceUI, target, $heardReplies);
+	// a reply came, went or finished (a speaker may have turned hover-only), or her eyes moved: look again
+	let speakerSeen = false;
+	$: {
+		void $voiceReplies;
+		speakerSeen = speakerShown(subject, $speakersInView);
+	}
 	$: shown = bubble && (running || (!!target && !$heardReplies.has(target)));
 	$: speaking = running && !paused; // ‖ at 26 % (before a play and paused: ▶ at full)
-	$: if (typeof window !== 'undefined') speaking ? watchNear() : unwatchNear();
+	$: if (typeof window !== 'undefined') speaking && $alive ? watchNear() : unwatchNear(); // 🪟 A49 · only while alive
 	// the reply's own speaker is right there: it steps out of the way (keyboard focus still shows it)
 	$: aside = speakerSeen && !focusing;
 	$: presence = aside ? 0 : speaking ? (awake ? 1 : DIM * near) : 1;
@@ -208,51 +235,64 @@
 			: paused && (!target || target === $voiceUI.message_id || $heardReplies.has(target))
 				? $i18n.t('Resume her voice')
 				: $i18n.t('Her voice, for the reply in view');
-	$: title = hint ? `${label} · ${hint}` : label;
+	// A31 · which reply a tap plays (or pauses, or resumes): a few of its first words
+	let words = '';
+	$: {
+		void $voiceReplies; // its words are there once it registered
+		words = firstWords(subject);
+	}
+	$: named = words ? `${label} · “${words}”` : label;
+	$: title = hint ? `${named} · ${hint}` : named;
 
 	const onKey = (e: KeyboardEvent) => {
 		if (e.defaultPrevented || e.repeat || $settings?.keyboardShortcuts === false) return;
+		if (!screen.isAlive()) return; // 🪟 A49 · a bubble she can't see never takes the hotkey
 		if (matchKeybinding(e) !== Shortcut.PETAL_VOICE) return;
 		const t = e.target instanceof Node ? e.target : null;
 		const box = root?.closest('[data-composer-id]') ?? root?.closest('form') ?? root?.parentElement;
 		const inside = !!(box && t && (box.contains(t) || root.contains(t)));
 		const loose = !t || t === document.body || t === document.documentElement;
-		const lone = bubbles.size === 1 && !document.querySelector('.modal, [role="alertdialog"]');
+		const lone = [...bubbles].filter((x) => !inertAt(x)).length === 1 && !document.querySelector('.modal, [role="alertdialog"]'); // 🪟 A49 · alone among the bubbles she can see
 		if (!inside && !(loose && lone)) return;
 		e.preventDefault();
 		e.stopPropagation();
-		voiceTap(mostInView());
+		voiceTap(tapTarget()); // A33 · read at the moment of the key, from her focus now
 		nudge();
 	};
 
 	const tap = () => {
 		nudge();
-		voiceTap(target ?? mostInView());
+		voiceTap(tapTarget()); // A33 · read at the moment of the tap, never the target she hovered
 	};
 
-	const onScroll = () => {
-		lookSoon();
-		measureSoon();
-	};
+	// 🧵 A46 · a break her voice couldn't heal is said, once (her voice never stops in silence)
+	const offNotes = voiceNotes.subscribe((n) => {
+		if (!n || n.seq === noted) return;
+		noted = n.seq;
+		toast.warning(`🎙️ ${n.note}`);
+	});
 
 	onMount(() => {
 		bubbles.add(root);
-		look();
-		if (speaking) watchNear(); // mounted while she speaks: the bar exists now
+		placeBar();
+		if (typeof ResizeObserver !== 'undefined' && root?.parentElement) {
+			barRO = new ResizeObserver(placeBar);
+			barRO.observe(root.parentElement);
+		}
+		watchSoon();
+		if (speaking && screen.isAlive()) watchNear(); // mounted while she speaks: the bar exists now
 		window.addEventListener('keydown', onKey, true);
-		// the chat scrolls inside its own container: any scroll, caught on its way down, looks again
-		window.addEventListener('scroll', onScroll, { capture: true, passive: true });
-		window.addEventListener('resize', onScroll, { passive: true });
+		window.addEventListener('resize', placeBar, { passive: true });
 	});
 	onDestroy(() => {
+		offNotes();
 		bubbles.delete(root);
-		if (frame) cancelAnimationFrame(frame);
 		if (wakeTimer) clearTimeout(wakeTimer);
+		barRO?.disconnect();
 		if (typeof window === 'undefined') return;
 		unwatchNear();
 		window.removeEventListener('keydown', onKey, true);
-		window.removeEventListener('scroll', onScroll, { capture: true } as EventListenerOptions);
-		window.removeEventListener('resize', onScroll);
+		window.removeEventListener('resize', placeBar);
 	});
 </script>
 
@@ -270,7 +310,7 @@
 			type="button"
 			class="pvb-main"
 			style:opacity={presence}
-			aria-label={label}
+			aria-label={named}
 			title={title}
 			aria-pressed={running ? !paused : undefined}
 			aria-hidden={!shown}

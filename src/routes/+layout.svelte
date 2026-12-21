@@ -53,6 +53,8 @@
 		desktopEvent
 	} from '$lib/stores';
 	import { refreshChatList, setChatTitle } from '$lib/stores/chatList';
+	import { onPetalTitle } from '$lib/utils/petal-titles'; // 📜 A53 · her titles land quietly
+	import '$lib/utils/petal-auth'; // 🌸 0.14 · window.petalSession for hush.js, from the first page on
 	import { cachedChats, pendingChatRequest, requestChat } from '$lib/stores/chatCache';
 	import { clearFolderStates } from '$lib/stores/folderStates';
 	import { getFileContentById } from '$lib/apis/files';
@@ -82,7 +84,7 @@
 	import { bestMatchingLanguage, cleanText, getUserTimezone, removeAllDetails } from '$lib/utils';
 	import { setTextScale } from '$lib/utils/text-scale';
 	import { installPetalToasts, PETAL_TOAST_MS } from '$lib/utils/petal-toast-touch'; // 🌸 abyssal toasts
-    import { initializeTether, renewTetherSession } from '$lib/utils/tether';
+	import { initializeTether, renewTetherSession } from '$lib/utils/tether';
 
 	import NotificationToast from '$lib/components/NotificationToast.svelte';
 	import SyncStatsModal from '$lib/components/chat/Settings/SyncStatsModal.svelte';
@@ -532,6 +534,11 @@
 
 		const type = event?.data?.type ?? null;
 		const data = event?.data?.data ?? null;
+		// 🌊 A-REBASE2 · the server's copy moved (her stream spoke in it): 0.13.5's quick reopen would show a
+		// cached copy without her words, so the next open reads the server's
+		if (type === 'chat:reload' && event.chat_id) cachedChats.delete(event.chat_id);
+		// 📜 A53 · Petal named a chat: patched where it shows, quietly (no refetch, no reorder, no toast)
+		if (type === 'petal:title') return onPetalTitle(event.chat_id, data);
 
 		// Calendar alerts are not chat-scoped, handle before chat_id checks
 		if (type === 'calendar:alert' && data) {
@@ -998,18 +1005,22 @@
 			}
 		}
 
+		// 🌸 petal · the page's own fetch as it is now: a petal script that loaded while the session above was being
+		// restored (hush's send-watcher, from static/loader.js) wrapped it meanwhile, and wrapping the fetch captured
+		// before that await would drop it from the chain (her send unseen, about 1 in 4 page loads on 0.14)
+		const pageFetch = window.fetch.bind(window);
 		window.fetch = async (input, init) => {
-			if (!hasSession() || !isBackendFetch(input)) return originalFetch(input, init);
+			if (!hasSession() || !isBackendFetch(input)) return pageFetch(input, init);
 			const headers = resolveFetchHeaders(input, init);
 			const authorization = headers.get('authorization');
 			// Leave explicitly supplied provider credentials and API keys alone.
 			if (authorization && authorization !== `Bearer ${getAccessToken()}`)
-				return originalFetch(input, init);
+				return pageFetch(input, init);
 			if (expiresSoon()) await checkTokenExpiry();
 			if (!hasSession()) return new Response(null, { status: 401 });
 			const send = () => {
 				const token = getAccessToken();
-				if (!token) return originalFetch(input, init);
+				if (!token) return pageFetch(input, init);
 				headers.set('Authorization', `Bearer ${token}`);
 				// Tether uses a bearer for identity. Only confirmation requests
 				// and the protected actions also need the HttpOnly step-up cookie.
@@ -1018,7 +1029,7 @@
 					/^\/api\/v1\/(auths\/(reauth(\/options)?|api_key|admin\/config|sessions\/[^/]+\/(authorize|login))|users\/[^/]+\/api_key\/rotate)$/.test(
 						resolveFetchUrl(input).pathname
 					);
-				return originalFetch(input, {
+				return pageFetch(input, {
 					...init,
 					headers,
 					credentials: confirmationRequest ? 'same-origin' : 'omit'
@@ -1429,19 +1440,19 @@
 <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
 <div aria-live="polite" bind:this={toastHost}>
-    {#if petalSkin}
-       <!-- 🌸 petal: toasts.css owns every color · the x stays in the DOM (the tap presses it) · sonner's own
-            Toaster, never upstream's unstyled wrapper (0.13.5), so the petal css keeps its shapes -->
-       <SonnerToaster
-          theme="dark"
-          richColors={false}
-          position="top-right"
-          closeButton
-          expand={false}
-          duration={PETAL_TOAST_MS.default}
-          visibleToasts={coarsePointer ? 2 : 3}
-       />
-    {:else}
-       <Toaster />
-    {/if}
+	{#if petalSkin}
+		<!-- 🌸 petal: toasts.css owns every color · the x stays in the DOM (the tap presses it) · sonner's own
+		     Toaster, never upstream's unstyled wrapper (0.13.5), so the petal css keeps its shapes -->
+		<SonnerToaster
+			theme="dark"
+			richColors={false}
+			position="top-right"
+			closeButton
+			expand={false}
+			duration={PETAL_TOAST_MS.default}
+			visibleToasts={coarsePointer ? 2 : 3}
+		/>
+	{:else}
+		<Toaster />
+	{/if}
 </div>

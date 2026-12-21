@@ -56,7 +56,7 @@ from open_webui.env import (
 from open_webui.events import EVENTS, publish_event
 from open_webui.models.config import Config
 from open_webui.routers.audio import realtime
-from open_webui.routers.audio.tts_sieve import sieve_speech_body, silent_mp3
+from open_webui.routers.audio.tts_sieve import chosen_mood, clip_group, sieve_speech_body, silent_mp3
 from open_webui.routers.audio import voice_events, voice_welfare
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.auth import get_admin_user, get_verified_user
@@ -451,11 +451,13 @@ async def _write_tts_cache(
 async def _tts_openai(request, payload, file_path, file_body_path, user):
     """Generate speech via an OpenAI-compatible TTS endpoint."""
     payload['model'] = await Config.get('audio.tts.model')
+    api_base_url = await Config.get('audio.tts.openai.api_base_url')
     if not payload.get('voice'):
         payload['voice'] = await Config.get('audio.tts.voice')
+        if not payload['voice'] and voice_welfare.is_her_voice(api_base_url):  # 🧵 A46 · nothing chosen: her Petal voice
+            payload['voice'] = os.environ.get('PETAL_STREAM_TTS_MODEL', 'petal')
     payload = {**payload, **(await Config.get('audio.tts.openai.params') or {})}
     api_key = await Config.get('audio.tts.openai.api_key')
-    api_base_url = await Config.get('audio.tts.openai.api_base_url')
 
     headers = {
         'Content-Type': 'application/json',
@@ -463,6 +465,8 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
     }
     if ENABLE_FORWARD_USER_INFO_HEADERS:
         headers = include_user_info_headers(headers, user)
+    if voice_welfare.is_her_voice(api_base_url):  # 🎀 her voice's gate: the mood her valves chose, and where the clip belongs
+        headers.update(_petal_voice_headers(request))
 
     # 🕊️ voice welfare: her whole clip is judged before it's returned. a looping, runaway or broken take
     # is asked again with a fresh seed and never reaches the speech cache (which would replay it every
@@ -486,6 +490,12 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
                 )
                 r.raise_for_status()
                 audio_data = await r.read()
+                if r.headers.get('X-Petal-Silenced'):
+                    # 🧵 A46 · the gate's floor: a wordless line is silence, never an error, never judged nor cached
+                    if sent:
+                        await asyncio.to_thread(sent.close)
+                    return Response(content=audio_data, media_type=r.headers.get('Content-Type', 'audio/mpeg'),
+                                    headers={'X-Petal-Silenced': '1'})
             except Exception as exc:  # 🕊️ a take the voice broke off is a kill, never a clip
                 if sent is None or not voice_welfare.is_broken_take(exc):
                     raise
@@ -496,12 +506,14 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
                 content_type = r.headers.get('Content-Type', 'audio/mpeg')
                 if sent is None or await asyncio.to_thread(voice_welfare.judge_clip, sent, audio_data, content_type):
                     break
-            if sent.spent:
+            if sent.spent and not sent.last_resort():  # 🔊 V-HANGUL · the last resort first (logged, never silent)
                 await asyncio.to_thread(sent.close)
                 quiet, mime = voice_welfare.skip_clip(care['skip_silence_ms'])
                 return Response(content=quiet, media_type=mime, headers={'X-Petal-Welfare': 'skipped'})
+        loose = bool(sent and sent.loose and sent.kept is not None)  # 🔊 spoken on its last chance (V-HANGUL)
         if sent:
             await asyncio.to_thread(sent.close)
+        said = {'X-Petal-Welfare': 'loose'} if loose else None  # 🔊 the page marks it quietly (voice_events.follow)
 
         # 🛡️ the voice ceiling, welfare awake or asleep: untouched unless the clip runs hot
         audio_data, content_type = await asyncio.to_thread(
@@ -511,7 +523,7 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
         if USE_SLIM:
             await _write_tts_cache(file_path, audio_data, file_body_path, payload, content_type)
             voice_welfare.mark_ceiling(file_path, care)
-            return FileResponse(file_path, media_type=content_type)
+            return FileResponse(file_path, media_type=content_type, headers=said)
 
         if not await asyncio.to_thread(transcode_audio_to_mp3, audio_data, content_type, file_path):
             async with aiofiles.open(file_path, 'wb') as f:
@@ -521,7 +533,7 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
         async with aiofiles.open(file_body_path, 'w', encoding='utf-8') as f:
             await f.write(JSONCodec.dumps(payload))
 
-        return FileResponse(file_path)
+        return FileResponse(file_path, headers=said)
     except Exception as exc:
         log.exception(exc)
         await _raise_tts_error(exc, r)
@@ -794,6 +806,19 @@ async def _tts_mistral(request, payload, file_path, file_body_path, user):
         await _raise_tts_error(exc, r)
 
 
+def _petal_voice_headers(request) -> dict:
+    """🎀 what her voice's gate reads: the mood (the floor runs first, always) and, for the black box, the
+    message and sentence the clip belongs to (a 🚩 on the speaker button finds it by message id)"""
+    st = getattr(request, 'state', None)
+    h = {'X-Petal-Mood': getattr(st, 'petal_mood', None) or chosen_mood(), 'User-Agent': 'petal-open-webui/speech'}
+    ask = getattr(st, 'petal_ask', None) or {}
+    if ask.get('message_id'):
+        h['X-Petal-Message'] = str(ask['message_id'])[:200]
+        h['X-Petal-Group'] = clip_group(ask['message_id'])
+        h['X-Petal-Idx'] = str(int(ask.get('idx') or 0))
+    return h
+
+
 # Dispatcher map: engine name -> handler
 _TTS_ENGINES = {
     'openai': _tts_openai,
@@ -825,8 +850,11 @@ async def speech(request: Request, user=Depends(get_verified_user)):
     body = await request.body()
     # 📡 voice events: a page that asks ("petal": {message_id, idx}) gets the stream's events with the clip
     body, petal_ask = voice_events.take_petal(body)
-    # 🎀 tts sieve: what the voice eats, never what the chat shows (tts_sieve.json toggles it live)
-    body, sieved_empty = sieve_speech_body(body)
+    # 🎀 the voice's own sieve, by path (its gate runs it again: the floor is idempotent): what the voice
+    # eats, never what the chat shows. the mood is the one her valves chose (tts-sieve.json "mood")
+    mood = chosen_mood()
+    request.state.petal_mood, request.state.petal_ask = mood, petal_ask
+    body, sieved_empty = sieve_speech_body(body, mood, clip_group((petal_ask or {}).get('message_id')))
     if sieved_empty:
         quiet = silent_mp3()
         if quiet is not None:
@@ -1687,6 +1715,25 @@ _OPENAI_DEFAULT_VOICES = {
 }
 
 
+async def _petal_voices(data) -> dict:
+    """🧵 A46 · her voice's list for the picker, one source for every page: the gate's answer in any shape
+    ({voices: [...]}, {data: [...]}, a bare list; each a name or {id|voice_id|name}), her configured voice always
+    in it, and never OpenAI's names (her voice has none of them) · nothing readable: her own voice alone"""
+    items = data.get('voices', data.get('data', [])) if isinstance(data, dict) else data
+    out: dict = {}
+    for v in items if isinstance(items, list) else []:
+        if isinstance(v, str) and v.strip():
+            out[v.strip()] = v.strip()
+        elif isinstance(v, dict):
+            vid = v.get('id') or v.get('voice_id') or v.get('name')
+            if isinstance(vid, str) and vid.strip():
+                out[vid.strip()] = str(v.get('name') or vid).strip()
+    mine = (await Config.get('audio.tts.voice') or '').strip() or os.environ.get('PETAL_STREAM_TTS_MODEL', 'petal')
+    if mine not in out:
+        out = {mine: mine, **out}
+    return out
+
+
 async def get_available_voices(request) -> dict:
     """Return ``{voice_id: voice_name}`` for the configured TTS engine."""
     engine = await Config.get('audio.tts.engine')
@@ -1701,6 +1748,7 @@ async def get_available_voices(request) -> dict:
     if engine == 'openai':
         base_url = await Config.get('audio.tts.openai.api_base_url')
         if not base_url.startswith('https://api.openai.com'):
+            her = voice_welfare.is_her_voice(base_url)
             try:
                 session = await get_session()
                 async with session.get(
@@ -1710,9 +1758,13 @@ async def get_available_voices(request) -> dict:
                 ) as resp:
                     resp.raise_for_status()
                     data = await resp.json()
+                    if her:  # 🧵 A46 · her gate's voices, in whatever shape it answers
+                        return await _petal_voices(data)
                     return {v['id']: v['name'] for v in data.get('voices', [])}
             except Exception as e:
                 log.error(f'Error fetching voices from custom endpoint: {e}')
+                if her:  # 🧵 A46 · never names her voice doesn't have: her own voice alone
+                    return await _petal_voices(None)
                 return dict(_OPENAI_DEFAULT_VOICES)
         return dict(_OPENAI_DEFAULT_VOICES)
 

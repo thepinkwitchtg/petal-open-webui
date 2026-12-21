@@ -141,6 +141,7 @@
 		account: $i18n.t('Personal'),
 		personalization: $i18n.t('Personal'),
 		notifications: $i18n.t('Personal'),
+		petal: $i18n.t('Personal'), // 🌸 A29 · her own tab, last of Personal
 		archived_chats: $i18n.t('Data'),
 		data_controls: $i18n.t('Data'),
 		usage: $i18n.t('Data'),
@@ -267,6 +268,12 @@
 				? ['Webhook', 'Target ID for notify']
 				: [],
 			searchPrefixes: ['settings.personal.notifications.']
+		},
+		{
+			id: 'petal', // 🌸 A29 · picks (her rhythm)
+			titleKey: '🌸 Petal',
+			title: '🌸 Petal',
+			searchPrefixes: ['petal.']
 		},
 		{
 			id: 'archived_chats',
@@ -996,6 +1003,19 @@
 									<SoundHigh className="size-3.5" strokeWidth="2" />
 									<span>{$i18n.t('settings.personal.audio.title')}</span>
 								</button>
+							{:else if tabId === 'petal'}
+								<button
+									role="tab"
+									aria-controls="tab-petal"
+									aria-selected={selectedTab === 'petal'}
+									class={tabButtonClass(selectedTab === 'petal')}
+									on:click={() => {
+										selectTab('petal');
+									}}
+								>
+									<span class="size-3.5 leading-none text-[0.8rem]" aria-hidden="true">🌸</span>
+									<span>Petal</span>
+								</button>
 							{:else if tabId === 'data_controls'}
 								<button
 									role="tab"
@@ -1267,6 +1287,10 @@
 							toast.success($i18n.t('Settings saved successfully!'));
 						}}
 					/>
+				{/await}
+			{:else if selectedTab === 'petal'}
+				{#await import('./Settings/Petal.svelte') then { default: Petal }}
+					<Petal {saveSettings} />
 				{/await}
 			{:else if selectedTab === 'data_controls'}
 				{#await import('./Settings/DataControls.svelte') then { default: DataControls }}

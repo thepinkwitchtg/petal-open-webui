@@ -1,3 +1,4 @@
+import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 import { WEBUI_API_BASE_URL } from '$lib/constants';
 
 // 👁 her eyes (slice A10) — what Petal received, byte for byte · admin-only, /api/v1/petal/eyes
@@ -13,6 +14,7 @@ export type EyesRecord = {
 	round: number; // 2+ = a tool follow-up or a continue for the same reply
 	to: string | null; // host:port the bytes went to
 	mode?: string; // the mode chip's pick (A15): which of the forge's modes dressed it, when one was sent
+	turn?: string; // (A25) whose turn this reply answered when it wasn't hers: 'subagent_result'
 	payload: Record<string, any>;
 	parts: EyesPart[];
 };
@@ -47,7 +49,7 @@ const BASE = `${WEBUI_API_BASE_URL}/petal/eyes`;
 
 const call = async <T>(token: string, url: string): Promise<T> => {
 	const res = await fetch(url, {
-		headers: { Accept: 'application/json', ...(token && { authorization: `Bearer ${token}` }) }
+		headers: { Accept: 'application/json', ...petalAuth(token) }
 	});
 	const json = await res.json().catch(() => ({}));
 	if (!res.ok) throw json?.detail ?? `her eyes answered ${res.status}`;

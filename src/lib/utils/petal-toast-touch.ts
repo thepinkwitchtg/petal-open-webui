@@ -15,9 +15,18 @@
 //   · lifetimes: 3200 ms default (the Toaster's own prop) · 6000 errors · 8000 with an
 //     action — filled in only when the caller didn't choose one
 //   · a date in a title or description keeps its hyphens whole (U+2011) on a narrow pill
+//   · ✍🏻 A33 · its words type in as it appears (and again when they change in place), through petal type at her
+//     speed, and it stays as much longer as the typing takes
+//   · 🌸 a toast that asks (it carries a button) is drawn at the size its whole words give it from its first frame,
+//     and its words type in inside that size: its buttons never move under her thumb (dec 16 · they used to slide
+//     right and then down as the words wrapped on the phone's narrow pill, so a tap mid-move met nothing)
 //
-// one delegated set of listeners, passive where they can be, no rAF, nothing runs idle.
+// one delegated set of listeners, passive where they can be, nothing runs idle (a toast's typing steps on
+// frames only while it types).
 import { toast } from 'svelte-sonner';
+
+import { settings } from '$lib/stores';
+import { syncTypingSpeed, typeIn, typeMs } from '$lib/utils/petal-type';
 
 const TAP_PX = 8;
 const TAP_MS = 350;
@@ -60,13 +69,19 @@ const installDurations = () => {
 			if (!isPetal()) return fn(message, data);
 			message = NB(message);
 			if (data && typeof data.description === 'string') data = { ...data, description: NB(data.description) };
-			if (data && data.duration !== undefined) return fn(message, data);
+			// ✍🏻 A33 · it types in first: its life grows by the typing (title and words beside it type together)
+			const typing = Math.max(typeMs(message), typeMs(data?.description));
+			if (data && data.duration !== undefined)
+				return fn(
+					message,
+					typing && Number.isFinite(data.duration) ? { ...data, duration: data.duration + typing } : data
+				);
 			const duration = data?.action
 				? PETAL_TOAST_MS.action
 				: m === 'error'
 					? PETAL_TOAST_MS.error
-					: undefined; // the Toaster's 3200 default
-			return fn(message, duration === undefined ? data : { ...data, duration });
+					: PETAL_TOAST_MS.default; // the Toaster's own default
+			return fn(message, { ...data, duration: duration + typing });
 		};
 		(wrapped as any).__petal = true;
 		(toast as any)[m] = wrapped;
@@ -190,6 +205,81 @@ export const installPetalToasts = (host?: HTMLElement | null): (() => void) => {
 		: null;
 	observer?.observe(host!, { childList: true });
 
+	// ✍🏻 A33 · each toast's words type in as they appear, and again when they change in place (one toast per
+	// reply, A23b). only the toaster's own text is watched (characters and children, never styles)
+	type Typed = { full: string; last: string; job: { cancel(): void } | null; box: HTMLElement | null };
+	const typed = new WeakMap<Text, Typed>();
+	// 🌸 a toast that asks keeps its whole words' size while they type: its words' box held at the width and height
+	// the whole words give it (measured before the first letter is taken away), let go once every line of it is typed
+	const holds = new WeakMap<HTMLElement, number>(); // its words' box → how many of its lines are typing
+	const holdBox = (el: Element): HTMLElement | null => {
+		if (!el.closest('[data-sonner-toast]')?.querySelector('[data-button], [data-cancel]')) return null;
+		const box = el.closest('[data-content]') as HTMLElement | null;
+		if (!box) return null;
+		const n = holds.get(box) ?? 0;
+		if (n === 0) {
+			box.style.removeProperty('min-width');
+			box.style.removeProperty('min-height');
+			// its layout size to the fraction (a rounded size would shift it by a hair when let go), never its transform
+			const cs = getComputedStyle(box);
+			const w = parseFloat(cs.width);
+			const h = parseFloat(cs.height);
+			if (w > 0 && h > 0) {
+				box.style.minWidth = `${w}px`;
+				box.style.minHeight = `${h}px`;
+			}
+		}
+		holds.set(box, n + 1);
+		return box;
+	};
+	const letGo = (t: Typed) => {
+		const box = t.box;
+		t.box = null; // once per typing
+		if (!box) return;
+		const n = (holds.get(box) ?? 1) - 1;
+		if (n > 0) return void holds.set(box, n);
+		holds.delete(box);
+		box.style.removeProperty('min-width');
+		box.style.removeProperty('min-height');
+	};
+	const onlyText = (el: Element): Text | null => {
+		const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		let found: Text | null = null;
+		for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+			if (!n.data.trim()) continue;
+			if (found) return null; // words in more than one place: shown as they are
+			found = n;
+		}
+		return found;
+	};
+	const typeToasts = () => {
+		if (!isPetal() || !host) return;
+		for (const el of host.querySelectorAll('[data-sonner-toast] [data-title], [data-sonner-toast] [data-description]')) {
+			const node = onlyText(el);
+			if (!node) continue;
+			const was = typed.get(node);
+			const now = node.data;
+			if (was && (now === was.last || now === was.full)) continue; // our own step, or the same words again
+			was?.job?.cancel();
+			if (was) letGo(was);
+			const t: Typed = { full: now, last: now, job: null, box: null };
+			typed.set(node, t);
+			t.box = holdBox(el); // 🌸 before the first letter is taken away: its whole words' size
+			t.job = typeIn(now, (part, done) => {
+				if (!node.isConnected || (node.data !== t.last && node.data !== t.full)) {
+					letGo(t);
+					return t.job?.cancel(); // gone, or new words
+				}
+				t.last = part;
+				node.data = part;
+				if (done) letGo(t);
+			});
+		}
+	};
+	const typer = host ? new MutationObserver(typeToasts) : null;
+	typer?.observe(host!, { childList: true, subtree: true, characterData: true });
+	const unsync = syncTypingSpeed(settings);
+
 	const restoreDurations = installDurations();
 
 	return () => {
@@ -199,6 +289,8 @@ export const installPetalToasts = (host?: HTMLElement | null): (() => void) => {
 		window.removeEventListener('pointercancel', onCancel, opts);
 		window.removeEventListener('click', onClick, { capture: true });
 		observer?.disconnect();
+		typer?.disconnect();
+		unsync();
 		restoreDurations();
 	};
 };

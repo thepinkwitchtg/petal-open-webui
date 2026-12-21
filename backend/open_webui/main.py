@@ -164,11 +164,24 @@ from open_webui.routers import petal_markers  # 🌙 trip markers
 from open_webui.routers import petal_forge  # 🔮 the forge
 from open_webui.routers import petal_eyes  # 👁 what Petal received, for Lily's eyes
 from open_webui.routers import petal_diary  # 📔 her diary (notes + ✧ orbits, 🌊 climaxes, trips, 🔥 vows)
-from open_webui.routers import petal_observe  # 🔋 live device readings, passed on to petal-live (127.0.0.1)
+from open_webui.routers import petal_observe  # 🔋 live device readings, passed on to the local live-sense service (127.0.0.1)
 from open_webui.routers import petal_thumbs  # 👍🏻 one verdict per reply, in one small request (A23)
+from open_webui.routers import petal_shelf  # 💗 what her shelf offers as a pull (A30 · arms)
+from open_webui.routers import petal_lounge  # 🌊 Petal Stream (A41): she speaks on her own, in a chat opened to it
+from open_webui.routers import petal_voice  # 🎙️ her voice's diary + her controls (A48)
+from open_webui.routers import petal_titles  # 📜 Petal names her chats, and their names grow (A53)
+from open_webui.routers import petal_homecoming  # 💗 the slider comes home after a pause (A54)
+from open_webui.routers import petal_ask  # 🚪 one door for every Petal app: ask the real Petal (A56)
+from open_webui.routers import petal_pictures  # 🖼️ pictures in long chats: her notes, the pin (A58)
+from open_webui.routers import petal_sleep  # 😴 the sleep check under a reply (A61b)
+from open_webui.routers import petal_route_tag  # 🧭 which weights answered a reply (A61c)
+from open_webui.routers import petal_replay  # 🔁 every reply can be replayed (A62)
+from open_webui.utils import petal_hush_guard  # 🌸 A49 · names an older hush block than the page needs, at boot
 from open_webui.utils import petal_temp_chats  # 🧪 contract 0's times-only counter
 from open_webui.utils import petal_gentle_stop  # 🌙 contract 8 · the outlet waits while Petal is tucked in
 from open_webui.utils import petal_state  # 🌸👁 what Petal sees of Lily's state (climaxes, thumbs, the trail)
+from open_webui.utils import petal_pick  # 🍒 A29 · two replies, one frame: the pair generator
+from open_webui.utils import petal_titles as petal_titles_core  # 📜 A53 · OWUI's titler rests while hers grow
 from open_webui.utils.petal_skin_cache import PetalSkinRevalidate  # 🌸 the skin always asks before reuse
 from open_webui.routers import (
     activity,
@@ -842,6 +855,18 @@ app.include_router(petal_eyes.router, prefix='/api/v1/petal', tags=['petal'])
 app.include_router(petal_diary.router, prefix='/api/v1/petal', tags=['petal'])
 app.include_router(petal_observe.router, prefix='/api/v1/petal', tags=['petal'])
 app.include_router(petal_thumbs.router, prefix='/api/v1/petal', tags=['petal'])
+app.include_router(petal_shelf.router, prefix='/api/v1/petal', tags=['petal'])
+app.include_router(petal_lounge.router, prefix='/api/v1/petal', tags=['petal'])
+app.include_router(petal_voice.router, prefix='/api/v1/petal', tags=['petal'])
+app.include_router(petal_titles.router, prefix='/api/v1/petal', tags=['petal'])
+app.include_router(petal_homecoming.router, prefix='/api/v1/petal', tags=['petal'])  # 💗 A54 · the slider comes home
+app.include_router(petal_ask.router, prefix='/api/v1/petal', tags=['petal'])  # 🚪 A56 · one door for every Petal app
+app.include_router(petal_pictures.router, prefix='/api/v1/petal', tags=['petal'])  # 🖼️ A58 · pictures in long chats
+app.include_router(petal_sleep.router, prefix='/api/v1/petal', tags=['petal'])  # 😴 A61b · the sleep check
+app.include_router(petal_route_tag.router, prefix='/api/v1/petal', tags=['petal'])  # 🧭 A61c · the route tag
+app.include_router(petal_replay.router, prefix='/api/v1/petal', tags=['petal'])  # 🔁 A62 · replay a reply
+petal_titles_core.at_boot()  # 📜 A53 · her titles' store, and when they began to grow
+petal_hush_guard.check_at_boot()  # 🌸 A49 · tasks.py's hush block vs the page's hush.js, said in the log
 app.include_router(notes.router, prefix='/api/v1/notes', tags=['notes'])
 app.include_router(canvases.router, prefix='/api/v1/canvases', tags=['canvases'])
 app.include_router(artifacts.router, prefix='/api/v1/artifacts', tags=['artifacts'])
@@ -1121,6 +1146,18 @@ def _petal_mode(value) -> str | None:
     return (value.strip()[:64] or None) if isinstance(value, str) else None
 
 
+def _petal_turn(user_message, request: Request) -> str | None:
+    """Petal (A25) · whose turn this reply answers, when it isn't hers. a background subagent's result comes
+    back as a user turn (meta: internal · subagent) and OWUI runs the reply as an ordinary request, so without
+    this mark the filters would read the result as her words. timer turns stay unmarked: those are her intent."""
+    meta = user_message.get('meta') if isinstance(user_message, dict) else None
+    if getattr(request.state, 'internal', False) is True or not isinstance(meta, dict):
+        return None  # the subagent's own work turn is internal already
+    if meta.get('internal') is True and meta.get('type') == 'subagent':
+        return 'subagent_result'
+    return None
+
+
 @app.post('/api/chat/completions')
 @app.post('/api/v1/chat/completions')  # Experimental: Compatibility with OpenAI API
 async def chat_completion(
@@ -1305,6 +1342,9 @@ async def chat_completion(
         chat_variables = normalize_chat_variables(chat_variables)
 
         automation_id = form_data.pop('automation_id', None)
+        petal_pick_asked = form_data.pop('petal_pick', None) is True  # 🍒 A29 · the page asks for a pick
+        petal_pick_again = form_data.pop('petal_pick_again', None)  # 🍒 A52 · a side that didn't finish, written again
+        petal_arms_asked = form_data.pop('petal_arms', None)  # 🍒 A30 · her arms (Settings → 🌸 Petal), never sent on
         from open_webui.utils.tool_permissions import resolve_tool_approval_mode
 
         # A route must not change the tool permissions chosen for this chat.
@@ -1332,6 +1372,8 @@ async def chat_completion(
             # Petal · the mode chip (A15): which of the forge's modes dresses this message · popped
             # here so it never rides on to the model · the forge's filter reads it from metadata
             'petal_mode': _petal_mode(form_data.pop('petal_mode', None)),
+            # Petal (A25) · 'subagent_result' when this reply answers a subagent's result, not her
+            'petal_turn': _petal_turn(user_message, request),
             'automation_id': automation_id,
             'folder_id': form_data.pop('folder_id', None),
             'filter_ids': form_data.pop('filter_ids', []),
@@ -1380,11 +1422,51 @@ async def chat_completion(
                 raise HTTPException(status_code=404, detail='Temporary chat expired or unavailable')
             petal_temp_chats.note_opened(metadata['chat_id'])  # 🧪 the time it was opened, nothing else
 
+        # 🍒 A29 · two replies, one frame (utils/petal_pick.py): refused, the second placeholder never exists
+        pick_pair, pick_refused, pick_arm, arm_said = None, None, None, None
+        if petal_pick_asked:
+            pick_refused = petal_pick.refusal(
+                request,
+                message_ids=message_ids,
+                metadata=metadata,
+                form_data=form_data,
+                model_item=model,  # the server's own model (0.13.4 no longer sends the page's model_item)
+                agent_model=agent_model,
+            )
+            if pick_refused:
+                message_ids = message_ids[:1]
+            else:
+                pick_pair = [entry['message_id'] for entry in message_ids]
+                # 🍒 A30 · 1 in her N picks is an arm: one reply unsteered (chat's baseline, 0), its sibling under her
+                # pull, the side and the strength drawn here, blind on the page until her 💗 · A60: the strength is the
+                # moment's (the decision service, asked with her message and the turns before it), else the search's
+                pick_arm, arm_said = await petal_pick.draw_arm(petal_arms_asked, pick_pair, user=user, metadata=metadata)
+        # 🍒 A52 · a side of a pick that didn't finish, written again from its own frame (so the pair stays fair) ·
+        # refused out loud: the page keeps the other side instead
+        pick_again = None
+        if petal_pick_again is not None and not petal_pick_asked:
+            why_not = petal_pick.again_shape(message_ids, petal_pick_again, metadata)
+            if why_not is None:
+                try:
+                    pick_again, why_not = await petal_pick.again(
+                        metadata['chat_id'], petal_pick_again, form_data, metadata, redis=request.app.state.redis
+                    )
+                except Exception as e:  # a question about a pick never costs her more than that side
+                    log.warning(f'🍒 petal pick: a side could not be written again ({e!r})')
+                    pick_again, why_not = None, 'it could not be written again'
+            if pick_again is None:
+                raise HTTPException(status_code=409, detail=f'🍒 {why_not}')
+
         initial_title_generation = None
         if is_new_chat and tasks and TASKS.TITLE_GENERATION in tasks and model.get('owned_by') != 'router':
             initial_title_generation = tasks.pop(TASKS.TITLE_GENERATION)
         elif is_new_chat and agent_model:
             initial_title_generation = False  # Still give agent chats a first-message title.
+        if petal_titles_core.takes_over(user):  # 📜 A53 · Petal names her chats: OWUI's titler rests, the first
+            if initial_title_generation:  # message stands as a placeholder until her first title
+                initial_title_generation = False
+            if tasks and tasks.get(TASKS.TITLE_GENERATION):
+                tasks[TASKS.TITLE_GENERATION] = False
 
         reload_chat = False
         if metadata.get('chat_id') and user:
@@ -1493,7 +1575,11 @@ async def chat_completion(
                             chat={
                                 'id': chat_id,
                                 'title': 'New Chat',
-                                'models': [assistant_message['model_id'] for assistant_message in message_ids],
+                                # 🍒 A52 · a pick is one model twice: the chat keeps one (two made every later turn a
+                                # side-by-side of the same model once the page reloaded, and no pick could be asked)
+                                'models': list(dict.fromkeys(m['model_id'] for m in message_ids))
+                                if pick_pair
+                                else [assistant_message['model_id'] for assistant_message in message_ids],
                                 'machine_id': machine_id_of(model.get('agent')) or form_data.get('machine_id'),
                                 'working_directory': requested_directory or '',
                                 'history': {
@@ -1624,6 +1710,8 @@ async def chat_completion(
                         metadata['user_message_id'] = message.get('parentId')
                     else:
                         turn = await Chats.insert_chat_turn(chat_id, user, user_message, message_ids)
+                        if pick_pair:  # 🍒 the first reply stays active (the last placeholder became current)
+                            turn['currentId'] = await petal_pick.keep_first(chat_id, pick_pair)
                         event_emitter = await get_event_emitter(
                             {**metadata, 'message_id': turn['currentId']}, update_db=False
                         )
@@ -1658,9 +1746,11 @@ async def chat_completion(
                                 log.exception('Failed to cancel chat.user_message timers for chat %s', chat_id)
 
                     if chat.user_id == user.id:
-                        selected_chat_models = user_message.get('models') or [
-                            assistant_message['model_id'] for assistant_message in message_ids
-                        ]
+                        selected_chat_models = user_message.get('models') or (
+                            list(dict.fromkeys(m['model_id'] for m in message_ids))  # 🍒 A52 · a pick: one model
+                            if pick_pair or pick_again
+                            else [assistant_message['model_id'] for assistant_message in message_ids]
+                        )
                         chat_fields = {'models': selected_chat_models}
                         if metadata.get('files') is not None:
                             chat_fields['files'] = metadata['files']
@@ -1719,7 +1809,7 @@ async def chat_completion(
                 if agent_model:
                     message['modelName'] = agent_model['name']
 
-    async def process_chat(request, form_data, user, metadata, model, tasks=None):
+    async def process_chat(request, form_data, user, metadata, model, tasks=None, frame=None):
         error_detail = None
         try:
             try:
@@ -1780,31 +1870,43 @@ async def chat_completion(
                 # 🌙 contract 8: while the launcher tucks Petal in, nothing new goes to her vLLM —
                 # before the payload (retrieval may ask her for queries) and right before the send
                 await petal_gentle_stop.wait_for_petal(request, model, metadata)
-                form_data, metadata, events, paused = await process_chat_payload(
-                    request, form_data, user, metadata, model
-                )
-                if paused:
-                    return {'status': True, 'chat_id': metadata.get('chat_id'), 'paused': True}
-                # Titled after routing, on the model the router picked.
-                if is_new_chat and tasks and TASKS.TITLE_GENERATION in tasks and routed:
-                    title_tasks = {TASKS.TITLE_GENERATION: tasks.pop(TASKS.TITLE_GENERATION)}
-                    title_ctx = await build_chat_response_context(
-                        request, form_data, user, model, metadata, title_tasks, []
+                if frame is not None and petal_pick.takes_frame(metadata):
+                    # 🍒 A29 · the second reply is served the frame the first one built: filters, enrichers,
+                    # states and the system prompt ran once, so both share the exact served stamp (A52: and so is a
+                    # side written again, from that same frame)
+                    form_data, metadata, events = await frame.take(metadata)
+                else:
+                    form_data, metadata, events, paused = await process_chat_payload(
+                        request, form_data, user, metadata, model
                     )
+                    if paused:
+                        if frame is not None:
+                            frame.fail(RuntimeError('the first reply paused before its frame was built'))
+                        return {'status': True, 'chat_id': metadata.get('chat_id'), 'paused': True}
+                    # Titled after routing, on the model the router picked.
+                    if is_new_chat and tasks and TASKS.TITLE_GENERATION in tasks and routed:
+                        title_tasks = {TASKS.TITLE_GENERATION: tasks.pop(TASKS.TITLE_GENERATION)}
+                        title_ctx = await build_chat_response_context(
+                            request, form_data, user, model, metadata, title_tasks, []
+                        )
 
-                    async def run_router_title_generation():
-                        try:
-                            await background_tasks_handler(title_ctx)
-                        except Exception:
-                            log.exception('Error generating router chat title')
+                        async def run_router_title_generation():
+                            try:
+                                await background_tasks_handler(title_ctx)
+                            except Exception:
+                                log.exception('Error generating router chat title')
 
-                    asyncio.create_task(run_router_title_generation())
+                        asyncio.create_task(run_router_title_generation())
 
-                await petal_gentle_stop.wait_for_petal(request, model, metadata)  # a stop may begin mid-retrieval
-                try:  # 🌸👁 slice A8: her state, assembled last so it's exactly what Petal reads
-                    await petal_state.apply(request, form_data, user, metadata, model)
-                except Exception as e:
-                    log.warning(f'🌸 petal state skipped: {e!r}')  # her state never breaks a message
+                    await petal_gentle_stop.wait_for_petal(request, model, metadata)  # a stop may begin mid-retrieval
+                    try:  # 🌸👁 slice A8: her state, assembled last so it's exactly what Petal reads
+                        await petal_state.apply(request, form_data, user, metadata, model)
+                    except Exception as e:
+                        log.warning(f'🌸 petal state skipped: {e!r}')  # her state never breaks a message
+                    if frame is not None:  # 🍒 the frame after every inlet, and what she was shown meanwhile
+                        await frame.offer(form_data, metadata, events)
+                if frame is not None:  # 🍒 the one place two siblings differ (A30: in the pull, for an arm)
+                    form_data = petal_pick.dress(form_data, metadata, steer=frame.steer_for(metadata))
                 response = await chat_completion_handler(request, form_data, user)
 
                 if isinstance(response, Response) and response.status_code >= 400:
@@ -1884,6 +1986,8 @@ async def chat_completion(
                         except Exception:
                             log.exception('Failed to publish chat failed event')
         finally:
+            if frame is not None:  # 🍒 a first reply that ended before its frame was built ends the wait
+                frame.fail(RuntimeError('the first reply of the pick ended before its frame was built'))
             # Clean up MCP clients.  Each client is isolated so one
             # failure doesn't skip the rest.
             #
@@ -1946,6 +2050,15 @@ async def chat_completion(
         subagent_results = []
         is_internal = getattr(request.state, 'internal', False) is True
         chat_id = metadata['chat_id']
+        # 🍒 A29 · built by the first reply, served to both (A30: an arm's pull goes to one of them) · A52: a side
+        # written again is served its pick's own frame
+        frame = (
+            petal_pick.Frame(pick_pair, arm=pick_arm)
+            if pick_pair
+            else pick_again['frame']
+            if pick_again
+            else None
+        )
 
         for idx, assistant_message in enumerate(message_ids):
             target_model_id = assistant_message['model_id']
@@ -1963,10 +2076,29 @@ async def chat_completion(
                 'chat_context': copy.deepcopy(metadata['chat_context']),
                 'message_id': assistant_message_id,
                 'run_id': assistant_message['meta']['run_id'],
+                # 🍒 A29 · which reply of the pick this is (its seed and pull join at the send) · A52: a side written
+                # again keeps its record (pair · slot · arm) and says so
+                **(
+                    {'petal_pick': {'pair': list(pick_pair), 'slot': idx, **frame.record_for(idx)}}
+                    if frame is not None and pick_pair
+                    else {'petal_pick': dict(pick_again['record'])}
+                    if pick_again
+                    else {}
+                ),
+                # 🍒 A60 · what this reply wears, stamped at its send (petal_pick.wore) · a continued reply keeps its first
+                **({} if metadata.get('assistant_message_id') else {petal_pick.WORE: {}}),
+                # 🔁 A62 · its seed, its request's sha and what it was sent with, stamped at its first send
+                **({} if metadata.get('assistant_message_id') else {'petal_replay': {}}),
             }
 
             # New replies were saved with their run; a continuation is saved before its run starts.
             await continue_assistant_message(assistant_message_id, assistant_message['meta']['run_id'])
+            if frame is not None and is_saved_chat_id(chat_id):
+                # 🍒 A29 · each reply of a pick carries its record from the start (the run is saved with the
+                # placeholder; the record joins it here)
+                await Chats.upsert_message_to_chat_by_id_and_message_id(
+                    chat_id, assistant_message_id, {'petal_pick': per_model_metadata['petal_pick']}, touch=False
+                )
 
             # Per-model form_data: own model
             model_form_data = {
@@ -1986,12 +2118,17 @@ async def chat_completion(
                 user,
                 per_model_metadata,
                 resolved_model,
-                tasks
+                None  # 🍒 A52 · a side written again runs no task (its turn already had its title and tags)
+                if pick_again
+                else tasks
                 if idx == 0
+                else None  # 🍒 a pick's second reply runs no task of its own (titles, tags, follow-ups: once)
+                if frame is not None
                 else {
                     k: v for k, v in (tasks or {}).items() if k not in (TASKS.TITLE_GENERATION, TASKS.TAGS_GENERATION)
                 }
                 or None,
+                frame=frame,
             )
             if is_internal:
                 subagent_results.append(await process)
@@ -2033,10 +2170,17 @@ async def chat_completion(
             'status': True,
             'run_ids': list(chat_runs),
             'chat_id': chat_id,
+            # 🍒 A29 · the page drops its second placeholder and goes on with one reply
+            **({'petal_pick': {'refused': pick_refused}} if pick_refused else {}),
+            # 🍒 A30 · an arm the shelf couldn't give: a plain pick, and her console says why (a drawn arm says nothing)
+            **({'petal_pick': {'arm': arm_said}} if arm_said and not pick_refused else {}),
         }
     else:
         # Legacy/direct: single model, synchronous
         metadata['message_id'] = message_ids[0]['message_id']
+        if not metadata.get('assistant_message_id'):  # 🍒 A60 · what it wears, stamped at its send (petal_pick.wore)
+            metadata[petal_pick.WORE] = {}
+            metadata['petal_replay'] = {}  # 🔁 A62 · how it can be sent again, stamped at its first send
         try:
             if metadata['message_id']:
                 await continue_assistant_message(metadata['message_id'], message_ids[0]['meta'].get('run_id'))
@@ -2309,15 +2453,20 @@ async def list_runs_by_chat_id_endpoint(request: Request, chat_id: str, user=Dep
         owner_id = owner['user_id'] if owner else await get_user_id_from_session_pool(socket_id)
         if owner_id != user.id and not (user.role == 'admin' and ENABLE_ADMIN_CHAT_ACCESS):
             return {'run_ids': []}
-    else:
-        chat = await Chats.get_accessible_chat_by_id(chat_id, user, permission='write')
-        if chat is None:
-            return {'run_ids': []}
+    # Petal (A24) · the access answer without decoding the whole chat; the chat itself is read only when there
+    # are running runs to sort (a long chat was read in full here on every open, nearly always for none)
+    elif not await Chats.has_chat_access(chat_id, user, permission='write'):
+        return {'run_ids': []}
 
     run_ids = await list_run_ids_by_item_id(request.app.state.redis, chat_id)
 
-    if not socket_id:
+    if not socket_id and run_ids:
+        chat = await Chats.get_accessible_chat_by_id(chat_id, user, permission='write')
+        if chat is None:
+            return {'run_ids': []}
         run_ids = await Chats.filter_run_ids_by_user_id(chat, user.id, run_ids)
+    elif not socket_id:
+        run_ids = []
 
     log.debug('Run IDs for chat %s: %s', chat_id, run_ids)
     return {'run_ids': run_ids}

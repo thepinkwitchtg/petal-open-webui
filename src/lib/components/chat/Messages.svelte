@@ -11,6 +11,7 @@
 	import { copyToClipboard, extractCurlyBraceWords, getDeepestChildId } from '$lib/utils';
 	import { getOutputText } from './Messages/structuredOutput';
 	import { thumbMarks } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23)
+	import { sight as petalSight } from '$lib/utils/petal-sight'; // 🔋 A48 · "Loading…" pulses only where she can see it
 	import equal from 'fast-deep-equal';
 
 	import Message from './Messages/Message.svelte';
@@ -493,12 +494,14 @@
 	const deleteMessage = async (messageId) => {
 		const messageToDelete = history.messages[messageId];
 		const parentMessageId = messageToDelete.parentId;
-		const childMessageIds = messageToDelete.childrenIds ?? [];
+		// 🌊 A42 · words Petal spoke on her own are a turn of one: only they go, their children are re-linked
+		const single = !!messageToDelete.petal_stream;
+		const childMessageIds = single ? [] : (messageToDelete.childrenIds ?? []);
 
 		// Collect all grandchildren
-		const grandchildrenIds = childMessageIds.flatMap(
-			(childId) => history.messages[childId]?.childrenIds ?? []
-		);
+		const grandchildrenIds = single
+			? (messageToDelete.childrenIds ?? [])
+			: childMessageIds.flatMap((childId) => history.messages[childId]?.childrenIds ?? []);
 
 		// Update parent's children
 		if (parentMessageId && history.messages[parentMessageId]) {
@@ -563,7 +566,7 @@
 								}
 							}}
 						>
-							<div class="w-full flex justify-center py-1 text-xs animate-pulse items-center gap-2">
+							<div class="w-full flex justify-center py-1 text-xs animate-pulse items-center gap-2" use:petalSight>
 								<Spinner className=" size-4" />
 								<div class=" ">{$i18n.t('Loading...')}</div>
 							</div>

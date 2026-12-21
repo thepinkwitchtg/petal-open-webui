@@ -1,3 +1,4 @@
+import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 // 🔋 the device's battery, where the browser offers it (navigator.getBattery: Chrome, Chrome on Android,
 // Edge · never Firefox or Safari, where nothing is read and nothing is sent).
 //  · auto quotes read it: low and not charging, the gloss becomes a rare glint and her voice's follower
@@ -93,14 +94,14 @@ async function send() {
 	}
 	let token = '';
 	try {
-		token = localStorage.token ?? '';
+		token = petalToken();
 	} catch {}
-	if (!token) return;
+	if (!token && !petalSignedIn()) return;
 	lastSent = key;
 	lastSentAt = Date.now();
 	const heard = await fetch(`${WEBUI_API_BASE_URL}/petal/observe`, {
 		method: 'POST',
-		headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+		headers: { ...petalAuth(token), 'Content-Type': 'application/json' },
 		body: key,
 		keepalive: true
 	})

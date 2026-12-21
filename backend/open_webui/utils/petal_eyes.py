@@ -12,7 +12,7 @@ the two views join on it.
   temp chats  → an in-memory ring of the last 20, so her tests stay auditable (contract 0)
   tasks       → never (titles, tags, follow-ups and the hush aren't replies)
 
-a record: {at, chat_id, message_id, model, req_sha, payload, parts, round, to, mode?}
+a record: {at, chat_id, message_id, model, req_sha, payload, parts, round, to, mode?, turn?, pick?}
   payload — the request exactly as sent (its bytes, embedded verbatim in the record)
   parts   — what each injector put in, so the viewer can tint it by source. one line in any
             filter (its `__metadata__`) or injector, no import needed, harmless on a fork
@@ -23,6 +23,7 @@ a record: {at, chat_id, message_id, model, req_sha, payload, parts, round, to, m
             extra keys ride along as they are ({'tokens': 32, 'memory_ids': [...]}, a pull …)
   to      — host:port the bytes went to (so a missing wellspring record can say where they went)
   mode    — the mode chip's pick (A15), when one was sent: which of the forge's modes dressed it
+  pick    — (A29) a pick's reply: {pair, slot, seed, pull}; both siblings hold the same frame
 
 🧵 the rendered view (A13): a kept round asked again of the live vLLM (/tokenize then /detokenize,
 with the same chat-template settings), so her eyes read every special token too. kept nowhere.
@@ -43,6 +44,7 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 from open_webui.utils import petal_markers_core as core
+from open_webui.utils import petal_ask  # 🚪 A56 · the ask door's seam at the model
 from open_webui.utils.chat_id import is_saved_chat_id
 
 log = logging.getLogger(__name__)
@@ -107,7 +109,8 @@ def _spawn(coro) -> None:
 
 def see(metadata: Optional[dict], body: bytes, model: Optional[str] = None, url: Optional[str] = None) -> Optional[str]:
     """the outlet's one call, right before the send · → req_sha (None when this isn't a reply).
-    never raises: her eyes never cost her a message."""
+    never raises: her eyes never cost her a message (🚪 A56 · a dry ask at the ask door stops here, on purpose)."""
+    petal_ask.at_the_door(metadata, body)  # 🚪 A56 · an ask's request is kept for its ground's hash · a dry one stops here
     try:
         if not isinstance(metadata, dict) or metadata.get('task'):
             return None
@@ -123,6 +126,10 @@ def see(metadata: Optional[dict], body: bytes, model: Optional[str] = None, url:
             'req_sha': req_sha,
             'to': _host(url),
             **({'mode': metadata['petal_mode']} if isinstance(metadata.get('petal_mode'), str) else {}),
+            # (A25) whose turn this reply answers when it isn't hers: 'subagent_result'
+            **({'turn': metadata['petal_turn']} if isinstance(metadata.get('petal_turn'), str) else {}),
+            # (A29) a pick's reply: its pair, its slot, its seed and its pull — two siblings, one frame
+            **({'pick': metadata['petal_pick']} if isinstance(metadata.get('petal_pick'), dict) else {}),
         }
         parts = _parts(metadata)
         if is_saved_chat_id(head['chat_id']):
