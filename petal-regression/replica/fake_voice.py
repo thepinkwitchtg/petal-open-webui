@@ -7,6 +7,7 @@
   POST /v1/petal/floor/open · /v1/petal/floor/close            (the veil's door: any key of 12+ characters)
   GET/POST /v1/petal/incidents · GET /v1/petal/incidents/{id} · PUT …/notes (If-Match) · POST …/clip ·
   PUT …/clip/{name}/timeline · POST …/upload · GET …/audio/{name}
+  GET  /v1/petal/tail              (A-BLOOM · VOICE-TAIL's knobs: knob "tail" {…} is its answer; absent: 404, an older gate)
 
 each voice speaks at its own pace (letters a second) and is made at its own speed (rtf); a knob file (JSON, read on
 every ask) changes them live: {"pace": {"petal": 15}, "rtf": {"petal": 0.25}, "first_ms": 120, "chunk_ms": 40,
@@ -247,7 +248,19 @@ async def recent(_req):
 async def flag(req: web.Request):
     body = await req.json()
     iid = _new_incident({'kind': 'flag', 'via': body.get('via') or 'button', 'note': body.get('note')})
+    # 🚩 A-VOICE-REPORT · a gate that keeps her report's kinds (and the take) on the incident, as V is asked to
+    for k in ('kinds', 'take', 'part'):
+        if k in body:
+            INCIDENTS[iid][k] = body[k]
     return web.json_response({'ok': True, 'incident': iid, 'pending': False})
+
+
+async def tail(_req: web.Request):
+    """🎙️ A-BLOOM · VOICE-TAIL's GET /v1/petal/tail: the knob "tail" is its answer · none: an older gate (404)"""
+    t = knobs().get('tail')
+    if not isinstance(t, dict):
+        return web.json_response({'detail': 'Not Found'}, status=404)
+    return web.json_response(t)
 
 
 async def group_ok(_req):
@@ -368,6 +381,7 @@ def main(port: int) -> None:
     app.router.add_get('/v1/petal/moods', moods)
     app.router.add_get('/v1/petal/recent', recent)
     app.router.add_post('/v1/petal/flag', flag)
+    app.router.add_get('/v1/petal/tail', tail)
     app.router.add_post('/v1/petal/groups/{g}/station', group_ok)
     app.router.add_put('/v1/petal/groups/{g}/heard', heard)
     app.router.add_post('/v1/petal/floor/open', floor_open)

@@ -1,0 +1,1686 @@
+{
+"v": 1,
+"from": "ledger_mend MEND_V 1 · its cases sha12 7da220a79c43 · seed 2212",
+"texts": [
+{
+"in": "~~~~~~٣\r\n ٣!٣__\n:🌸👍🏻hold you:[x](https://a.b/c_d)!a*ba…hold you\r\n\u000b***``*_\u000b٣\n- :soft~~~ ",
+"out": "~~~~~~٣\r\n ٣!٣__\n:🌸👍🏻hold you:[x](https://a.b/c_d)!a*ba…hold you\r\n\u000b***``*_\u000b٣\n- :soft~~~ ",
+"broken": false,
+"marks_only": false,
+"again": "~~~~~~٣\r\n ٣!٣__\n:🌸👍🏻hold you:[x](https://a.b/c_d)!a*ba…hold you\r\n\u000b***``*_\u000b٣\n- :soft~~~ "
+},
+{
+"in": "\t```'\r\n　　---snake_case(# www.x.y/_z_!١٢)\u001c \u000b2 * 3\n\nhold you***…👍🏻—ß[x](https://a.b/c_d)١٢) ,snake_case١٢)* \\*_****:",
+"out": "\t```'\r\n　　---snake_case(# www.x.y/_z_!١٢)\u001c \u000b2 * 3\n\nhold you…👍🏻—ß[x](https://a.b/c_d)١٢) ,snake_case١٢) \\*_****:_",
+"broken": true,
+"marks_only": true,
+"again": "\t```'\r\n　　---snake_case(# www.x.y/_z_!١٢)\u001c \u000b2 * 3\n\nhold you…👍🏻—ß[x](https://a.b/c_d)١٢) ,snake_case١٢) \\*_****:_"
+},
+{
+"in": "```***_softsnake_case)Ω <https://q.r/s_t>* ",
+"out": "```***_softsnake_case)Ω <https://q.r/s_t>* ",
+"broken": false,
+"marks_only": false,
+"again": "```***_softsnake_case)Ω <https://q.r/s_t>* "
+},
+{
+"in": "　hold you_*~~~👍🏻``?_*______soft* (~~~> Ω`\t____<b>١٢)\u000b__😈 Ω",
+"out": "　hold you*~~~👍🏻``?__*___soft (~~~> Ω`\t____<b>١٢)\u000b__😈 Ω_____",
+"broken": true,
+"marks_only": true,
+"again": "　hold you~~~👍🏻``?_____soft (~~~> Ω`\t____<b>١٢)\u000b__😈 Ω____________"
+},
+{
+"in": ".Ω( 😈?> …\t\\www.x.y/_z_\n\n```* \n\n—Ω- \u000b(😈",
+"out": ".Ω( 😈?> …\t\\www.x.y/_z_\n\n```* \n\n—Ω- \u000b(😈",
+"broken": false,
+"marks_only": false,
+"again": ".Ω( 😈?> …\t\\www.x.y/_z_\n\n```* \n\n—Ω- \u000b(😈"
+},
+{
+"in": ".——?> Ω! \u001c\"\n??  \u001c)*  2 * 3www.x.y/_z_ ",
+"out": ".——?> Ω! \u001c\"\n??  \u001c)  2 * 3www.x.y/_z_ ",
+"broken": true,
+"marks_only": true,
+"again": ".——?> Ω! \u001c\"\n??  \u001c)  2 * 3www.x.y/_z_ "
+},
+{
+"in": "- 👍🏻\\~**٣__\t`* ___—2 * 3",
+"out": "- 👍🏻\\~**٣\t` ___—2 * 3___**",
+"broken": true,
+"marks_only": true,
+"again": "- 👍🏻\\~**٣\t` ___—2 * 3___**"
+},
+{
+"in": "`a1. ٣***👍🏻--- # `***:\r\nwww.x.y/_z_ ---'[x](https://a.b/c_d)　<b>> ",
+"out": "`a1. ٣***👍🏻--- # `***:\r\nwww.x.y/_z_ ---'[x](https://a.b/c_d)　<b>>*** ",
+"broken": true,
+"marks_only": true,
+"again": "`a1. ٣***👍🏻--- # `***:\r\nwww.x.y/_z_ ---'[x](https://a.b/c_d)　<b>>*** "
+},
+{
+"in": "*- \t\u001c``",
+"out": "*- \t\u001c``*",
+"broken": true,
+"marks_only": true,
+"again": "*- \t\u001c``*"
+},
+{
+"in": "\n[x](https://a.b/c_d)softsnake_case\r\nsnake_case\r\n.~\u001c___\r\n٣…`hold youb~~~<b>١٢)- *_**<b>💗",
+"out": "\n[x](https://a.b/c_d)softsnake_case\r\nsnake_case\r\n.~\u001c___\r\n٣…`hold youb~~~<b>١٢)- *__*<b>💗",
+"broken": true,
+"marks_only": true,
+"again": "\n[x](https://a.b/c_d)softsnake_case\r\nsnake_case\r\n.~\u001c___\r\n٣…`hold youb~~~<b>١٢)- *____*<b>💗"
+},
+{
+"in": "# _*> …*____Ωa*b😈🎀\"—__~~~ _*soft!*_ 😈_٣ \n\nsoft# ____```",
+"out": "# _*> …*____Ωa*b😈🎀\"—_~~~ _*soft!*_ 😈_٣_ \n\nsoft# ____```",
+"broken": true,
+"marks_only": true,
+"again": "# _*> …*____Ωa*b😈🎀\"—_~~~ _*soft!*_ 😈_٣_ \n\nsoft# ____```"
+},
+{
+"in": ":# 2 * 3hold you<b>١٢)…a****ßß.?—",
+"out": ":# 2 * 3hold you<b>١٢)…a****ßß.?—",
+"broken": false,
+"marks_only": false,
+"again": ":# 2 * 3hold you<b>١٢)…a****ßß.?—"
+},
+{
+"in": ":\\!****a*b",
+"out": ":\\!****a*b",
+"broken": false,
+"marks_only": false,
+"again": ":\\!****a*b"
+},
+{
+"in": "🌸*_",
+"out": "🌸**",
+"broken": true,
+"marks_only": true,
+"again": "🌸"
+},
+{
+"in": "—💗www.x.y/_z_٣ _** _*~b> ?asnake_case\r\n[x](https://a.b/c_d)é_*`a*b\t__٣٣---~~~```ß1. ---",
+"out": "—💗www.x.y/_z_٣ _ _*~b> ?asnake_case\r\n[x](https://a.b/c_d)é*_*`a*b\t__٣٣---~~~```ß1. ---__*_",
+"broken": true,
+"marks_only": true,
+"again": "—💗www.x.y/_z_٣ _ _*~b> ?asnake_case\r\n[x](https://a.b/c_d)é*_*`a*b\t__٣٣---~~~```ß1. ---__*"
+},
+{
+"in": "\\\n\n****softa)``١٢)<https://q.r/s_t>٣a*b",
+"out": "\\\n\n****softa)``١٢)<https://q.r/s_t>٣a*b",
+"broken": false,
+"marks_only": false,
+"again": "\\\n\n****softa)``١٢)<https://q.r/s_t>٣a*b"
+},
+{
+"in": "* !\n***``!\n\n👍🏻\u001csnake_case* ٣# ****é",
+"out": "* !\n***``!***\n\n👍🏻\u001csnake_case ٣# ****é",
+"broken": true,
+"marks_only": true,
+"again": "* !\n***``!***\n\n👍🏻\u001csnake_case ٣# ****é"
+},
+{
+"in": "# '<b>\n👍🏻٣https://x.com/a_b*cb___\" `soft `é　www.x.y/_z_\\\r\n\u001c.```",
+"out": "# '<b>\n👍🏻٣https://x.com/a_b*cb___\" `soft `é　www.x.y/_z_\\\r\n\u001c.```",
+"broken": false,
+"marks_only": false,
+"again": "# '<b>\n👍🏻٣https://x.com/a_b*cb___\" `soft `é　www.x.y/_z_\\\r\n\u001c.```"
+},
+{
+"in": "_*\r\n # <b>\r\n`___\n# 💗…'```~~~",
+"out": "__\r\n # <b>\r\n`\n# 💗…'```~~~",
+"broken": true,
+"marks_only": true,
+"again": "\r\n # <b>\r\n`\n# 💗…'```~~~"
+},
+{
+"in": "\n١٢)\t<https://q.r/s_t><https://q.r/s_t>)é🎀\n\n　🎀Ω- \r\nß___ é_*``💗*  :* 👍🏻__*\n\n\\",
+"out": "\n١٢)\t<https://q.r/s_t><https://q.r/s_t>)é🎀\n\n　🎀Ω- \r\nß é*``💗*  : 👍🏻____\n\n\\",
+"broken": true,
+"marks_only": true,
+"again": "\n١٢)\t<https://q.r/s_t><https://q.r/s_t>)é🎀\n\n　🎀Ω- \r\nß é``💗  : 👍🏻____\n\n\\"
+},
+{
+"in": "١٢).\\ ___\nsnake_case\t ___https://x.com/a_b*c\n``2 * 3*\u001c:!.Ωb_*b\t",
+"out": "١٢).\\ ___\nsnake_case\t ___https://x.com/a_b*c\n``2 * 3\u001c:!.Ωb___*b*\t",
+"broken": true,
+"marks_only": true,
+"again": "١٢).\\ ___\nsnake_case\t ___https://x.com/a_b*c\n``2 * 3\u001c:!.Ωb___*b*\t"
+},
+{
+"in": "٣é,\".`  é --- 👍🏻snake_case**__1. __soft\u000bß?___'---**** ``~~~*__*``www.x.y/_z_ ",
+"out": "٣é,\".`  é --- 👍🏻snake_case__1. __soft\u000bß?__'---**** ``~~~*__*``www.x.y/_z___ ",
+"broken": true,
+"marks_only": false,
+"again": "٣é,\".`  é --- 👍🏻snake_case__1. __soft\u000bß?__'---**** ``~~~*__*``www.x.y/_z___ "
+},
+{
+"in": "https://x.com/a_b*c**<https://q.r/s_t>Ωsoft1. \r\n```*　***```1. _*1. é'soft<b>___---\"\n\n\n🎀\n\n* !٣",
+"out": "https://x.com/a_b*c**<https://q.r/s_t>Ωsoft1. \r\n```*　***```1. _*1. é'soft<b>___---\"\n\n\n🎀\n\n* !٣",
+"broken": false,
+"marks_only": false,
+"again": "https://x.com/a_b*c**<https://q.r/s_t>Ωsoft1. \r\n```*　***```1. _*1. é'soft<b>___---\"\n\n\n🎀\n\n* !٣"
+},
+{
+"in": "\u001cb\t<b><https://q.r/s_t><https://q.r/s_t>~~~٣a*b*_``:…`> b　",
+"out": "\u001cb\t<b><https://q.r/s_t><https://q.r/s_t>~~~٣a*b_``:…`_> b　",
+"broken": true,
+"marks_only": true,
+"again": "\u001cb\t<b><https://q.r/s_t><https://q.r/s_t>~~~٣a*b``:…`> b　"
+},
+{
+"in": ":*.___",
+"out": ":*.*",
+"broken": true,
+"marks_only": true,
+"again": ":*.*"
+},
+{
+"in": "`` ",
+"out": "`` ",
+"broken": false,
+"marks_only": false,
+"again": "`` "
+},
+{
+"in": "_🎀\u000b👍🏻ß\n<https://q.r/s_t>🎀.😈snake_case",
+"out": "_🎀\u000b👍🏻ß\n<https://q.r/s_t>🎀.😈snake_case_",
+"broken": true,
+"marks_only": true,
+"again": "_🎀\u000b👍🏻ß\n<https://q.r/s_t>🎀.😈snake_case_"
+},
+{
+"in": "\n)😈\\\"# '💗　> * \r\na",
+"out": "\n)😈\\\"# '💗　> * \r\na",
+"broken": false,
+"marks_only": false,
+"again": "\n)😈\\\"# '💗　> * \r\na"
+},
+{
+"in": " \\[x](https://a.b/c_d)Ω~~~*_🌸é",
+"out": " \\[x](https://a.b/c_d)Ω~~~*_🌸é_*",
+"broken": true,
+"marks_only": true,
+"again": " \\[x](https://a.b/c_d)Ω~~~*_🌸é_*"
+},
+{
+"in": ",_2 * 3soft🌸😈snake_casesnake_caseΩ****é\r\n\n👍🏻~~~👍🏻　*?",
+"out": ",_2 * 3soft🌸😈snake_casesnake_caseΩ****é_\r\n\n👍🏻~~~👍🏻　*?*",
+"broken": true,
+"marks_only": true,
+"again": ",_2 * 3soft🌸😈snake_casesnake_caseΩ****é_\r\n\n👍🏻~~~👍🏻　*?*"
+},
+{
+"in": "\"1. ` a*b- é_*\n\nsoft_ß🎀)💗\n\n:\t``[x](https://a.b/c_d)a- *_)soft🎀hold you\u000b.　\r\na*b<b>—",
+"out": "\"1. ` a*b- é\n\nsoft_ß🎀)💗\n\n:\t``[x](https://a.b/c_d)a- *_)soft🎀hold you\u000b.　\r\na*b<b>—_*",
+"broken": true,
+"marks_only": true,
+"again": "\"1. ` a*b- é\n\nsoft_ß🎀)💗\n\n:\t``[x](https://a.b/c_d)a- *_)soft🎀hold you\u000b.　\r\na*b<b>—_*"
+},
+{
+"in": "``snake_case١٢)٣2 * 3ß(٣[x](https://a.b/c_d)🎀…\n\t- <b> \"",
+"out": "``snake_case١٢)٣2 * 3ß(٣[x](https://a.b/c_d)🎀…\n\t- <b> \"",
+"broken": false,
+"marks_only": false,
+"again": "``snake_case١٢)٣2 * 3ß(٣[x](https://a.b/c_d)🎀…\n\t- <b> \""
+},
+{
+"in": "(``Ω—___\n\n#  ٣ \u000b_snake_case\r\n",
+"out": "(``Ω—\n\n#  ٣ \u000b_snake_case_\r\n",
+"broken": true,
+"marks_only": true,
+"again": "(``Ω—\n\n#  ٣ \u000b_snake_case_\r\n"
+},
+{
+"in": "[x](https://a.b/c_d)'\n\nsoft___*\u000b  !\u000b\t\r\n٣. 🎀``snake_case * é``____1. 🌸\nß```　---?ß",
+"out": "[x](https://a.b/c_d)'\n\nsoft\u000b  !\u000b\t\r\n٣. 🎀``snake_case * é``____1. 🌸\nß```　---?ß",
+"broken": true,
+"marks_only": true,
+"again": "[x](https://a.b/c_d)'\n\nsoft\u000b  !\u000b\t\r\n٣. 🎀``snake_case * é``____1. 🌸\nß```　---?ß"
+},
+{
+"in": "\naé- __****)__- ---😈🎀* ```2 * 3`_** ",
+"out": "\naé- __****)__- ---😈🎀 ```2 * 3`__ ",
+"broken": true,
+"marks_only": true,
+"again": "\naé- __****)__- ---😈🎀 ```2 * 3` "
+},
+{
+"in": ")www.x.y/_z_.:—_** b\u000b`[x](https://a.b/c_d)**a*_　https://x.com/a_b*c__*___\n\n(!💗é---'😈`:_****",
+"out": ")www.x.y/_z_.:—_** b\u000b`[x](https://a.b/c_d)**a　https://x.com/a_b*c__*___**\n\n(!💗é---'😈`:_****_",
+"broken": true,
+"marks_only": false,
+"again": ")www.x.y/_z_.:—_** b\u000b`[x](https://a.b/c_d)**a　https://x.com/a_b*c__*___****\n\n(!💗é---'😈`:_****_"
+},
+{
+"in": "<https://q.r/s_t> hold you\\?\n\n\u001c ```(`> ١٢)# 🌸\n\n　١٢)?_`\r\n***",
+"out": "<https://q.r/s_t> hold you\\?\n\n\u001c ```(`> ١٢)# 🌸\n\n　١٢)?_`_\r\n***",
+"broken": true,
+"marks_only": true,
+"again": "<https://q.r/s_t> hold you\\?\n\n\u001c ```(`> ١٢)# 🌸\n\n　١٢)?_`_\r\n***"
+},
+{
+"in": "* <https://q.r/s_t>-  ",
+"out": "* <https://q.r/s_t>-  ",
+"broken": false,
+"marks_only": false,
+"again": "* <https://q.r/s_t>-  "
+},
+{
+"in": "١٢):https://x.com/a_b*c* # ,~<b>~* ٣a🎀… \u000b___a*b '",
+"out": "١٢):https://x.com/a_b*c* # ,~<b>~ ٣a🎀… \u000b___a*b '___",
+"broken": true,
+"marks_only": true,
+"again": "١٢):https://x.com/a_b*c* # ,~<b>~ ٣a🎀… \u000b___a*b '___"
+},
+{
+"in": "***2 * 3 ",
+"out": "***2 * 3*** ",
+"broken": true,
+"marks_only": true,
+"again": "***2 * 3*** "
+},
+{
+"in": "a,hold you\t \r\n…\\# 1. 🎀1.  ",
+"out": "a,hold you\t \r\n…\\# 1. 🎀1.  ",
+"broken": false,
+"marks_only": false,
+"again": "a,hold you\t \r\n…\\# 1. 🎀1.  "
+},
+{
+"in": "😈``٣ ١٢)　🌸b1. (_Ω— 👍🏻\\***\u000b2 * 3 ",
+"out": "😈``٣ ١٢)　🌸b1. (_Ω— 👍🏻\\*\u000b2 * 3_ ",
+"broken": true,
+"marks_only": true,
+"again": "😈``٣ ١٢)　🌸b1. (_Ω— 👍🏻\\*\u000b2 * 3_ "
+},
+{
+"in": "_b٣",
+"out": "_b٣_",
+"broken": true,
+"marks_only": true,
+"again": "_b٣_"
+},
+{
+"in": "*_b___``**** https://x.com/a_b*c\twww.x.y/_z_)*ß# :.www.x.y/_z_> hold you~~~💗snake_casea# …\"\thold you ",
+"out": "*_b_``**** https://x.com/a_b*c\twww.x.y/_z_)*ß# :.www.x.y/_z_> hold you~~~💗snake_casea# …\"\thold you** ",
+"broken": true,
+"marks_only": true,
+"again": "*_b_``**** https://x.com/a_b*c\twww.x.y/_z_)*ß# :.www.x.y/_z_> hold you~~~💗snake_casea# …\"\thold you** "
+},
+{
+"in": "```snake_case…\na*b\u000b`\n\n_\t<https://q.r/s_t>(***~~~ ٣٣_****🌸****ß > 1. ",
+"out": "```snake_case…\na*b\u000b`\n\n_\t<https://q.r/s_t>(***~~~ ٣٣_****🌸****ß > 1. ",
+"broken": false,
+"marks_only": false,
+"again": "```snake_case…\na*b\u000b`\n\n_\t<https://q.r/s_t>(***~~~ ٣٣_****🌸****ß > 1. "
+},
+{
+"in": "__!```* \r\n\u000b",
+"out": "__!```__ \r\n\u000b",
+"broken": true,
+"marks_only": true,
+"again": "__!```__ \r\n\u000b"
+},
+{
+"in": "```💗(\t  \u001c2 * 3ßa*b***　:('<https://q.r/s_t>hold you١٢)🎀٣\"١٢)<https://q.r/s_t>soft  \n)\n\n",
+"out": "```💗(\t  \u001c2 * 3ßa*b***　:('<https://q.r/s_t>hold you١٢)🎀٣\"١٢)<https://q.r/s_t>soft  \n)\n\n",
+"broken": false,
+"marks_only": false,
+"again": "```💗(\t  \u001c2 * 3ßa*b***　:('<https://q.r/s_t>hold you١٢)🎀٣\"١٢)<https://q.r/s_t>soft  \n)\n\n"
+},
+{
+"in": "……\"*_*****__``` ---\\> www.x.y/_z_<b>…<b>_٣　~~~snake_case—٣```> # www.x.y/_z_",
+"out": "……\"*_*****_``` ---\\> www.x.y/_z_<b>…<b>_٣　~~~snake_case—٣```> # www.x.y/_z_*",
+"broken": true,
+"marks_only": false,
+"again": "……\"*_*****_``` ---\\> www.x.y/_z_<b>…<b>_٣　~~~snake_case—٣```> # www.x.y/_z_**"
+},
+{
+"in": "___ ___~b)\u000b",
+"out": " ___~b)___\u000b",
+"broken": true,
+"marks_only": true,
+"again": " ___~b)___\u000b"
+},
+{
+"in": " ?2 * 3.😈é —-  é　https://x.com/a_b*c—ß*https://x.com/a_b*chold youhold you - ****🎀aésnake_casesnake_case\"",
+"out": " ?2 * 3.😈é —-  é　https://x.com/a_b*c—ß*https://x.com/a_b*chold youhold you - ****🎀aésnake_casesnake_case\"",
+"broken": false,
+"marks_only": false,
+"again": " ?2 * 3.😈é —-  é　https://x.com/a_b*c—ß*https://x.com/a_b*chold youhold you - ****🎀aésnake_casesnake_case\""
+},
+{
+"in": " 😈😈é)* ***!٣٣!a😈<b>1. !b<b>_*٣ )soft 🎀",
+"out": " 😈😈é) ***!٣٣!a😈<b>1. !b<b>_*٣ )soft 🎀*_***",
+"broken": true,
+"marks_only": true,
+"again": " 😈😈é) ***!٣٣!a😈<b>1. !b<b>_*٣ )soft 🎀*_***"
+},
+{
+"in": "\u001c 😈(.***:https://x.com/a_b*c🎀<b>١٢)\u001c  ?***<b>",
+"out": "\u001c 😈(.***:https://x.com/a_b*c🎀<b>١٢)\u001c  ?***<b>",
+"broken": false,
+"marks_only": false,
+"again": "\u001c 😈(.***:https://x.com/a_b*c🎀<b>١٢)\u001c  ?***<b>"
+},
+{
+"in": "[x](https://a.b/c_d)**~~~Ω",
+"out": "[x](https://a.b/c_d)**~~~Ω**",
+"broken": true,
+"marks_only": true,
+"again": "[x](https://a.b/c_d)**~~~Ω**"
+},
+{
+"in": "~~~!`:.snake_case\t\t1. !…🌸snake_case---https://x.com/a_b*c`~~~ 　\n\n'",
+"out": "~~~!`:.snake_case\t\t1. !…🌸snake_case---https://x.com/a_b*c`~~~ 　\n\n'",
+"broken": false,
+"marks_only": false,
+"again": "~~~!`:.snake_case\t\t1. !…🌸snake_case---https://x.com/a_b*c`~~~ 　\n\n'"
+},
+{
+"in": "---[x](https://a.b/c_d)'<b>💗?``٣",
+"out": "---[x](https://a.b/c_d)'<b>💗?``٣",
+"broken": false,
+"marks_only": false,
+"again": "---[x](https://a.b/c_d)'<b>💗?``٣"
+},
+{
+"in": "---\r\n)```　https://x.com/a_b*c\n\n ٣a*b\n\n?\\🎀\t- —:___Ω\\👍🏻 　[x](https://a.b/c_d)\n\n<b> 🌸`",
+"out": "---\r\n)```　https://x.com/a_b*c\n\n ٣a*b\n\n?\\🎀\t- —:Ω\\👍🏻 　[x](https://a.b/c_d)\n\n<b> 🌸`",
+"broken": true,
+"marks_only": true,
+"again": "---\r\n)```　https://x.com/a_b*c\n\n ٣a*b\n\n?\\🎀\t- —:Ω\\👍🏻 　[x](https://a.b/c_d)\n\n<b> 🌸`"
+},
+{
+"in": "[x](https://a.b/c_d)_snake_case* ***.hold you***",
+"out": "[x](https://a.b/c_d)_snake_case ***.hold you***_",
+"broken": true,
+"marks_only": true,
+"again": "[x](https://a.b/c_d)_snake_case ***.hold you***_"
+},
+{
+"in": "_hold you",
+"out": "_hold you_",
+"broken": true,
+"marks_only": true,
+"again": "_hold you_"
+},
+{
+"in": " \u000bhttps://x.com/a_b*c!https://x.com/a_b*c \" _💗:٣",
+"out": " \u000bhttps://x.com/a_b*c!https://x.com/a_b*c \" _💗:٣_",
+"broken": true,
+"marks_only": true,
+"again": " \u000bhttps://x.com/a_b*c!https://x.com/a_b*c \" _💗:٣_"
+},
+{
+"in": "👍🏻snake_case١٢)2 * 3- ~___ ****a*b　******1. hold you💗(🎀\"🌸\u001c~ß~~~***éa*b\\)\u000b\u000b",
+"out": "👍🏻snake_case١٢)2 * 3- ~ ****a*b　******1. hold you💗(🎀\"🌸\u001c~ß~~~éa*b\\)\u000b\u000b",
+"broken": true,
+"marks_only": true,
+"again": "👍🏻snake_case١٢)2 * 3- ~ ****a*b　******1. hold you💗(🎀\"🌸\u001c~ß~~~éa*b\\)\u000b\u000b"
+},
+{
+"in": "_*\t2 * 3éa<https://q.r/s_t>Ω",
+"out": "_\t2 * 3éa<https://q.r/s_t>Ω_",
+"broken": true,
+"marks_only": true,
+"again": "\t2 * 3éa<https://q.r/s_t>Ω"
+},
+{
+"in": "a*b* (\"***1. **\r\n* ß…___softsoft💗1.  ",
+"out": "a*b (\"***1. ***\r\n* ß…___softsoft💗1.___  ",
+"broken": true,
+"marks_only": true,
+"again": "a*b (\"***1. ***\r\n* ß…___softsoft💗1.___  "
+},
+{
+"in": "\t🌸' hold you\\<https://q.r/s_t>ß😈``- .hold you2 * 3a*b 🌸*[x](https://a.b/c_d)****<b> ``'",
+"out": "\t🌸' hold you\\<https://q.r/s_t>ß😈``- .hold you2 * 3a*b 🌸*[x](https://a.b/c_d)****<b> ``'",
+"broken": false,
+"marks_only": false,
+"again": "\t🌸' hold you\\<https://q.r/s_t>ß😈``- .hold you2 * 3a*b 🌸*[x](https://a.b/c_d)****<b> ``'"
+},
+{
+"in": "! Ωsoft<b>💗___\u000b<https://q.r/s_t>*# béa*b * ~---١٢)😈　Ω:b\"hold youΩ\n—\u001c```",
+"out": "! Ωsoft<b>💗\u000b<https://q.r/s_t>*# béa*b * ~---١٢)😈　Ω:b\"hold youΩ\n—*\u001c```",
+"broken": true,
+"marks_only": true,
+"again": "! Ωsoft<b>💗\u000b<https://q.r/s_t>*# béa*b * ~---١٢)😈　Ω:b\"hold youΩ\n—*\u001c```"
+},
+{
+"in": "—😈_```é*\n\n___\n```a--- 🎀* Ω :hold you",
+"out": "—😈_```é_\n\n___\n```a--- 🎀* Ω :hold you",
+"broken": true,
+"marks_only": true,
+"again": "—😈_```é_\n\n___\n```a--- 🎀* Ω :hold you"
+},
+{
+"in": "\n!:\r\n> *---2 * 3,\"- soft😈<https://q.r/s_t><https://q.r/s_t>https://x.com/a_b*cwww.x.y/_z_2 * 3*_1. <b>snake_case``---💗```\\ .____",
+"out": "\n!:\r\n> *---2 * 3,\"- soft😈<https://q.r/s_t><https://q.r/s_t>https://x.com/a_b*cwww.x.y/_z_2 * 3*_1. <b>snake_case``---💗```\\ ._____",
+"broken": true,
+"marks_only": true,
+"again": "\n!:\r\n> *---2 * 3,\"- soft😈<https://q.r/s_t><https://q.r/s_t>https://x.com/a_b*cwww.x.y/_z_2 * 3*_1. <b>snake_case``---💗```\\ .______"
+},
+{
+"in": "١٢) hold you,.　``Ω# * # \r\n　",
+"out": "١٢) hold you,.　``Ω# * # \r\n　",
+"broken": false,
+"marks_only": false,
+"again": "١٢) hold you,.　``Ω# * # \r\n　"
+},
+{
+"in": "_*2 * 3(- `1. (_　\n\n> '> \n\nhttps://x.com/a_b*c*:* ",
+"out": "_*2 * 3(- `1. (*_　\n\n> '> \n\nhttps://x.com/a_b*c*:* ",
+"broken": true,
+"marks_only": true,
+"again": "_*2 * 3(- `1. (*_　\n\n> '> \n\nhttps://x.com/a_b*c*:* "
+},
+{
+"in": "www.x.y/_z_Ω\n\n٣***é?",
+"out": "www.x.y/_z_Ω\n\n٣***é?",
+"broken": false,
+"marks_only": false,
+"again": "www.x.y/_z_Ω\n\n٣***é?"
+},
+{
+"in": "\t\n\\ Ω*_[x](https://a.b/c_d)1. 2 * 3a 1. **hold youa~~~snake_case*  a*b\t…\r\n　https://x.com/a_b*c____* 👍🏻<b>![x](https://a.b/c_d)😈🌸",
+"out": "\t\n\\ Ω_[x](https://a.b/c_d)1. 2 * 3a 1. **hold youa~~~snake_case  a*b\t…\r\n　https://x.com/a_b*c____* 👍🏻<b>![x](https://a.b/c_d)😈🌸**_",
+"broken": true,
+"marks_only": true,
+"again": "\t\n\\ Ω[x](https://a.b/c_d)1. 2 * 3a 1. **hold youa~~~snake_case  a*b\t…\r\n　https://x.com/a_b*c____* 👍🏻<b>![x](https://a.b/c_d)😈🌸**"
+},
+{
+"in": "*****_````—1. `\u000b…_١٢)(\n👍🏻.'1. # ",
+"out": "***_````—1. `\u000b…_١٢)(\n👍🏻.'1. #__*** ",
+"broken": true,
+"marks_only": true,
+"again": "***_````—1. `\u000b…_١٢)(\n👍🏻.'1. #__*** "
+},
+{
+"in": "💗```\u001c?snake_case'.ß_*\\\u000b_____****\n\n~٣١٢)\n# 2 * 3\u001c)",
+"out": "💗```\u001c?snake_case'.ß*\\\u000b_____*****\n\n~٣١٢)\n# 2 * 3\u001c)",
+"broken": true,
+"marks_only": true,
+"again": "💗```\u001c?snake_case'.ß\\\u000b_____*****\n\n~٣١٢)\n# 2 * 3\u001c)"
+},
+{
+"in": "　🌸)\r\né a``ß*___https://x.com/a_b*c`",
+"out": "　🌸)\r\né a``ß___https://x.com/a_b*c`___",
+"broken": true,
+"marks_only": false,
+"again": "　🌸)\r\né a``ß___https://x.com/a_b*c`___"
+},
+{
+"in": "'🌸\u000b2 * 3\r\n\n<https://q.r/s_t>　'?\n'?``é",
+"out": "'🌸\u000b2 * 3\r\n\n<https://q.r/s_t>　'?\n'?``é",
+"broken": false,
+"marks_only": false,
+"again": "'🌸\u000b2 * 3\r\n\n<https://q.r/s_t>　'?\n'?``é"
+},
+{
+"in": " - b(…",
+"out": " - b(…",
+"broken": false,
+"marks_only": false,
+"again": " - b(…"
+},
+{
+"in": "<https://q.r/s_t>___**?\u001c_**? *<b>*_١٢)https://x.com/a_b*c***Ω1. __,~~~",
+"out": "<https://q.r/s_t>___**?\u001c__**? *<b>*_١٢)https://x.com/a_b*c***Ω1. __,~~~______",
+"broken": true,
+"marks_only": true,
+"again": "<https://q.r/s_t>___**?\u001c____**? *<b>*_١٢)https://x.com/a_b*c***Ω1. __,~~~____________"
+},
+{
+"in": "a*b_*\u000b```[x](https://a.b/c_d)www.x.y/_z_~\"hold you ____****,~~~a*b\n> …https://x.com/a_b*c\r\n.'Ω:ésnake_case　",
+"out": "a*b\u000b```[x](https://a.b/c_d)www.x.y/_z_~\"hold you ____****,~~~a*b\n> …https://x.com/a_b*c\r\n.'Ω:ésnake_case　",
+"broken": true,
+"marks_only": true,
+"again": "a*b\u000b```[x](https://a.b/c_d)www.x.y/_z_~\"hold you ____****,~~~a*b\n> …https://x.com/a_b*c\r\n.'Ω:ésnake_case　"
+},
+{
+"in": "> :<b>www.x.y/_z_# __",
+"out": "> :<b>www.x.y/_z_# ",
+"broken": true,
+"marks_only": true,
+"again": "> :<b>www.x.y/_z_# "
+},
+{
+"in": ",\u001c**** ****",
+"out": ",\u001c**** ****",
+"broken": false,
+"marks_only": false,
+"again": ",\u001c**** ****"
+},
+{
+"in": "\\(`~~~~~~—\n **\\*(\n\n!　🌸!😈👍🏻```é- \r\n\"👍🏻…💗'?",
+"out": "\\(`~~~~~~—\n **\\*(**\n\n!　🌸!😈👍🏻```é- \r\n\"👍🏻…💗'?",
+"broken": true,
+"marks_only": true,
+"again": "\\(`~~~~~~—\n **\\*(**\n\n!　🌸!😈👍🏻```é- \r\n\"👍🏻…💗'?"
+},
+{
+"in": "!,'.ß> \t—a*b_*é👍🏻.—# https://x.com/a_b*c",
+"out": "!,'.ß> \t—a*b*é👍🏻.—# https://x.com/a_b*c*",
+"broken": true,
+"marks_only": false,
+"again": "!,'.ß> \t—a*b*é👍🏻.—# https://x.com/a_b*c*"
+},
+{
+"in": "---```soft_.** Ωb___> 💗😈🎀`~~~<https://q.r/s_t>　******~🌸**,1. )- ١٢)٣`? 1. 1. :",
+"out": "---```soft. Ωb> 💗😈🎀`~~~<https://q.r/s_t>　******~🌸**,1. )- ١٢)٣`? 1. 1. :",
+"broken": true,
+"marks_only": true,
+"again": "---```soft. Ωb> 💗😈🎀`~~~<https://q.r/s_t>　******~🌸**,1. )- ١٢)٣`? 1. 1. :"
+},
+{
+"in": "~~~　'👍🏻*😈٣`!~snake_casebsnake_caseb",
+"out": "~~~　'👍🏻*😈٣`!~snake_casebsnake_caseb",
+"broken": false,
+"marks_only": false,
+"again": "~~~　'👍🏻*😈٣`!~snake_casebsnake_caseb"
+},
+{
+"in": "b　# )ß٣<b> *_(*_ ```)a*b 🎀[x](https://a.b/c_d)!\t``a[x](https://a.b/c_d)\"\"- ß\u000bhold you# ",
+"out": "b　# )ß٣<b> *_(_* ```)a*b 🎀[x](https://a.b/c_d)!\t``a[x](https://a.b/c_d)\"\"- ß\u000bhold you# ",
+"broken": true,
+"marks_only": true,
+"again": "b　# )ß٣<b> *_(_* ```)a*b 🎀[x](https://a.b/c_d)!\t``a[x](https://a.b/c_d)\"\"- ß\u000bhold you# "
+},
+{
+"in": "\u001csoft[x](https://a.b/c_d)[x](https://a.b/c_d).soft(* ?",
+"out": "\u001csoft[x](https://a.b/c_d)[x](https://a.b/c_d).soft( ?",
+"broken": true,
+"marks_only": true,
+"again": "\u001csoft[x](https://a.b/c_d)[x](https://a.b/c_d).soft( ?"
+},
+{
+"in": "___\"",
+"out": "___\"___",
+"broken": true,
+"marks_only": true,
+"again": "___\"___"
+},
+{
+"in": "\n \r\n# <b>www.x.y/_z_ß\n\n---2 * 3b١٢)　💗!١٢)https://x.com/a_b*ca…`` \u000b🌸…```,\n*_١٢)1. \n\n",
+"out": "\n \r\n# <b>www.x.y/_z_ß\n\n---2 * 3b١٢)　💗!١٢)https://x.com/a_b*ca…`` \u000b🌸…```,\n*_١٢)_*1. \n\n",
+"broken": true,
+"marks_only": true,
+"again": "\n \r\n# <b>www.x.y/_z_ß\n\n---2 * 3b١٢)　💗!١٢)https://x.com/a_b*ca…`` \u000b🌸…```,\n*_١٢)_*1. \n\n"
+},
+{
+"in": "__—Ωß\n,)`'!\n\n) ",
+"out": "__—Ωß\n,)`'!__\n\n) ",
+"broken": true,
+"marks_only": true,
+"again": "__—Ωß\n,)`'!__\n\n) "
+},
+{
+"in": "www.x.y/_z_****)https://x.com/a_b*c\u001c👍🏻``a\t``,hold you<https://q.r/s_t>_~~~*\n\n😈``🎀 * ~~~ßß😈…!'aé[x](https://a.b/c_d)💗",
+"out": "www.x.y/_z_****)https://x.com/a_b*c\u001c👍🏻``a\t``,hold you<https://q.r/s_t>_~~~_\n\n😈``🎀 * ~~~ßß😈…!'aé[x](https://a.b/c_d)💗",
+"broken": true,
+"marks_only": true,
+"again": "www.x.y/_z_****)https://x.com/a_b*c\u001c👍🏻``a\t``,hold you<https://q.r/s_t>_~~~_\n\n😈``🎀 * ~~~ßß😈…!'aé[x](https://a.b/c_d)💗"
+},
+{
+"in": "soft, a*b💗*2 * 3 > .* \\> 2 * 3:``Ω*<https://q.r/s_t>)a****—ß🎀~~~😈www.x.y/_z_　***\n- ,",
+"out": "soft, a*b💗*2 * 3 > .* \\> 2 * 3:``Ω<https://q.r/s_t>)a****—ß🎀~~~😈www.x.y/_z_　\n- ,",
+"broken": true,
+"marks_only": true,
+"again": "soft, a*b💗*2 * 3 > .* \\> 2 * 3:``Ω<https://q.r/s_t>)a****—ß🎀~~~😈www.x.y/_z_　\n- ,"
+},
+{
+"in": "1.  😈:?# 　١٢)\tsoft~~~soft1. **:---😈",
+"out": "1.  😈:?# 　١٢)\tsoft~~~soft1. **:---😈**",
+"broken": true,
+"marks_only": true,
+"again": "1.  😈:?# 　١٢)\tsoft~~~soft1. **:---😈**"
+},
+{
+"in": "1. 👍🏻:****:…",
+"out": "1. 👍🏻:****:…",
+"broken": false,
+"marks_only": false,
+"again": "1. 👍🏻:****:…"
+},
+{
+"in": "٣** ١٢)***.'~~~٣\t1. 2 * 3```:<b>——<b>*_)🎀💗<b>*_　ß****** ",
+"out": "٣ ١٢)***.'~~~٣\t1. 2 * 3```:<b>——<b>***_)🎀💗<b>**_　ß****** ",
+"broken": true,
+"marks_only": true,
+"again": "٣ ١٢)***.'~~~٣\t1. 2 * 3```:<b>——<b>***_)🎀💗<b>****_　ß****** "
+},
+{
+"in": "soft~hold youwww.x.y/_z_١٢)\\www.x.y/_z_\u001c　hold you? ٣b- 😈```_*[x](https://a.b/c_d)Ω<b>[x](https://a.b/c_d):😈\u001c😈 ****www.x.y/_z_Ω",
+"out": "soft~hold youwww.x.y/_z_١٢)\\www.x.y/_z_\u001c　hold you? ٣b- 😈```_*[x](https://a.b/c_d)Ω<b>[x](https://a.b/c_d):😈\u001c😈 ****www.x.y/_z_Ω*_",
+"broken": true,
+"marks_only": false,
+"again": "soft~hold youwww.x.y/_z_١٢)\\www.x.y/_z_\u001c　hold you? ٣b- 😈```_*[x](https://a.b/c_d)Ω<b>[x](https://a.b/c_d):😈\u001c😈 ****www.x.y/_z_Ω*_*_"
+},
+{
+"in": "?```[x](https://a.b/c_d)\r\n٣__~~~(_*?😈snake_caseΩ🎀😈\t(💗2 * 3snake_case\n?*** 🎀a*b\t\n\r\nb* é",
+"out": "?```[x](https://a.b/c_d)\r\n٣~~~(_*?😈snake_caseΩ🎀😈\t(💗2 * 3snake_case\n?* 🎀a*b_\t\n\r\nb é",
+"broken": true,
+"marks_only": true,
+"again": "?```[x](https://a.b/c_d)\r\n٣~~~(_*?😈snake_caseΩ🎀😈\t(💗2 * 3snake_case\n?* 🎀a*b_\t\n\r\nb é"
+},
+{
+"in": "* ?👍🏻:> \tsnake_caseb__ …,😈—é> \na*b***🎀",
+"out": "* ?👍🏻:> \tsnake_caseb …,😈—é> \na*b🎀",
+"broken": true,
+"marks_only": true,
+"again": "* ?👍🏻:> \tsnake_caseb …,😈—é> \na*b🎀"
+},
+{
+"in": "١٢)…　b٣ —``<https://q.r/s_t>",
+"out": "١٢)…　b٣ —``<https://q.r/s_t>",
+"broken": false,
+"marks_only": false,
+"again": "١٢)…　b٣ —``<https://q.r/s_t>"
+},
+{
+"in": "*** > \t_soft`a'🌸\\",
+"out": " > \t_soft`a'🌸\\_",
+"broken": true,
+"marks_only": false,
+"again": " > \t_soft`a'🌸\\__"
+},
+{
+"in": "Ω~~~~　\u000b\u000ba**```",
+"out": "Ω~~~~　\u000b\u000ba```",
+"broken": true,
+"marks_only": true,
+"again": "Ω~~~~　\u000b\u000ba```"
+},
+{
+"in": "``…_*—💗\n\n?___softwww.x.y/_z_# bΩ",
+"out": "``…_*—💗*_\n\n?___softwww.x.y/_z_# bΩ___",
+"broken": true,
+"marks_only": true,
+"again": "``…_*—💗*_\n\n?___softwww.x.y/_z_# bΩ___"
+},
+{
+"in": ",--- b_*ß　…*_``www.x.y/_z_www.x.y/_z_",
+"out": ",--- b*ß　…*_``www.x.y/_z_www.x.y/_z__",
+"broken": true,
+"marks_only": false,
+"again": ",--- b*ß　…*_``www.x.y/_z_www.x.y/_z___*"
+},
+{
+"in": "`💗```\r\na__1. —b💗hold you*_' ****)💗snake_case'b2 * 3\t****",
+"out": "`💗```\r\na__1. —b💗hold you_' ****)💗snake_case'b2 * 3\t****_",
+"broken": true,
+"marks_only": true,
+"again": "`💗```\r\na__1. —b💗hold you' ****)💗snake_case'b2 * 3\t****"
+},
+{
+"in": "٣٣—٣ ",
+"out": "٣٣—٣ ",
+"broken": false,
+"marks_only": false,
+"again": "٣٣—٣ "
+},
+{
+"in": "Ω😈__\\snake_case- *_\n~`\":٣—* soft ~　b# hold you ****,Ω💗  ~~~> é**__",
+"out": "Ω😈__\\snake_case__- *\n~`\":٣—* soft ~　b# hold you ****,Ω💗  ~~~> é",
+"broken": true,
+"marks_only": true,
+"again": "Ω😈__\\snake_case__- *\n~`\":٣— soft ~　b# hold you ****,Ω💗  ~~~> é"
+},
+{
+"in": "١٢)١٢)**# \n\n:___b?***2 * 3\t<b>.**\n\\a*b:- 💗",
+"out": "١٢)١٢)**#** \n\n:___b?***2 * 3\t<b>.**\n\\a*b:- 💗*___",
+"broken": true,
+"marks_only": true,
+"again": "١٢)١٢)**#** \n\n:___b?***2 * 3\t<b>.**\n\\a*b:- 💗*___"
+},
+{
+"in": "　*_*\"\t!:😈---__ \n\nsnake_case\"a*b ",
+"out": "　*__*\"\t!:😈--- \n\nsnake_case\"a*b ",
+"broken": true,
+"marks_only": true,
+"again": "　*____*\"\t!:😈--- \n\nsnake_case\"a*b "
+},
+{
+"in": "١٢)\\!\r\n　'***—*_~a*bß<b>~\u000b١٢)?****hold you,****[x](https://a.b/c_d)---,a*bsoft—soft…**b'",
+"out": "١٢)\\!\r\n　'***—***_~a*bß<b>~\u000b١٢)?****hold you,****[x](https://a.b/c_d)---,a*bsoft—soft…**b'**_",
+"broken": true,
+"marks_only": true,
+"again": "١٢)\\!\r\n　'***—***_~a*bß<b>~\u000b١٢)?****hold you,****[x](https://a.b/c_d)---,a*bsoft—soft…**b'**_"
+},
+{
+"in": "www.x.y/_z_\n🌸***'**Ω\\<https://q.r/s_t> ",
+"out": "www.x.y/_z_\n🌸***'**Ω\\<https://q.r/s_t>***** ",
+"broken": true,
+"marks_only": true,
+"again": "www.x.y/_z_\n🌸***'**Ω\\<https://q.r/s_t>********** "
+},
+{
+"in": "---snake_case****b",
+"out": "---snake_case****b",
+"broken": false,
+"marks_only": false,
+"again": "---snake_case****b"
+},
+{
+"in": "`https://x.com/a_b*csnake_caseb…****\u001c🎀ß1. Ω\r\n ?<https://q.r/s_t>**٣aß)\t2 * 3'\u000b👍🏻* _*> \n\n1. a*b",
+"out": "`https://x.com/a_b*csnake_caseb…****\u001c🎀ß1. Ω\r\n ?<https://q.r/s_t>**٣aß)\t2 * 3'\u000b👍🏻 _*>*_** \n\n1. a*b",
+"broken": true,
+"marks_only": true,
+"again": "`https://x.com/a_b*csnake_caseb…****\u001c🎀ß1. Ω\r\n ?<https://q.r/s_t>**٣aß)\t2 * 3'\u000b👍🏻 _*>*_** \n\n1. a*b"
+},
+{
+"in": "'Ω~~~Ω٣`,<https://q.r/s_t>\n# ",
+"out": "'Ω~~~Ω٣`,<https://q.r/s_t>\n# ",
+"broken": false,
+"marks_only": false,
+"again": "'Ω~~~Ω٣`,<https://q.r/s_t>\n# "
+},
+{
+"in": "—'Ω```___!",
+"out": "—'Ω```___!___",
+"broken": true,
+"marks_only": true,
+"again": "—'Ω```___!___"
+},
+{
+"in": "* \"* ?soft—\u000b[x](https://a.b/c_d)***?💗2 * 3\"****١٢)<b><b>٣a*b\u000b\n\n<b>",
+"out": "* \"* ?soft—\u000b[x](https://a.b/c_d)***?💗2 * 3\"****١٢)<b><b>٣a*b***\u000b\n\n<b>",
+"broken": true,
+"marks_only": true,
+"again": "* \"* ?soft—\u000b[x](https://a.b/c_d)***?💗2 * 3\"****١٢)<b><b>٣a*b***\u000b\n\n<b>"
+},
+{
+"in": "…!~>  b` —`<b>*``1. 🎀https://x.com/a_b*c,~'_- _softhold you\nwww.x.y/_z_\na*b",
+"out": "…!~>  b` —`<b>*``*1. 🎀https://x.com/a_b*c,~'_- _softhold you\nwww.x.y/_z_\na*b_",
+"broken": true,
+"marks_only": true,
+"again": "…!~>  b` —`<b>*``*1. 🎀https://x.com/a_b*c,~'_- _softhold you\nwww.x.y/_z_\na*b_"
+},
+{
+"in": " \u000b.****``~~~💗 - ",
+"out": " \u000b.****``~~~💗 - ",
+"broken": false,
+"marks_only": false,
+"again": " \u000b.****``~~~💗 - "
+},
+{
+"in": "soft— _*_**)<https://q.r/s_t> :ß🌸é:***\n\n🎀",
+"out": "soft— _**_**)<https://q.r/s_t> :ß🌸é:**\n\n🎀",
+"broken": true,
+"marks_only": true,
+"again": "soft— _****_**)<https://q.r/s_t> :ß🌸é:**\n\n🎀"
+},
+{
+"in": "٣~~~https://x.com/a_b*c)1. *_[x](https://a.b/c_d)<b>\u000b--- > \\www.x.y/_z_ßsoft # ,",
+"out": "٣~~~https://x.com/a_b*c)1. *_[x](https://a.b/c_d)<b>\u000b--- > \\www.x.y/_z_ßsoft # ,_*",
+"broken": true,
+"marks_only": true,
+"again": "٣~~~https://x.com/a_b*c)1. *_[x](https://a.b/c_d)<b>\u000b--- > \\www.x.y/_z_ßsoft # ,_*"
+},
+{
+"in": "\r\n💗<b>💗www.x.y/_z__👍🏻\u001c` a*b\n\nΩ_b a 2 * 3Ωwww.x.y/_z_* ~~~**🎀…softsnake_case.—1. `",
+"out": "\r\n💗<b>💗www.x.y/_z__👍🏻\u001c` a*b\n\nΩ_b a 2 * 3Ωwww.x.y/_z_* ~~~**🎀…softsnake_case.—1. `**",
+"broken": true,
+"marks_only": true,
+"again": "\r\n💗<b>💗www.x.y/_z__👍🏻\u001c` a*b\n\nΩ_b a 2 * 3Ωwww.x.y/_z_* ~~~**🎀…softsnake_case.—1. `**"
+},
+{
+"in": "*_a:? 👍🏻1. _*\"soft—\\***🎀# # ٣\\1.  '~ (   2 * 3",
+"out": "*_a:? 👍🏻1. ___*\"soft—\\***🎀# # ٣\\1.  '~ (   2 * 3**",
+"broken": true,
+"marks_only": true,
+"again": "*_a:? 👍🏻1. _______*\"soft—\\***🎀# # ٣\\1.  '~ (   2 * 3**"
+},
+{
+"in": "2 * 31. **~🎀www.x.y/_z_> (\n\n😈https://x.com/a_b*c\n\n١٢)___\r\n****1. :``(١٢)",
+"out": "2 * 31. **~🎀www.x.y/_z_> (**\n\n😈https://x.com/a_b*c\n\n١٢)\r\n****1. :``(١٢)",
+"broken": true,
+"marks_only": true,
+"again": "2 * 31. **~🎀www.x.y/_z_> (**\n\n😈https://x.com/a_b*c\n\n١٢)\r\n****1. :``(١٢)"
+},
+{
+"in": "\r\n*www.x.y/_z_,*_👍🏻~\u000b__*_👍🏻1. hold youb - ",
+"out": "\r\n*www.x.y/_z_,*_👍🏻~\u000b____*_👍🏻1. hold youb -_ ",
+"broken": true,
+"marks_only": true,
+"again": "\r\n*www.x.y/_z_,*_👍🏻~\u000b____*_👍🏻1. hold youb -_ "
+},
+{
+"in": "*_```1. _😈é(soft'a*b [x](https://a.b/c_d)https://x.com/a_b*c",
+"out": "*_```1. _😈é(soft'a*b [x](https://a.b/c_d)https://x.com/a_b*c__*",
+"broken": true,
+"marks_only": false,
+"again": "*_```1. _😈é(soft'a*b [x](https://a.b/c_d)https://x.com/a_b*c__*__*"
+},
+{
+"in": "****```https://x.com/a_b*c2 * 32 * 3🌸🌸__~<b>  )?***``--- soft<b>:<https://q.r/s_t>---\n💗 ß🌸",
+"out": "****```https://x.com/a_b*c2 * 32 * 3🌸🌸__~<b>  )?***``--- soft<b>:<https://q.r/s_t>---\n💗 ß🌸***__",
+"broken": true,
+"marks_only": true,
+"again": "****```https://x.com/a_b*c2 * 32 * 3🌸🌸__~<b>  )?***``--- soft<b>:<https://q.r/s_t>---\n💗 ß🌸***__"
+},
+{
+"in": "``[x](https://a.b/c_d)　\u001c---?:*www.x.y/_z__💗😈\\?snake_case- ١٢)```! ` `* ****`a",
+"out": "``[x](https://a.b/c_d)　\u001c---?:*www.x.y/_z__💗😈\\?snake_case- ١٢)```! ` `* ****`a",
+"broken": false,
+"marks_only": false,
+"again": "``[x](https://a.b/c_d)　\u001c---?:*www.x.y/_z__💗😈\\?snake_case- ١٢)```! ` `* ****`a"
+},
+{
+"in": "١٢)****\\🎀<https://q.r/s_t>~٣www.x.y/_z_***_,\"🎀 Ω\u000bΩ\n\n~~~https://x.com/a_b*c",
+"out": "١٢)****\\🎀<https://q.r/s_t>~٣www.x.y/_z_***_,\"🎀 Ω\u000bΩ\n\n~~~https://x.com/a_b*c",
+"broken": false,
+"marks_only": false,
+"again": "١٢)****\\🎀<https://q.r/s_t>~٣www.x.y/_z_***_,\"🎀 Ω\u000bΩ\n\n~~~https://x.com/a_b*c"
+},
+{
+"in": "* !.\"💗",
+"out": "* !.\"💗",
+"broken": false,
+"marks_only": false,
+"again": "* !.\"💗"
+},
+{
+"in": "\\```___  1. … \u001c٣`\")?—\té> ***```https://x.com/a_b*c!??****_*---*__*\u000b\r\n",
+"out": "\\```___  1. … \u001c٣`\")?—\té> ***```https://x.com/a_b*c!??****_*---*__*\u000b\r\n",
+"broken": false,
+"marks_only": false,
+"again": "\\```___  1. … \u001c٣`\")?—\té> ***```https://x.com/a_b*c!??****_*---*__*\u000b\r\n"
+},
+{
+"in": "…# ",
+"out": "…# ",
+"broken": false,
+"marks_only": false,
+"again": "…# "
+},
+{
+"in": "\n`snake_caseΩ` 😈<b>*👍🏻[x](https://a.b/c_d)>  `\"",
+"out": "\n`snake_caseΩ` 😈<b>*👍🏻[x](https://a.b/c_d)>  `\"*",
+"broken": true,
+"marks_only": true,
+"again": "\n`snake_caseΩ` 😈<b>*👍🏻[x](https://a.b/c_d)>  `\"*"
+},
+{
+"in": "(a~(> 😈💗***[x](https://a.b/c_d)snake_case.*_\r\n?Ω!www.x.y/_z_👍🏻~😈,www.x.y/_z_!*_١٢)\u000b<https://q.r/s_t>!<b>",
+"out": "(a~(> 😈💗***[x](https://a.b/c_d)snake_case.***\r\n?Ω!www.x.y/_z_👍🏻~😈,www.x.y/_z_!*_١٢)\u000b<https://q.r/s_t>!<b>",
+"broken": true,
+"marks_only": true,
+"again": "(a~(> 😈💗***[x](https://a.b/c_d)snake_case.***\r\n?Ω!www.x.y/_z_👍🏻~😈,www.x.y/_z_!*_١٢)\u000b<https://q.r/s_t>!<b>"
+},
+{
+"in": "~~~*ß** ß\r\n😈_*\"\n\n**\r\n1. b**<https://q.r/s_t>?a*b(😈\r\n,\u000b💗*٣　bsnake_case",
+"out": "~~~*ß** ß\r\n😈_*\"\n\n**\r\n1. b**<https://q.r/s_t>?a*b(😈\r\n,\u000b💗*٣　bsnake_case",
+"broken": false,
+"marks_only": false,
+"again": "~~~*ß** ß\r\n😈_*\"\n\n**\r\n1. b**<https://q.r/s_t>?a*b(😈\r\n,\u000b💗*٣　bsnake_case"
+},
+{
+"in": "Ω:é<b>```**_?.,snake_case ---****> https://x.com/a_b*ca*b\u001csnake_caseé\t'1. ?```** ",
+"out": "Ω:é<b>```**_?.,snake_case ---****> https://x.com/a_b*ca*b\u001csnake_caseé\t'1. ?``` ",
+"broken": true,
+"marks_only": true,
+"again": "Ω:é<b>```**_?.,snake_case ---****> https://x.com/a_b*ca*b\u001csnake_caseé\t'1. ?``` "
+},
+{
+"in": "***- ( :\t,2 * 3a*b***.2 * 3 b\t*💗``)😈b[x](https://a.b/c_d)",
+"out": "***- ( :\t,2 * 3a*b***.2 * 3 b\t*💗``)😈b[x](https://a.b/c_d)*",
+"broken": true,
+"marks_only": true,
+"again": "***- ( :\t,2 * 3a*b***.2 * 3 b\t*💗``)😈b[x](https://a.b/c_d)*"
+},
+{
+"in": "\\[x](https://a.b/c_d)``1. **) https://x.com/a_b*c",
+"out": "\\[x](https://a.b/c_d)``1. **) https://x.com/a_b*c**",
+"broken": true,
+"marks_only": false,
+"again": "\\[x](https://a.b/c_d)``1. **) https://x.com/a_b*c****"
+},
+{
+"in": "\".a*bé ß\n\na*b1. 　١٢)a*b1. 1. ١٢)> soft\u001c*** ***👍🏻)? \u000b:```. \n🎀…",
+"out": "\".a*bé ß\n\na*b1. 　١٢)a*b1. 1. ١٢)> soft\u001c*** ***👍🏻)?*** \u000b:```. \n🎀…",
+"broken": true,
+"marks_only": true,
+"again": "\".a*bé ß\n\na*b1. 　١٢)a*b1. 1. ١٢)> soft\u001c*** ***👍🏻)?*** \u000b:```. \n🎀…"
+},
+{
+"in": "*_\\***Ω\t 🎀www.x.y/_z_\t 👍🏻",
+"out": "*_\\***Ω\t 🎀www.x.y/_z_\t 👍🏻**_*",
+"broken": true,
+"marks_only": true,
+"again": "*_\\***Ω\t 🎀www.x.y/_z_\t 👍🏻**_*"
+},
+{
+"in": "—<https://q.r/s_t>***a~~~~# *****  ",
+"out": "—<https://q.r/s_t>***a~~~~# ********  ",
+"broken": true,
+"marks_only": true,
+"again": "—<https://q.r/s_t>***a~~~~# ***********  "
+},
+{
+"in": " #   \n\n\\<b>~ [x](https://a.b/c_d)💗:😈1. _*٣# hold you\\<https://q.r/s_t>)ß<b>> [x](https://a.b/c_d)2 * 3__ ",
+"out": " #   \n\n\\<b>~ [x](https://a.b/c_d)💗:😈1. _*٣# hold you\\<https://q.r/s_t>)ß<b>> [x](https://a.b/c_d)2 * 3*_ ",
+"broken": true,
+"marks_only": true,
+"again": " #   \n\n\\<b>~ [x](https://a.b/c_d)💗:😈1. _*٣# hold you\\<https://q.r/s_t>)ß<b>> [x](https://a.b/c_d)2 * 3*_ "
+},
+{
+"in": "\n\n ****🌸*",
+"out": "\n\n ****🌸",
+"broken": true,
+"marks_only": true,
+"again": "\n\n ****🌸"
+},
+{
+"in": "``🎀<b>\r\n~_snake_case2 * 3~~~# \"a*b****```---\t__?",
+"out": "``🎀<b>\r\n~_snake_case2 * 3~~~# \"a*b****```---\t__?___",
+"broken": true,
+"marks_only": true,
+"again": "``🎀<b>\r\n~_snake_case2 * 3~~~# \"a*b****```---\t__?___"
+},
+{
+"in": "\u001csnake_case\u001c~~~ba*bwww.x.y/_z_2 * 3 … ~~~** ab\u000b#  ~~~soft🌸 ",
+"out": "\u001csnake_case\u001c~~~ba*bwww.x.y/_z_2 * 3 … ~~~** ab\u000b#  ~~~soft🌸 ",
+"broken": false,
+"marks_only": false,
+"again": "\u001csnake_case\u001c~~~ba*bwww.x.y/_z_2 * 3 … ~~~** ab\u000b#  ~~~soft🌸 "
+},
+{
+"in": "a*bΩ<b>ßa*b<b>💗~~~　Ω💗\r\n~b> …***　- 　__Ω1. 1. ٣",
+"out": "a*bΩ<b>ßa*b<b>💗~~~　Ω💗\r\n~b> …　- 　__Ω1. 1. ٣__",
+"broken": true,
+"marks_only": true,
+"again": "a*bΩ<b>ßa*b<b>💗~~~　Ω💗\r\n~b> …　- 　__Ω1. 1. ٣__"
+},
+{
+"in": "_🌸…_Ω***---",
+"out": "_🌸…_Ω---__",
+"broken": true,
+"marks_only": true,
+"again": "_🌸…_Ω---__"
+},
+{
+"in": " .* ```:__~~~~ ___é🎀www.x.y/_z_٣****``\\hold you- ___🎀)**👍🏻**\\__1. …___\n\n- ",
+"out": " . ```:__~~~~ ___é🎀www.x.y/_z_٣****``\\hold you- ___🎀)**👍🏻**\\__1. …_________\n\n- ",
+"broken": true,
+"marks_only": true,
+"again": " . ```:__~~~~ ___é🎀www.x.y/_z_٣****``\\hold you- ___🎀)**👍🏻**\\__1. …__________________\n\n- "
+},
+{
+"in": "*****_\u001c*_",
+"out": "*****\u001c**",
+"broken": true,
+"marks_only": true,
+"again": "*****\u001c"
+},
+{
+"in": " é.__",
+"out": " é.",
+"broken": true,
+"marks_only": true,
+"again": " é."
+},
+{
+"in": "١٢)[x](https://a.b/c_d)Ω**٣  b🎀www.x.y/_z_١٢)?\u000b.\t```👍🏻😈💗<b>\\*_# hold you \u001csnake_case)2 * 3:> www.x.y/_z_<https://q.r/s_t>",
+"out": "١٢)[x](https://a.b/c_d)Ω**٣  b🎀www.x.y/_z_١٢)?\u000b.\t```👍🏻😈💗<b>\\*_# hold you \u001csnake_case)2 * 3:> www.x.y/_z_<https://q.r/s_t>_",
+"broken": true,
+"marks_only": true,
+"again": "١٢)[x](https://a.b/c_d)Ω**٣  b🎀www.x.y/_z_١٢)?\u000b.\t```👍🏻😈💗<b>\\*_# hold you \u001csnake_case)2 * 3:> www.x.y/_z_<https://q.r/s_t>_"
+},
+{
+"in": "a*b٣ www.x.y/_z_ hold you١٢)🌸🎀\r\n👍🏻__ ```🌸b**b- \n",
+"out": "a*b٣ www.x.y/_z_ hold you١٢)🌸🎀\r\n👍🏻 ```🌸b**b- \n",
+"broken": true,
+"marks_only": true,
+"again": "a*b٣ www.x.y/_z_ hold you١٢)🌸🎀\r\n👍🏻 ```🌸b**b- \n"
+},
+{
+"in": "\r\n:?````\u001c٣1. <https://q.r/s_t>—# __—_١٢)١٢)\"www.x.y/_z_\t　:…https://x.com/a_b*c💗****a*b\u000b",
+"out": "\r\n:?````\u001c٣1. <https://q.r/s_t>—# __—_١٢)١٢)\"www.x.y/_z_\t　:…https://x.com/a_b*c💗****a*b___\u000b",
+"broken": true,
+"marks_only": false,
+"again": "\r\n:?````\u001c٣1. <https://q.r/s_t>—# __—_١٢)١٢)\"www.x.y/_z_\t　:…https://x.com/a_b*c💗****a*b______\u000b"
+},
+{
+"in": "1. a*b\n\n\n* :__…",
+"out": "1. a*b\n\n\n* :__…__",
+"broken": true,
+"marks_only": true,
+"again": "1. a*b\n\n\n* :__…__"
+},
+{
+"in": "béwww.x.y/_z_éhold you``)bsnake_case2 * 3 ****",
+"out": "béwww.x.y/_z_éhold you``)bsnake_case2 * 3 ****",
+"broken": false,
+"marks_only": false,
+"again": "béwww.x.y/_z_éhold you``)bsnake_case2 * 3 ****"
+},
+{
+"in": "💗👍🏻\n- a`__<https://q.r/s_t>2 * 3<https://q.r/s_t>a…\n\n?![x](https://a.b/c_d)💗!~~~a",
+"out": "💗👍🏻\n- a`__<https://q.r/s_t>2 * 3<https://q.r/s_t>a…__\n\n?![x](https://a.b/c_d)💗!~~~a",
+"broken": true,
+"marks_only": true,
+"again": "💗👍🏻\n- a`__<https://q.r/s_t>2 * 3<https://q.r/s_t>a…__\n\n?![x](https://a.b/c_d)💗!~~~a"
+},
+{
+"in": " \u001c💗bß—* \t\nwww.x.y/_z_``\u000b\"٣---:b👍🏻 2 * 3 😈😈snake_casesofta*b1. ?\u001c***!***\t*- ",
+"out": " \u001c💗bß— \t\nwww.x.y/_z_``\u000b\"٣---:b👍🏻 2 * 3 😈😈snake_casesofta*b1. ?\u001c***!***\t*-* ",
+"broken": true,
+"marks_only": true,
+"again": " \u001c💗bß— \t\nwww.x.y/_z_``\u000b\"٣---:b👍🏻 2 * 3 😈😈snake_casesofta*b1. ?\u001c***!***\t*-* "
+},
+{
+"in": " *(é*_***soft\n\n ~~~-   \\٣ \\hold you\n\n(``` '\n\n\n\n[x](https://a.b/c_d):😈``a*b",
+"out": " *(é*_***soft***_\n\n ~~~-   \\٣ \\hold you\n\n(``` '\n\n\n\n[x](https://a.b/c_d):😈``a*b",
+"broken": true,
+"marks_only": true,
+"again": " *(é*_***soft***_\n\n ~~~-   \\٣ \\hold you\n\n(``` '\n\n\n\n[x](https://a.b/c_d):😈``a*b"
+},
+{
+"in": " ٣\"١٢)!<https://q.r/s_t>aß > ß\n __é　\u001c<https://q.r/s_t>?😈a***—https://x.com/a_b*c**)*_🌸# é*_\u001c`",
+"out": " ٣\"١٢)!<https://q.r/s_t>aß > ß\n __é　\u001c<https://q.r/s_t>?😈a—https://x.com/a_b*c**)*_🌸# é_*\u001c`__",
+"broken": true,
+"marks_only": true,
+"again": " ٣\"١٢)!<https://q.r/s_t>aß > ß\n __é　\u001c<https://q.r/s_t>?😈a—https://x.com/a_b*c**)*_🌸# é_*\u001c`__"
+},
+{
+"in": "a<b>　Ω*__é\u001c　👍🏻\n\n2 * 3_** 👍🏻 [x](https://a.b/c_d)a*b<b>😈😈\r\n,)'https://x.com/a_b*chold you :***hold you\\",
+"out": "a<b>　Ω__é\u001c　👍🏻__\n\n2 * 3 👍🏻 [x](https://a.b/c_d)a*b<b>😈😈\r\n,)'https://x.com/a_b*chold you :***hold you\\***",
+"broken": true,
+"marks_only": false,
+"again": "a<b>　Ω__é\u001c　👍🏻\n\n2 * 3 👍🏻 [x](https://a.b/c_d)a*b<b>😈😈\r\n,)'https://x.com/a_b*chold you :***hold you\\****"
+},
+{
+"in": "١٢)__٣ * \"\"?٣ soft\\- <https://q.r/s_t>\u000b ---Ω　٣b---?—\na# ``___~\t",
+"out": "١٢)__٣ * \"\"?٣ soft\\- <https://q.r/s_t>\u000b ---Ω　٣b---?—\na# ``__~\t",
+"broken": true,
+"marks_only": true,
+"again": "١٢)__٣ * \"\"?٣ soft\\- <https://q.r/s_t>\u000b ---Ω　٣b---?—\na# ``__~\t"
+},
+{
+"in": "*!\u000b 1.  :* (a~soft--- …\u000b…> *_\" !Ω…_*🌸> a*b",
+"out": "*!\u000b 1.  :* (a~soft--- …\u000b…> *_\" !Ω…_*🌸> a*b",
+"broken": false,
+"marks_only": false,
+"again": "*!\u000b 1.  :* (a~soft--- …\u000b…> *_\" !Ω…_*🌸> a*b"
+},
+{
+"in": "* ١٢)١٢)``` ~___ 🌸\u000b😈\r\n ",
+"out": "* ١٢)١٢)``` ~ 🌸\u000b😈\r\n ",
+"broken": true,
+"marks_only": true,
+"again": "* ١٢)١٢)``` ~ 🌸\u000b😈\r\n "
+},
+{
+"in": "`👍🏻\r\n—Ω`2 * 3> *hold you___````\"\n\n 1. 😈 \t٣<b>a*b'٣?---[x](https://a.b/c_d)١٢)",
+"out": "`👍🏻\r\n—Ω`2 * 3> *hold you````\"*\n\n 1. 😈 \t٣<b>a*b'٣?---[x](https://a.b/c_d)١٢)",
+"broken": true,
+"marks_only": true,
+"again": "`👍🏻\r\n—Ω`2 * 3> *hold you````\"*\n\n 1. 😈 \t٣<b>a*b'٣?---[x](https://a.b/c_d)١٢)"
+},
+{
+"in": ",https://x.com/a_b*c🎀\u000b\t\r\nb_*\n\n!",
+"out": ",https://x.com/a_b*c🎀\u000b\t\r\nb\n\n!",
+"broken": true,
+"marks_only": true,
+"again": ",https://x.com/a_b*c🎀\u000b\t\r\nb\n\n!"
+},
+{
+"in": "\r\nsnake_case(\r\n١٢)`` ",
+"out": "\r\nsnake_case(\r\n١٢)`` ",
+"broken": false,
+"marks_only": false,
+"again": "\r\nsnake_case(\r\n١٢)`` "
+},
+{
+"in": "1. https://x.com/a_b*c``,  www.x.y/_z_\n\n~~~[x](https://a.b/c_d))\nßß```~~~🎀\u001c,💗~___ß\u001c",
+"out": "1. https://x.com/a_b*c``,  www.x.y/_z_\n\n~~~[x](https://a.b/c_d))\nßß```~~~🎀\u001c,💗~___ß\u001c",
+"broken": false,
+"marks_only": false,
+"again": "1. https://x.com/a_b*c``,  www.x.y/_z_\n\n~~~[x](https://a.b/c_d))\nßß```~~~🎀\u001c,💗~___ß\u001c"
+},
+{
+"in": "\twww.x.y/_z_　- [x](https://a.b/c_d)💗www.x.y/_z_soft😈\u001c (**~~~😈> 1. \u001c*_~~~*_🌸\\",
+"out": "\twww.x.y/_z_　- [x](https://a.b/c_d)💗www.x.y/_z_soft😈\u001c (**~~~😈> 1. \u001c*_~~~_*_🌸\\_**",
+"broken": true,
+"marks_only": false,
+"again": "\twww.x.y/_z_　- [x](https://a.b/c_d)💗www.x.y/_z_soft😈\u001c (**~~~😈> 1. \u001c*_~~~_*_🌸\\__**"
+},
+{
+"in": "👍🏻\r\n💗```****a*bsoft1. 😈> \\!😈\n_",
+"out": "👍🏻\r\n💗```****a*bsoft1. 😈> \\!😈\n",
+"broken": true,
+"marks_only": true,
+"again": "👍🏻\r\n💗```****a*bsoft1. 😈> \\!😈\n"
+},
+{
+"in": "Ω\t?—https://x.com/a_b*c***__www.x.y/_z_hold you__~~~1. <b>…)?:\"a*b\n_*b_:* 'Ω``😈 ??___\r\n<b>",
+"out": "Ω\t?—https://x.com/a_b*c***__www.x.y/_z_hold you~~~1. <b>…)?:\"a*b\n_*b*_: 'Ω``😈 ??\r\n<b>",
+"broken": true,
+"marks_only": true,
+"again": "Ω\t?—https://x.com/a_b*c***__www.x.y/_z_hold you~~~1. <b>…)?:\"a*b\n_*b*_: 'Ω``😈 ??\r\n<b>"
+},
+{
+"in": " b,* - ```*\ta> www.x.y/_z_(soft Ω> ٣_~~~<https://q.r/s_t>www.x.y/_z_a'?🎀**😈\n😈`Ω",
+"out": " b, - ```\ta> www.x.y/_z_(soft Ω> ٣~~~<https://q.r/s_t>www.x.y/_z_a'?🎀**😈\n😈`Ω",
+"broken": true,
+"marks_only": true,
+"again": " b, - ```\ta> www.x.y/_z_(soft Ω> ٣~~~<https://q.r/s_t>www.x.y/_z_a'?🎀**😈\n😈`Ω"
+},
+{
+"in": "www.x.y/_z_snake_case [x](https://a.b/c_d)hold you<https://q.r/s_t>___ snake_case2 * 3www.x.y/_z_١٢)`soft\r\n__💗—___💗é___—www.x.y/_z_",
+"out": "www.x.y/_z_snake_case [x](https://a.b/c_d)hold you<https://q.r/s_t> snake_case2 * 3www.x.y/_z_١٢)`soft\r\n__💗—__💗é—www.x.y/_z_",
+"broken": true,
+"marks_only": true,
+"again": "www.x.y/_z_snake_case [x](https://a.b/c_d)hold you<https://q.r/s_t> snake_case2 * 3www.x.y/_z_١٢)`soft\r\n__💗—__💗é—www.x.y/_z_"
+},
+{
+"in": "__))b* *'___ hold you🌸,---* \u000b<b>.\t~bhttps://x.com/a_b*c)https://x.com/a_b*c",
+"out": "__))b *'*__ hold you🌸,--- \u000b<b>.\t~bhttps://x.com/a_b*c)https://x.com/a_b*c",
+"broken": true,
+"marks_only": true,
+"again": "__))b *'*__ hold you🌸,--- \u000b<b>.\t~bhttps://x.com/a_b*c)https://x.com/a_b*c"
+},
+{
+"in": "`*__*!_*Ω\u001c　🌸 👍🏻١٢)> )ßhttps://x.com/a_b*c__hold youa(a—****`)__💗 \\a~`",
+"out": "`*__*!_*Ω\u001c　🌸 👍🏻١٢)> )ßhttps://x.com/a_b*c__hold youa(a—****`)__💗 \\a~`__",
+"broken": true,
+"marks_only": true,
+"again": "`*__*!_*Ω\u001c　🌸 👍🏻١٢)> )ßhttps://x.com/a_b*c__hold youa(a—****`)__💗 \\a~`__"
+},
+{
+"in": "> 🎀\u001ca\u001c___*snake_casesoft[x](https://a.b/c_d)🎀~~~\\👍🏻\n\n😈 \u000b,www.x.y/_z_ \n' ~~~soft,\u000b?* ***soft　",
+"out": "> 🎀\u001ca\u001c___*snake_casesoft[x](https://a.b/c_d)🎀~~~\\👍🏻*___\n\n😈 \u000b,www.x.y/_z_ \n' ~~~soft,\u000b? ***soft***　",
+"broken": true,
+"marks_only": true,
+"again": "> 🎀\u001ca\u001c___*snake_casesoft[x](https://a.b/c_d)🎀~~~\\👍🏻*___\n\n😈 \u000b,www.x.y/_z_ \n' ~~~soft,\u000b? ***soft***　"
+},
+{
+"in": "__…😈",
+"out": "__…😈__",
+"broken": true,
+"marks_only": true,
+"again": "__…😈__"
+},
+{
+"in": "٣https://x.com/a_b*c\nwww.x.y/_z_b١٢)# ***[x](https://a.b/c_d)https://x.com/a_b*ca\"\t 1. ( a*b😈~~~😈\u001c1. ß\u001c,",
+"out": "٣https://x.com/a_b*c\nwww.x.y/_z_b١٢)# ***[x](https://a.b/c_d)https://x.com/a_b*ca\"\t 1. ( a*b😈~~~😈***\u001c1. ß\u001c,",
+"broken": true,
+"marks_only": true,
+"again": "٣https://x.com/a_b*c\nwww.x.y/_z_b١٢)# ***[x](https://a.b/c_d)https://x.com/a_b*ca\"\t 1. ( a*b😈~~~😈***\u001c1. ß\u001c,"
+},
+{
+"in": "…a*b``\"😈a*b👍🏻_* 2 * 3👍🏻a*b`",
+"out": "…a*b``\"😈a*b👍🏻_ 2 * 3👍🏻a*b`_",
+"broken": true,
+"marks_only": true,
+"again": "…a*b``\"😈a*b👍🏻 2 * 3👍🏻a*b`"
+},
+{
+"in": "٣'[x](https://a.b/c_d)١٢)___1. *_<b>__\r\n*_soft*_　# a*b\n\n <https://q.r/s_t>soft\r\n___👍🏻***  💗Ω```* ~`soft",
+"out": "٣'[x](https://a.b/c_d)١٢)___1. **___<b>\r\n*_soft_*　# a*b\n\n <https://q.r/s_t>soft\r\n___👍🏻  💗Ω``` ~`soft___",
+"broken": true,
+"marks_only": true,
+"again": "٣'[x](https://a.b/c_d)١٢)___1. ****___<b>\r\n*_soft_*　# a*b\n\n <https://q.r/s_t>soft\r\n___👍🏻  💗Ω``` ~`soft___"
+},
+{
+"in": "# !`?# ```—… .é```~~~***a*b\r\n🌸** (hold you\t \u001cwww.x.y/_z_",
+"out": "# !`?# ```—… .é```~~~***a*b***\r\n🌸 (hold you\t \u001cwww.x.y/_z_",
+"broken": true,
+"marks_only": true,
+"again": "# !`?# ```—… .é```~~~***a*b***\r\n🌸 (hold you\t \u001cwww.x.y/_z_"
+},
+{
+"in": "2 * 3ba*b: ***\u000b:__https://x.com/a_b*c\n``****a*_)softé  ~~<https://q.r/s_t>\\<b>___- \r\n# soft_\u001c_*",
+"out": "2 * 3ba*b: ***\u000b:__https://x.com/a_b*c\n``****a_)softé  ~~<https://q.r/s_t>\\<b>___- \r\n# soft\u001c__",
+"broken": true,
+"marks_only": true,
+"again": "2 * 3ba*b: ***\u000b:__https://x.com/a_b*c\n``****a)softé  ~~<https://q.r/s_t>\\<b>__- \r\n# soft\u001c"
+},
+{
+"in": "ß' www.x.y/_z___🌸***　 🎀٣ www.x.y/_z_\n- soft …~```Ω😈~__ab🎀https://x.com/a_b*c!~",
+"out": "ß' www.x.y/_z___🌸***　 🎀٣ www.x.y/_z_\n- soft …~```Ω😈~__ab🎀https://x.com/a_b*c!~__",
+"broken": true,
+"marks_only": false,
+"again": "ß' www.x.y/_z___🌸***　 🎀٣ www.x.y/_z_\n- soft …~```Ω😈~__ab🎀https://x.com/a_b*c!~____"
+},
+{
+"in": "---> www.x.y/_z_",
+"out": "---> www.x.y/_z_",
+"broken": false,
+"marks_only": false,
+"again": "---> www.x.y/_z_"
+},
+{
+"in": "https://x.com/a_b*csnake_casesoft)``****___\n_",
+"out": "https://x.com/a_b*csnake_casesoft)``****\n",
+"broken": true,
+"marks_only": true,
+"again": "https://x.com/a_b*csnake_casesoft)``****\n"
+},
+{
+"in": "~ https://x.com/a_b*c\u001c2 * 3—(😈--- ?(``!'",
+"out": "~ https://x.com/a_b*c\u001c2 * 3—(😈--- ?(``!'",
+"broken": false,
+"marks_only": false,
+"again": "~ https://x.com/a_b*c\u001c2 * 3—(😈--- ?(``!'"
+},
+{
+"in": " 　🌸 <https://q.r/s_t>_ß\"__:`www.x.y/_z_ _**a*b<https://q.r/s_t>",
+"out": " 　🌸 <https://q.r/s_t>_ß\"_:`www.x.y/_z_ _**a*b<https://q.r/s_t>**_",
+"broken": true,
+"marks_only": true,
+"again": " 　🌸 <https://q.r/s_t>_ß\"_:`www.x.y/_z_ _**a*b<https://q.r/s_t>**_"
+},
+{
+"in": " ___1. # 2 * 3!<https://q.r/s_t>\n\n- ßsnake_case(…\\\u001c.2 * 3 ```١٢)",
+"out": " ___1. # 2 * 3!<https://q.r/s_t>___\n\n- ßsnake_case(…\\\u001c.2 * 3 ```١٢)",
+"broken": true,
+"marks_only": true,
+"again": " ___1. # 2 * 3!<https://q.r/s_t>___\n\n- ßsnake_case(…\\\u001c.2 * 3 ```١٢)"
+},
+{
+"in": "':www.x.y/_z_**~****a:\r\n<b>١٢)٣\u001c``",
+"out": "':www.x.y/_z_**~****a:\r\n<b>١٢)٣\u001c``",
+"broken": false,
+"marks_only": false,
+"again": "':www.x.y/_z_**~****a:\r\n<b>١٢)٣\u001c``"
+},
+{
+"in": "'---\r\n_*٣'(ß hold you?\r\nsoft—***# *_```\tΩ..\u001c snake_case~2 * 3***soft\"💗",
+"out": "'---\r\n_*٣'(ß hold you?\r\nsoft—*# **_```\tΩ..\u001c snake_case~2 * 3***soft\"💗",
+"broken": true,
+"marks_only": true,
+"again": "'---\r\n_*٣'(ß hold you?\r\nsoft—*# ****_```\tΩ..\u001c snake_case~2 * 3***soft\"💗"
+},
+{
+"in": "🎀🌸Ω?https://x.com/a_b*cß,2 * 3*_\n١٢)  ?\"　—__\u001c_*٣éΩ:*_",
+"out": "🎀🌸Ω?https://x.com/a_b*cß,2 * 3\n١٢)  ?\"　—\u001c_*٣éΩ:*_",
+"broken": true,
+"marks_only": true,
+"again": "🎀🌸Ω?https://x.com/a_b*cß,2 * 3\n١٢)  ?\"　—\u001c_*٣éΩ:*_"
+},
+{
+"in": "ß_****__#  hold youaé٣\\💗١٢)****?):, ß—```# ",
+"out": "ß****#  hold youaé٣\\💗١٢)****?):, ß—```# ",
+"broken": true,
+"marks_only": true,
+"again": "ß****#  hold youaé٣\\💗١٢)****?):, ß—```# "
+},
+{
+"in": "?)٣# _b",
+"out": "?)٣# _b_",
+"broken": true,
+"marks_only": true,
+"again": "?)٣# _b_"
+},
+{
+"in": "~…- \r\n*_",
+"out": "~…- \r\n**",
+"broken": true,
+"marks_only": true,
+"again": "~…- \r\n"
+},
+{
+"in": "2 * 3\n_*—:`\n\n****(?1. soft'?(*Ω_~~~—Ω_____\\!ß~~~",
+"out": "2 * 3\n_*—:`*_\n\n****(?1. soft'?(*Ω~~~—Ω_____\\!ß~~~*",
+"broken": true,
+"marks_only": true,
+"again": "2 * 3\n_*—:`*_\n\n****(?1. soft'?(*Ω~~~—Ω_____\\!ß~~~*"
+},
+{
+"in": "hold you👍🏻\n\n# __1. *_> <https://q.r/s_t>*_(__2 * 3___- _~*_\\\n\t)1. !—?",
+"out": "hold you👍🏻\n\n# __1. *_> <https://q.r/s_t>_*__*_(__2 * 3___- _~_*_\\\n\t)1. !—?_",
+"broken": true,
+"marks_only": true,
+"again": "hold you👍🏻\n\n# __1. *_> <https://q.r/s_t>_*__*_(__2 * 3___- _~_*_\\\n\t)1. !—?_"
+},
+{
+"in": "\nΩ# ---é2 * 3# [x](https://a.b/c_d)1. \"[x](https://a.b/c_d)\u000b___*******?\u000bé*😈 \u000b\t _*\\__\"😈****<b>\n\n\u000b\n\n",
+"out": "\nΩ# ---é2 * 3# [x](https://a.b/c_d)1. \"[x](https://a.b/c_d)\u000b___*******?\u000bé😈___ \u000b\t _*\\_*_\"😈****<b>\n\n\u000b\n\n",
+"broken": true,
+"marks_only": true,
+"again": "\nΩ# ---é2 * 3# [x](https://a.b/c_d)1. \"[x](https://a.b/c_d)\u000b___*******?\u000bé😈___ \u000b\t _*\\_*_\"😈****<b>\n\n\u000b\n\n"
+},
+{
+"in": "🌸 '**,",
+"out": "🌸 '**,**",
+"broken": true,
+"marks_only": true,
+"again": "🌸 '**,**"
+},
+{
+"in": "Ωwww.x.y/_z_- # éba👍🏻**'*🌸.\r\n🎀\u001c\n[x](https://a.b/c_d)___<https://q.r/s_t>soft``` ?__\nsnake_case[x](https://a.b/c_d)**\u000bsnake_case",
+"out": "Ωwww.x.y/_z_- # éba👍🏻**'*🌸.\r\n🎀***\u001c\n[x](https://a.b/c_d)___<https://q.r/s_t>soft``` ?__\nsnake_case[x](https://a.b/c_d)\u000bsnake_case_",
+"broken": true,
+"marks_only": true,
+"again": "Ωwww.x.y/_z_- # éba👍🏻**'*🌸.\r\n🎀***\u001c\n[x](https://a.b/c_d)___<https://q.r/s_t>soft``` ?__\nsnake_case[x](https://a.b/c_d)\u000bsnake_case_"
+},
+{
+"in": ",'2 * 3hold youß<https://q.r/s_t>\\_*snake_case<b>soft\u000b~~~",
+"out": ",'2 * 3hold youß<https://q.r/s_t>\\_*snake_case<b>soft*\u000b~~~",
+"broken": true,
+"marks_only": true,
+"again": ",'2 * 3hold youß<https://q.r/s_t>\\_*snake_case<b>soft*\u000b~~~"
+},
+{
+"in": " 💗1. snake_case[x](https://a.b/c_d)hold you🌸\\ ---****__🌸- (",
+"out": " 💗1. snake_case[x](https://a.b/c_d)hold you🌸\\ ---****__🌸- (__",
+"broken": true,
+"marks_only": true,
+"again": " 💗1. snake_case[x](https://a.b/c_d)hold you🌸\\ ---****__🌸- (__"
+},
+{
+"in": "　.b*_snake_case*_~~~:\r\n",
+"out": "　.b_snake_case_~~~:\r\n",
+"broken": true,
+"marks_only": true,
+"again": "　.b_snake_case~~~:\r\n"
+},
+{
+"in": "\\ \n\n😈<https://q.r/s_t>softhttps://x.com/a_b*c\u000b",
+"out": "\\ \n\n😈<https://q.r/s_t>softhttps://x.com/a_b*c\u000b",
+"broken": false,
+"marks_only": false,
+"again": "\\ \n\n😈<https://q.r/s_t>softhttps://x.com/a_b*c\u000b"
+},
+{
+"in": "1. :a*b```١٢)<https://q.r/s_t>*_www.x.y/_z_https://x.com/a_b*c**\u000b\u000b``—! ~~~~👍🏻 snake_casehold you",
+"out": "1. :a*b```١٢)<https://q.r/s_t>*_www.x.y/_z_https://x.com/a_b*c**_*\u000b\u000b``—! ~~~~👍🏻 snake_casehold you",
+"broken": true,
+"marks_only": false,
+"again": "1. :a*b```١٢)<https://q.r/s_t>*_www.x.y/_z_https://x.com/a_b*c**_*_*\u000b\u000b``—! ~~~~👍🏻 snake_casehold you"
+},
+{
+"in": "1. <b>👍🏻\"ß,---* snake_caseΩ<https://q.r/s_t>___!",
+"out": "1. <b>👍🏻\"ß,--- snake_caseΩ<https://q.r/s_t>___!___",
+"broken": true,
+"marks_only": true,
+"again": "1. <b>👍🏻\"ß,--- snake_caseΩ<https://q.r/s_t>___!___"
+},
+{
+"in": " 1. - soft___ß.asofta*bhttps://x.com/a_b*c ٣b<b>💗 ```__https://x.com/a_b*c \"🌸 ?a*b___)\u000b___ ",
+"out": " 1. - softß.asofta*bhttps://x.com/a_b*c ٣b<b>💗 ```__https://x.com/a_b*c \"🌸 ?a*b__)\u000b___ ",
+"broken": true,
+"marks_only": true,
+"again": " 1. - softß.asofta*bhttps://x.com/a_b*c ٣b<b>💗 ```__https://x.com/a_b*c \"🌸 ?a*b__)\u000b___ "
+},
+{
+"in": "1. .)soft١٢)_*\t?hold youΩ'~~~2 * 3- ()🎀　*(~~~\n\n_*,**soft[x](https://a.b/c_d)* 👍🏻é****…a.",
+"out": "1. .)soft١٢)_\t?hold youΩ'~~~2 * 3- ()🎀　*(~~~*_\n\n_*,**soft[x](https://a.b/c_d)*** 👍🏻é****…a._",
+"broken": true,
+"marks_only": true,
+"again": "1. .)soft١٢)\t?hold youΩ'~~~2 * 3- ()🎀　*(~~~*\n\n_*,**soft[x](https://a.b/c_d)*** 👍🏻é****…a._"
+},
+{
+"in": "　\u000b*# \ta\n ****",
+"out": "　\u000b*# \ta*\n ****",
+"broken": true,
+"marks_only": true,
+"again": "　\u000b*# \ta*\n ****"
+},
+{
+"in": "a١٢)?_…``a?1. é_*a*b,__\n\n\u000b'*\t__.`:snake_case👍🏻 ٣",
+"out": "a١٢)?_…``a?1. é_*a*b,*\n\n\u000b'\t__.`:snake_case👍🏻 ٣__",
+"broken": true,
+"marks_only": true,
+"again": "a١٢)?_…``a?1. é_*a*b,*\n\n\u000b'\t__.`:snake_case👍🏻 ٣__"
+},
+{
+"in": "\"___``!!\u001céhold you~)``١٢)a*b\\1. **!a*****　`- \u000bhold you'(",
+"out": "\"___``!!\u001céhold you~)``١٢)a*b\\1. **!a*****　`- \u000bhold you'(**___",
+"broken": true,
+"marks_only": true,
+"again": "\"___``!!\u001céhold you~)``١٢)a*b\\1. **!a*****　`- \u000bhold you'(**___"
+},
+{
+"in": "~٣)　*_`\\😈\u000b)😈snake_case—a💗\n\n🎀,[x](https://a.b/c_d)(****\n\"\r\n",
+"out": "~٣)　*_`\\😈\u000b)😈snake_case—a💗_*\n\n🎀,[x](https://a.b/c_d)(****\n\"\r\n",
+"broken": true,
+"marks_only": true,
+"again": "~٣)　*_`\\😈\u000b)😈snake_case—a💗_*\n\n🎀,[x](https://a.b/c_d)(****\n\"\r\n"
+},
+{
+"in": " ``\n[x](https://a.b/c_d)`:<b>\u001c ,ba*b😈—\n****_)",
+"out": " ``\n[x](https://a.b/c_d)`:<b>\u001c ,ba*b😈—\n****_)_",
+"broken": true,
+"marks_only": true,
+"again": " ``\n[x](https://a.b/c_d)`:<b>\u001c ,ba*b😈—\n****_)_"
+},
+{
+"in": "🌸١٢)\"a--- - 🌸soft,\u001c2 * 3aa# \n\n　# ",
+"out": "🌸١٢)\"a--- - 🌸soft,\u001c2 * 3aa# \n\n　# ",
+"broken": false,
+"marks_only": false,
+"again": "🌸١٢)\"a--- - 🌸soft,\u001c2 * 3aa# \n\n　# "
+},
+{
+"in": "- ```:",
+"out": "- ```:",
+"broken": false,
+"marks_only": false,
+"again": "- ```:"
+},
+{
+"in": "\r\n# :🌸~　١٢)😈___- <b>--- ,_*💗<https://q.r/s_t>a💗\r\n…\n💗__* 1. ",
+"out": "\r\n# :🌸~　١٢)😈___- <b>--- ,___*💗*<https://q.r/s_t>a💗\r\n…\n💗__ 1.__ ",
+"broken": true,
+"marks_only": true,
+"again": "\r\n# :🌸~　١٢)😈___- <b>--- ,___*💗*<https://q.r/s_t>a💗\r\n…\n💗 1. "
+},
+{
+"in": "\u000b) a*b٣٣* \n\n```hold you****2 * 3<https://q.r/s_t>www.x.y/_z_ ``soft****```a*b٣?~😈<b> ```~~~***[x](https://a.b/c_d)) ",
+"out": "\u000b) a*b٣٣ \n\n```hold you****2 * 3<https://q.r/s_t>www.x.y/_z_ ``soft****```a*b٣?~😈<b> ```~~~***[x](https://a.b/c_d)) ",
+"broken": true,
+"marks_only": true,
+"again": "\u000b) a*b٣٣ \n\n```hold you****2 * 3<https://q.r/s_t>www.x.y/_z_ ``soft****```a*b٣?~😈<b> ```~~~***[x](https://a.b/c_d)) "
+},
+{
+"in": "\"\r\n\t",
+"out": "\"\r\n\t",
+"broken": false,
+"marks_only": false,
+"again": "\"\r\n\t"
+},
+{
+"in": "٣é",
+"out": "٣é",
+"broken": false,
+"marks_only": false,
+"again": "٣é"
+},
+{
+"in": "```***…snake_case*…_*🎀> (.—Ω> a*b*- <b>—'😈snake_case١٢)—```",
+"out": "```***…snake_case*…_*🎀> (.—Ω> a*b*- <b>—'😈snake_case١٢)—```",
+"broken": false,
+"marks_only": false,
+"again": "```***…snake_case*…_*🎀> (.—Ω> a*b*- <b>—'😈snake_case١٢)—```"
+},
+{
+"in": "é😈",
+"out": "é😈",
+"broken": false,
+"marks_only": false,
+"again": "é😈"
+},
+{
+"in": "🎀,* ~2 * 3# 🎀2 * 3__Ωa…💗hold you🌸- 　(٣# a* - …[x](https://a.b/c_d)",
+"out": "🎀, ~2 * 3# 🎀2 * 3__Ωa…💗hold you🌸- 　(٣# a - …[x](https://a.b/c_d)",
+"broken": true,
+"marks_only": true,
+"again": "🎀, ~2 * 3# 🎀2 * 3__Ωa…💗hold you🌸- 　(٣# a - …[x](https://a.b/c_d)"
+},
+{
+"in": "2 * 3\u000b# \u000b`[x](https://a.b/c_d)٣\n\n?*_snake_case🎀\u001c\u001c* ****٣<b>b١٢)\\a*b\t'( \u000b> ",
+"out": "2 * 3\u000b# \u000b`[x](https://a.b/c_d)٣\n\n?*_snake_case🎀_*\u001c\u001c* ****٣<b>b١٢)\\a*b\t'( \u000b> ",
+"broken": true,
+"marks_only": true,
+"again": "2 * 3\u000b# \u000b`[x](https://a.b/c_d)٣\n\n?*_snake_case🎀_*\u001c\u001c* ****٣<b>b١٢)\\a*b\t'( \u000b> "
+},
+{
+"in": "[x](https://a.b/c_d)* __**snake_case```…soft *",
+"out": "[x](https://a.b/c_d) __**snake_case```…soft **__",
+"broken": true,
+"marks_only": true,
+"again": "[x](https://a.b/c_d) __**snake_case```…soft ******__"
+},
+{
+"in": "👍🏻b1. 💗\u001c<b>",
+"out": "👍🏻b1. 💗\u001c<b>",
+"broken": false,
+"marks_only": false,
+"again": "👍🏻b1. 💗\u001c<b>"
+},
+{
+"in": "<https://q.r/s_t> aa*b",
+"out": "<https://q.r/s_t> aa*b",
+"broken": false,
+"marks_only": false,
+"again": "<https://q.r/s_t> aa*b"
+},
+{
+"in": "?…\n😈(ß:\né*_https://x.com/a_b*c\n\n# b<b>?\t``****> a<https://q.r/s_t>\\١٢)___<https://q.r/s_t>_  ",
+"out": "?…\n😈(ß:\né_https://x.com/a_b*c_\n\n# b<b>?\t``****> a<https://q.r/s_t>\\١٢)___<https://q.r/s_t>___  ",
+"broken": true,
+"marks_only": false,
+"again": "?…\n😈(ß:\né_https://x.com/a_b*c_\n\n# b<b>?\t``****> a<https://q.r/s_t>\\١٢)___<https://q.r/s_t>___  "
+},
+{
+"in": "ß,a",
+"out": "ß,a",
+"broken": false,
+"marks_only": false,
+"again": "ß,a"
+},
+{
+"in": "__#  🎀",
+"out": "__#  🎀__",
+"broken": true,
+"marks_only": true,
+"again": "__#  🎀__"
+},
+{
+"in": "\r\n_<b>—__!---?a*b  1. ****\"__- _*',é\u001c😈\n\n😈",
+"out": "\r\n_<b>—_!---?a*b  1. ****\"__- _*',é\u001c😈*___\n\n😈",
+"broken": true,
+"marks_only": true,
+"again": "\r\n_<b>—_!---?a*b  1. ****\"__- _*',é\u001c😈*___\n\n😈"
+},
+{
+"in": "#  :___*_'?: ß\u001c,",
+"out": "#  :___**___'?: ß\u001c,",
+"broken": true,
+"marks_only": true,
+"again": "#  :___****___'?: ß\u001c,"
+},
+{
+"in": "\n　a2 * 3ba*b***soft*# !٣* <https://q.r/s_t>[x](https://a.b/c_d)b💗__",
+"out": "\n　a2 * 3ba*b***soft# !٣ <https://q.r/s_t>[x](https://a.b/c_d)b💗",
+"broken": true,
+"marks_only": true,
+"again": "\n　a2 * 3ba*b***soft# !٣ <https://q.r/s_t>[x](https://a.b/c_d)b💗"
+},
+{
+"in": "<https://q.r/s_t>hold you*!Ωb~💗___—🎀\r\n``\t<https://q.r/s_t>1. # ahold you",
+"out": "<https://q.r/s_t>hold you!Ωb~💗___—🎀\r\n``\t<https://q.r/s_t>1. # ahold you___",
+"broken": true,
+"marks_only": true,
+"again": "<https://q.r/s_t>hold you!Ωb~💗___—🎀\r\n``\t<https://q.r/s_t>1. # ahold you___"
+},
+{
+"in": "- 🎀👍🏻é asnake_case__www.x.y/_z_*`)* ",
+"out": "- 🎀👍🏻é asnake_case__www.x.y/_z_*`) ",
+"broken": true,
+"marks_only": true,
+"again": "- 🎀👍🏻é asnake_case__www.x.y/_z_*`) "
+},
+{
+"in": "👍🏻__``\n<https://q.r/s_t>\"٣https://x.com/a_b*c",
+"out": "👍🏻__``\n<https://q.r/s_t>\"٣https://x.com/a_b*c__",
+"broken": true,
+"marks_only": false,
+"again": "👍🏻__``\n<https://q.r/s_t>\"٣https://x.com/a_b*c____"
+},
+{
+"in": " 'ß\r\n😈* :_\r\n\"١٢)_# ~---?\né\u000b👍🏻- (---'\r\n ?\\",
+"out": " 'ß\r\n😈 :\r\n\"١٢)_# ~---?\né\u000b👍🏻_- (---'\r\n ?\\",
+"broken": true,
+"marks_only": true,
+"again": " 'ß\r\n😈 :\r\n\"١٢)_# ~---?\né\u000b👍🏻_- (---'\r\n ?\\"
+},
+{
+"in": "~🎀[x](https://a.b/c_d)'---?```\n.*  ß😈b .<b>",
+"out": "~🎀[x](https://a.b/c_d)'---?```\n.  ß😈b .<b>",
+"broken": true,
+"marks_only": true,
+"again": "~🎀[x](https://a.b/c_d)'---?```\n.  ß😈b .<b>"
+},
+{
+"in": "[x](https://a.b/c_d)\n\n!<https://q.r/s_t>~~~　~a 🎀https://x.com/a_b*cé**!?_😈\n****~~~😈**ß\u000b",
+"out": "[x](https://a.b/c_d)\n\n!<https://q.r/s_t>~~~　~a 🎀https://x.com/a_b*cé**!?_😈\n****~~~😈**ß**\u000b",
+"broken": true,
+"marks_only": true,
+"again": "[x](https://a.b/c_d)\n\n!<https://q.r/s_t>~~~　~a 🎀https://x.com/a_b*cé**!?_😈\n****~~~😈**ß**\u000b"
+},
+{
+"in": "<https://q.r/s_t> \n💗'(—`",
+"out": "<https://q.r/s_t> \n💗'(—`",
+"broken": false,
+"marks_only": false,
+"again": "<https://q.r/s_t> \n💗'(—`"
+},
+{
+"in": "\u001c_[x](https://a.b/c_d)\u001c—\u001c\n\n*_😈Ω> ~~~)> __```١٢)\u000b*  💗hold you2 * 3***1. ? \na\r\n__a*b",
+"out": "\u001c_[x](https://a.b/c_d)\u001c—_\u001c\n\n*_😈Ω> ~~~)> __```١٢)___*\u000b*  💗hold you2 * 3***1. ? \na\r\n__a*b__",
+"broken": true,
+"marks_only": true,
+"again": "\u001c_[x](https://a.b/c_d)\u001c—_\u001c\n\n*_😈Ω> ~~~)> __```١٢)___*\u000b*  💗hold you2 * 3***1. ? \na\r\n__a*b__"
+},
+{
+"in": "<https://q.r/s_t>🎀`_*👍🏻a\"<https://q.r/s_t>1. *_a1.  `🌸hold youé١٢)# hold you___'https://x.com/a_b*c``<b>٣ *1. hold you# \r\n<b>\"",
+"out": "<https://q.r/s_t>🎀`_*👍🏻a\"<https://q.r/s_t>1. *_a1.  `🌸hold youé١٢)# hold you'https://x.com/a_b*c``<b>٣ *1. hold you# \r\n<b>\"*",
+"broken": true,
+"marks_only": true,
+"again": "<https://q.r/s_t>🎀`_*👍🏻a\"<https://q.r/s_t>1. *_a1.  `🌸hold youé١٢)# hold you'https://x.com/a_b*c``<b>٣ *1. hold you# \r\n<b>\"*"
+},
+{
+"in": ":soft``\r\n\n\n~``\\****١٢)soft www.x.y/_z_\t　",
+"out": ":soft``\r\n\n\n~``\\*١٢)soft www.x.y/_z_\t　",
+"broken": true,
+"marks_only": true,
+"again": ":soft``\r\n\n\n~``\\*١٢)soft www.x.y/_z_\t　"
+},
+{
+"in": "hold you🎀hold you\r\n~~~<b>https://x.com/a_b*cΩ2 * 3b\r\n- * éhold you)*_*(1. 1. (",
+"out": "hold you🎀hold you\r\n~~~<b>https://x.com/a_b*cΩ2 * 3b\r\n- * éhold you)*_*(1. 1. (",
+"broken": false,
+"marks_only": false,
+"again": "hold you🎀hold you\r\n~~~<b>https://x.com/a_b*cΩ2 * 3b\r\n- * éhold you)*_*(1. 1. ("
+},
+{
+"in": "١٢)<https://q.r/s_t>snake_case- …https://x.com/a_b*c((1.  www.x.y/_z_ ``> 💗\nΩ",
+"out": "١٢)<https://q.r/s_t>snake_case- …https://x.com/a_b*c((1.  www.x.y/_z_ ``> 💗\nΩ",
+"broken": false,
+"marks_only": false,
+"again": "١٢)<https://q.r/s_t>snake_case- …https://x.com/a_b*c((1.  www.x.y/_z_ ``> 💗\nΩ"
+},
+{
+"in": "> aßsoft\n***a\"👍🏻a*b__'\n\n*_[x](https://a.b/c_d)",
+"out": "> aßsoft\n***a\"👍🏻a*b'***\n\n*_[x](https://a.b/c_d)_*",
+"broken": true,
+"marks_only": true,
+"again": "> aßsoft\n***a\"👍🏻a*b'***\n\n*_[x](https://a.b/c_d)_*"
+},
+{
+"in": "---٣soft?",
+"out": "---٣soft?",
+"broken": false,
+"marks_only": false,
+"again": "---٣soft?"
+}
+]
+}

@@ -2142,8 +2142,17 @@ async function sendPlayback(
 
 // 🚩 flag the stream that's playing, or the last one (for message_id when given). where you were
 // listening goes with it, so the rig knows which sentence it was.
+// 🚩 A-VOICE-REPORT · her 🚩 says what went wrong: kinds ['intrusion'] · ['cut_short'] · both · ['other'] (+ the take,
+// when the page knows it: else the rig names the sentence playing at her 🚩) · the earbuds and the trail say none
 export const flagPetalVoice = async (
-	o: { token?: string; message_id?: string; note?: string; via?: string } = {}
+	o: {
+		token?: string;
+		message_id?: string;
+		note?: string;
+		via?: string;
+		kinds?: ('intrusion' | 'cut_short' | 'other')[];
+		take?: number;
+	} = {}
 ): Promise<FlagResult> => {
 	let trace: string | null | undefined, at: number | null = null, token = o.token;
 	const a = active && active.began === 'stream' ? active : null;
@@ -2168,7 +2177,9 @@ export const flagPetalVoice = async (
 			at_s: at,
 			note: o.note,
 			via: o.via ?? 'button',
-			thread: voiceSteps() // 🧵 A47 · her voice's last transitions ride along (ids and numbers only)
+			thread: voiceSteps(), // 🧵 A47 · her voice's last transitions ride along (ids and numbers only)
+			...(o.kinds?.length ? { kinds: o.kinds } : {}),
+			...(Number.isInteger(o.take) && (o.take as number) >= 0 ? { take: o.take } : {})
 		})
 	}).catch(() => null);
 	if (!res) return { ok: false, error: 'the rig is out of reach' };

@@ -1,6 +1,7 @@
 """🧪 petal-regression · a stand-in model behind OWUI (OpenAI-compatible, vLLM-shaped where it matters)
 
 her message picks a script by a marker: [[single]] [[long]] [[rich]] [[tags]] [[pick]] [[echo]] [[think]] [[fail=500]]
+[[broken]] (A-BLOOM: marks left open, for the ✂️) · [[tilde]] (A-BLOOM: lines opening with a lone ~)
 [[slowright=N]] (a pick's second side written N times slower) · [[pickrich]] (a pick's sides in her prose, as [[rich]]
 writes it) · [[pace=N]] ms between chunks. a pick's turn is asked
 twice: the first ask gets the left words, the second the right. a task (any X-Petal-Kind, or a non-streamed ask of
@@ -226,6 +227,10 @@ SCRIPTS = {
     # the page's text pieces, each word its own fade-in piece while it's written), three sentences a paragraph · each
     # sentence opens on its own word and closes on another (the trail's checks find a sentence's words by them)
     'rich': [prose(w) + ('\n\n' if i % 3 == 2 else '') for i, w in enumerate(RICH)],
+    # ✂️ A-BLOOM · her marks left open (the shape of her dec 20 events): the ✂️ mends them into a copy
+    'broken': ['**_I keep you close_** and **_hold you through the night\n\nand then *the garden sleeps.'],
+    # 🌸 A-BLOOM · the tilde wave: lines that open with a lone ~ show their marks · ~~double~~ and ~~~ fences unchanged
+    'tilde': ['~a *soft* wave~\n\n~**held**~ 🎀\n\n~a `*code*` c~\n\n~~gone~~'],
 }
 turns: dict[str, int] = {}
 MODELS = [{'id': 'stub', 'object': 'model', 'owned_by': 'stand-in', 'created': 0, 'max_model_len': 32768},
@@ -256,7 +261,7 @@ def script(last: str, body: dict) -> tuple[list[str], float]:
         return [f'echo system={sha12(system)} n={len(msgs)} roles={roles} '
                 f'thinking={(body.get("chat_template_kwargs") or {}).get("enable_thinking")} '
                 f'max={body.get("max_tokens")} seed={body.get("seed")} temp={body.get("temperature")}'], pace
-    for name in ('single', 'tags', 'long', 'rich'):
+    for name in ('single', 'tags', 'long', 'rich', 'broken', 'tilde'):
         if f'[[{name}]]' in last:
             return SCRIPTS[name], pace
     if '[[pick]]' in last:

@@ -40,6 +40,7 @@
 	import PetalReplay from './PetalReplay.svelte'; // 🔁 A62 · replay this reply on the names she picks
 	import PetalRowMore from './PetalRowMore.svelte'; // 🎀 ROW-TIDY · the ⋯ at the row's end
 	import { placeOf, rowPlaces, SPILL } from '$lib/utils/petal-row';
+	import { mendable, mendReply, marksOnly, stampOf as mendStampOf, wordsOf } from '$lib/utils/petal-mend'; // ✂️ A-MEND
 	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
 	import { stampOf } from '$lib/utils/petal-replay'; // 🔁 A62
 	import PetalPlayButton from './PetalPlayButton.svelte'; // 🔈 the speaker by her name (slices A19 · A19b)
@@ -47,6 +48,7 @@
 	import { mayHoldVoiceTags, voiceShown, voiceTagCounts } from '$lib/utils/petal-voice-tags'; // 🎙️ A51 · her voice by tag
 	import { grew } from '$lib/utils/petal-autoplay'; // 🔈 A37 · her voice as she writes
 	import PetalOrbitMenu from './PetalOrbitMenu.svelte'; // ✧ the menu (slice A11)
+	import PetalVoiceReport from './PetalVoiceReport.svelte'; // 🚩 A-VOICE-REPORT · what went wrong with her voice
 	import {
 		copyToClipboard as _copyToClipboard,
 		approximateToHumanReadable,
@@ -438,21 +440,79 @@
 	});
 	$: if (message.done && petalHeld) petalSeen(true); // her reply is whole: whatever waited parses now
 
-	// 🚩 flag the voice: plants this reply's stream as an incident on the rig
+	// ✂️ A-MEND · Petal's words with broken marks show the ✂️ (only when broken, only once she finished): one tap saves
+	// a copy beside the original with only its marks mended, selected, stamped petal_mend {of, v: 1} (the original
+	// keeps {copy}) · proven marks-only before anything is written (the ledger proves it again) · no thumbs land: the
+	// stamp is the pair, her 👍🏻 and 👎🏻 stay hers · a copy she deletes gives the ✂️ back · read once per wording
+	// (a reply past ~120k characters is never read: one collapsed reply must never hold the page)
+	let mendSeen: [unknown, unknown] | null = null;
+	let mendBroken = false;
+	$: if (message.done && (!mendSeen || mendSeen[0] !== message.content || mendSeen[1] !== message.output)) {
+		mendSeen = [message.content, message.output];
+		const size = (message.content ?? '').length + JSON.stringify(message.output ?? '').length;
+		mendBroken = size < 120000 && mendable({ content: message.content, output: message.output });
+	}
+	$: mendStamp = mendStampOf(message);
+	$: canMend =
+		!readOnly &&
+		!compactPreview &&
+		canBranch &&
+		!pickOpen &&
+		!!message.done &&
+		message.error !== true &&
+		mendBroken &&
+		!mendStamp.of &&
+		!(mendStamp.copy && history.messages?.[mendStamp.copy]);
+	let mending = false;
+	const mendTap = async () => {
+		if (mending || !canMend) return;
+		mending = true;
+		try {
+			const src = history.messages[message.id] ?? message;
+			const made = mendReply(src);
+			const proven =
+				!!made &&
+				marksOnly(wordsOf(src), wordsOf(made)) &&
+				(made.content === undefined || marksOnly(src.content, made.content));
+			if (!made || !proven) {
+				toast.error(`✂️ ${$i18n.t('this mend would touch more than the marks · left as it is')}`);
+				return;
+			}
+			await editMessage(message.id, { ...made, mend: true });
+			toast.success(`✂️ ${$i18n.t('mended~ the copy sits beside the original')}`);
+		} catch (e) {
+			toast.error(`✂️ ${e}`);
+		} finally {
+			mending = false;
+		}
+	};
+
+	// 🚩 flag the voice: plants this reply's stream as an incident on the rig · A-VOICE-REPORT: the 🚩 asks first what
+	// went wrong (😈 intrusion · ✂️ cut short · both · other) and the incident carries it (`kinds`, + the take)
 	let flaggingVoice = false;
-	const flagVoice = async () => {
+	let reportOpen = false;
+	let flagBtn: HTMLButtonElement | null = null;
+	const KIND_WORDS: Record<string, string> = { intrusion: '😈 intrusion', cut_short: '✂️ cut short', other: 'other' };
+	const flagVoice = async (kinds: ('intrusion' | 'cut_short' | 'other')[] = []) => {
 		if (flaggingVoice) return;
 		flaggingVoice = true;
-		const r = await flagPetalVoice({ token: petalToken(), message_id: message.id, via: 'button' });
+		reportOpen = false;
+		const r = await flagPetalVoice({
+			token: petalToken(),
+			message_id: message.id,
+			via: 'button',
+			...(kinds.length ? { kinds } : {})
+		});
 		flaggingVoice = false;
+		const what = kinds.length ? ` · ${kinds.map((k) => KIND_WORDS[k] ?? k).join(' + ')}` : '';
 		// 🎧 A48 · her playback rides with it (sent once the flag landed); a kept incident opens in her voice's diary
 		const ride = r.playback ? ` · her playback (${Math.round(r.playback.seconds)} s) rides with it` : '';
 		const open = r.incident
 			? { action: { label: 'open', onClick: () => petalGoto(`/petal/voice?i=${encodeURIComponent(r.incident ?? '')}`) } }
 			: {};
 		if (!r.ok) toast.error(`🚩 ${r.error ?? 'could not flag the voice'}`);
-		else if (r.planted) toast.success(`🚩 voice incident kept · ${r.incident}${ride}`, open);
-		else toast.success(`🚩 flagged~ she\'ll be kept once she finishes speaking${ride}`);
+		else if (r.planted) toast.success(`🚩 voice incident kept · ${r.incident}${what}${ride}`, open);
+		else toast.success(`🚩 flagged~ she\'ll be kept once she finishes speaking${what}${ride}`);
 		r.playback?.sent.then((p) => {
 			if (!p.ok) toast.error(`🎧 ${p.error ?? 'her playback could not be sent'}`);
 		});
@@ -678,7 +738,36 @@
 		afterFrame(() => landVerdict(annotation, !details));
 	};
 
-	const landVerdict = (annotation: Record<string, unknown>, fromThumb: boolean) => {
+	// 👍🏻 A-BLOOM · her same thumb again takes it back (no stance forced): the thumb goes dark on the tap's own frame,
+	// the note window closes, and the verdict leaves with rating null (its reason and 1–10 with it, her note's words
+	// kept; a pick's 💗 let go too) · a thumb still failing ("tap to try again") is tried again instead · the other
+	// thumb flips as before · a second tap within DOUBLE_TAP_MS is the same tap (a double tap never undoes)
+	const DOUBLE_TAP_MS = 400;
+	let lastThumbTap: { rating: 1 | -1; at: number } | null = null;
+	const thumbTap = (rating: 1 | -1) => {
+		const now = Date.now();
+		if (lastThumbTap?.rating === rating && now - lastThumbTap.at < DOUBLE_TAP_MS) return;
+		lastThumbTap = { rating, at: now };
+		const lit = (thumbRating ?? '').toString() === String(rating);
+		if (lit && thumbMark?.state !== 'failed') return clearThumb(rating);
+		feedbackHandler(rating);
+		afterFrame(() => afterFrame(() => document.getElementById(`message-feedback-${message.id}`)?.scrollIntoView()));
+	};
+	const clearThumb = (was: 1 | -1) => {
+		const before = thumbPending ?? message?.annotation ?? {};
+		const annotation = {
+			...before,
+			rating: null,
+			reason: null,
+			details: null,
+			...((before as Record<string, unknown>)?.petal_pick === true ? { petal_pick: false } : {})
+		};
+		thumbPending = annotation;
+		showRateComment = false;
+		afterFrame(() => landVerdict(annotation, false, was));
+	};
+
+	const landVerdict = (annotation: Record<string, unknown>, fromThumb: boolean, cleared?: 1 | -1) => {
 		if (thumbPending !== annotation) return; // a newer tap carries its own verdict
 		if (fromThumb) showRateComment = true;
 		const messages = createMessagesList(history, message.id);
@@ -717,7 +806,8 @@
 			},
 			askTags: fromThumb && !annotation?.tags && (message?.content ?? '') !== '',
 			thumb: fromThumb, // 💗 A27 · a tap begins a feedback (✍🏻 HUSH-THUMB: Petal's whisper begins with it, live)
-			note: fromThumb && !!message.done // the note window opens with it: the feedback stays open until it closes
+			note: fromThumb && !!message.done, // the note window opens with it: the feedback stays open until it closes
+			...(cleared ? { clear: cleared } : {}) // 👍🏻 A-BLOOM · her thumb taken back
 		});
 
 		const id = message.id;
@@ -1336,6 +1426,28 @@
 									{/if}
 								{/if}
 
+								{#if canMend}
+									<!-- ✂️ A-MEND · only on a reply whose marks are broken: one tap, a mended copy beside it -->
+									<span class="petal-row-act" data-row-act="mend" data-row-in={rowIn('mend')}>
+										<Tooltip content={$i18n.t('✂️ mend the marks · a copy beside it')} placement="bottom">
+											<button
+												aria-label={$i18n.t('Mend the marks')}
+												class="visible petal-mend inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg transition {mending
+													? 'opacity-50'
+													: ''}"
+												disabled={mending}
+												on:click={mendTap}
+											>
+												<span
+													class="text-[0.95rem] leading-none"
+													style="font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif"
+													aria-hidden="true">✂️</span
+												>
+											</button>
+										</Tooltip>
+									</span>
+								{/if}
+
 								<span class="petal-row-act" data-row-act="copy" data-row-in={rowIn('copy')}>
 									<Tooltip content={$i18n.t('Copy')} placement="bottom">
 										<button
@@ -1459,12 +1571,15 @@
 										<Tooltip content={$i18n.t('Flag voice')} placement="bottom">
 											<button
 												aria-label={$i18n.t('Flag voice')}
+												aria-haspopup="dialog"
+												aria-expanded={reportOpen}
+												bind:this={flagBtn}
 												class="{isLastMessage || ($settings?.highContrastMode ?? false)
 													? 'visible'
 													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded-lg dark:hover:text-gray-400 hover:text-gray-600 transition {flaggingVoice
 													? 'opacity-50'
 													: ''}"
-												on:click={flagVoice}
+												on:click={() => (reportOpen = !reportOpen)}
 											>
 												<svg
 													class="size-4"
@@ -1484,6 +1599,14 @@
 											</button>
 										</Tooltip>
 									</span>
+									{#if reportOpen && flagBtn}
+										<PetalVoiceReport
+											anchor={rowIn('flag') === 'more' && moreBtn ? moreBtn : flagBtn}
+											busy={flaggingVoice}
+											on:pick={(e) => flagVoice(e.detail.kinds)}
+											on:close={() => (reportOpen = false)}
+										/>
+									{/if}
 								{/if}
 
 								{#if $user?.role === 'admin' && message.done}
@@ -1772,7 +1895,9 @@
 											<Tooltip
 												content={(thumbRating ?? '').toString() === '1' && thumbMark?.state === 'failed'
 													? $i18n.t('Not saved yet · tap to try again')
-													: $i18n.t('Good Response')}
+													: (thumbRating ?? '').toString() === '1'
+														? $i18n.t('👍🏻 · tap again to take it back')
+														: $i18n.t('Good Response')}
 												placement="bottom"
 											>
 												<button
@@ -1787,14 +1912,7 @@
 														: ''} dark:hover:text-base-400 hover:text-base-600 transition"
 													on:click={(e) => {
 														e.stopPropagation();
-														feedbackHandler(1);
-														afterFrame(() =>
-															afterFrame(() =>
-																document
-																	.getElementById(`message-feedback-${message.id}`)
-																	?.scrollIntoView()
-															)
-														);
+														thumbTap(1); // 👍🏻 A-BLOOM · lit already: taken back
 													}}
 												>
 													<svg
@@ -1835,7 +1953,9 @@
 											<Tooltip
 												content={(thumbRating ?? '').toString() === '-1' && thumbMark?.state === 'failed'
 													? $i18n.t('Not saved yet · tap to try again')
-													: $i18n.t('Bad Response')}
+													: (thumbRating ?? '').toString() === '-1'
+														? $i18n.t('👎🏻 · tap again to take it back')
+														: $i18n.t('Bad Response')}
 												placement="bottom"
 											>
 												<button
@@ -1850,14 +1970,7 @@
 														: ''} dark:hover:text-base-400 hover:text-base-600 transition"
 													on:click={(e) => {
 														e.stopPropagation();
-														feedbackHandler(-1);
-														afterFrame(() =>
-															afterFrame(() =>
-																document
-																	.getElementById(`message-feedback-${message.id}`)
-																	?.scrollIntoView()
-															)
-														);
+														thumbTap(-1); // 👎🏻 A-BLOOM · lit already: taken back
 													}}
 												>
 													<svg

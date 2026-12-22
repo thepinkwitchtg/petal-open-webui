@@ -110,6 +110,7 @@ class Trace:
     at_voice: str | None = None  # the incident's name once the voice has planted it
     clip: dict | None = None  # 🎧 A48 · her playback, sent with her 🚩 (memory only until the voice names the incident)
     auto_tagged: bool = False  # 🛰️ A50 · an incident that flagged itself wears "auto" in her diary (told once)
+    kinds_tagged: set = field(default_factory=set)  # 🚩 A-VOICE-REPORT · the kinds its incident already wears
 
     def rel(self) -> float:
         return round(time.monotonic() - self.t0, 3)
@@ -212,12 +213,43 @@ def thread_steps(raw) -> list[dict] | None:
     return out or None
 
 
-def flag(tr: Trace, at_s, note, via, thread=None) -> dict:
+# 🚩 A-VOICE-REPORT (dec 22) · her 🚩 says what went wrong: 😈 an intrusion (a sound that isn't her line), ✂️ cut short
+# (her line ended before its words did), both, or something else · `kinds` in this order, never empty when given
+REPORT_KINDS = ("intrusion", "cut_short", "other")
+KIND_TAGS = {"intrusion": "intrusion", "cut_short": "cut short", "other": "other"}  # how her diary wears them
+
+
+def kinds_of(value) -> list[str] | None:
+    """her report's kinds, known ones only, in REPORT_KINDS order · "other" stands alone · None when none was said"""
+    if not isinstance(value, (list, tuple)):
+        return None
+    said = {k for k in value if isinstance(k, str) and k in REPORT_KINDS}
+    if not said:
+        return None
+    if said - {"other"}:
+        said.discard("other")
+    return [k for k in REPORT_KINDS if k in said]
+
+
+def take_of(value, part) -> int | None:
+    """the take she meant: the page's own index when it sent one, else the sentence playing at her 🚩 (its X-Petal-Idx)"""
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 100000:
+        return value
+    return part if isinstance(part, int) else None
+
+
+def flag(tr: Trace, at_s, note, via, thread=None, kinds=None, take=None) -> dict:
     at = float(at_s) if isinstance(at_s, (int, float)) and at_s >= 0 else None
     f = {"wall": time.time(), "local": time.strftime("%Y-%m-%d %H:%M:%S"), "at_s": at,
          "part": tr.part_at(at), "via": str(via or "button")[:24],
          "note": str(note)[:2000] if note else None, "while_speaking": not tr.done,
          "thread": thread_steps(thread)}  # 🧵 A47 · why did she stop: the page's last transitions
+    k = kinds_of(kinds)
+    if k:  # 🚩 A-VOICE-REPORT · what went wrong, and the take it went wrong in (when known)
+        f["kinds"] = k
+        t = take_of(take, f["part"])
+        if t is not None:
+            f["take"] = t
     tr.flags.append(f)
     return f
 
@@ -324,6 +356,10 @@ def to_voice(tr: Trace, f: dict | None = None) -> dict | None:
     body = {"group": tr.id, "station": tr.station(), "wait": not tr.done}
     if f:
         body.update({"at_s": f["at_s"], "part": f["part"], "note": f["note"], "via": f["via"], "thread": f.get("thread")})
+        if f.get("kinds"):  # 🚩 A-VOICE-REPORT · her report's kinds (+ the take) for the incident
+            body["kinds"] = f["kinds"]
+            if f.get("take") is not None:
+                body["take"] = f["take"]
         code, out = _voice("POST", "/v1/petal/flag", json.dumps(body, ensure_ascii=False).encode("utf-8"))
     else:
         code, out = _voice("POST", f"/v1/petal/groups/{tr.id}/station",
@@ -333,11 +369,14 @@ def to_voice(tr: Trace, f: dict | None = None) -> dict | None:
     if tr.done and tr.heard:
         _voice("PUT", f"/v1/petal/groups/{tr.id}/heard", bytes(tr.heard), "audio/mpeg", timeout=60)
     if out.get("incident"):
+        if tr.at_voice != out["incident"]:
+            tr.kinds_tagged = set()  # 🚩 a new incident wears its own report
         tr.at_voice = out["incident"]
         if tr.clip:  # 🎧 A48 · her playback waited for this name
             deliver_clip(tr)
         if is_auto(tr):  # 🛰️ A50 · it flagged itself: "auto" in her diary
             auto_tag(tr)
+        kinds_tag(tr, f.get("kinds") if f else None)  # 🚩 A-VOICE-REPORT · her report in her diary too
     return out
 
 
@@ -403,6 +442,30 @@ def auto_tag(tr: Trace) -> None:
     code, _ = _voice("PUT", f"/v1/petal/incidents/{tr.at_voice}/notes",
                      json.dumps({"tags": [*tags, "auto"]}, ensure_ascii=False).encode("utf-8"))
     tr.auto_tagged = code == 200
+
+
+def report_kinds(tr: Trace) -> list[str]:
+    """every kind her 🚩s on this reading said, in REPORT_KINDS order"""
+    said = {k for f in tr.flags if isinstance(f, dict) for k in (f.get("kinds") or [])}
+    return [k for k in REPORT_KINDS if k in said]
+
+
+def kinds_tag(tr: Trace, kinds: list | None = None) -> None:
+    """🚩 A-VOICE-REPORT · her diary page wears what she reported (intrusion · cut short · other) beside her own tags,
+    each once: the kinds of the 🚩 that made the incident (else every kind this reading's 🚩s said) · the gate's own
+    record keeps `kinds` once its flag door knows the key: the tags carry them meanwhile"""
+    want = [k for k in (kinds_of(kinds) or report_kinds(tr)) if k not in tr.kinds_tagged]
+    if not want or not tr.at_voice:
+        return
+    code, got = _voice("GET", f"/v1/petal/incidents/{tr.at_voice}")
+    tags = [t for t in (got.get("tags") or []) if isinstance(t, str)] if code == 200 and isinstance(got, dict) else []
+    add = [KIND_TAGS[k] for k in want if KIND_TAGS[k] not in tags]
+    if add:
+        code, _ = _voice("PUT", f"/v1/petal/incidents/{tr.at_voice}/notes",
+                         json.dumps({"tags": [*tags, *add]}, ensure_ascii=False).encode("utf-8"))
+        if code != 200:
+            return
+    tr.kinds_tagged.update(want)
 
 
 def finish(tr: Trace, cut_short: bool) -> None:

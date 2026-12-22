@@ -33,6 +33,9 @@ random bits, for the same signed-in user only):
   failing mid-reply stops the stream naming it (`stop`, reason "broken · <error>"), never a quiet `end` (the page heals);
   so does the follower breaking ("broken · follow · <error>"); a reply gone quiet for good ends with `end` + why
   · 🚩 a flag carries the page's last voice transitions ("thread": state, why, cause, ids, idx, time)
+  · 🚩 A-VOICE-REPORT · her 🚩 says what went wrong: `kinds` ["intrusion"] · ["cut_short"] · both · ["other"], and the
+    take it went wrong in (`take`: the page's index, else the sentence playing then, its X-Petal-Idx) · both ride to
+    the gate's flag door and into the trace (a planted incident keeps them), and her diary page wears them as tags
 🎧 A48 · her playback rides with a 🚩: POST …/petal-stream/flag/clip (the page's last ~90 s of what it played) and
   PUT …/petal-stream/flag/timeline (when she played, paused, sought, skipped) wait in memory beside the flagged trace
   until the voice names the incident, then go to its clip door (voice_trace.deliver_clip) · a trace never flagged
@@ -1225,7 +1228,8 @@ if __name__ != "__main__":
             raise HTTPException(409, "this reply already flagged itself (once per reply)")
         if auto and voice_trace.auto_today(user.id) >= voice_trace.AUTO_PER_DAY:
             raise HTTPException(429, f"her voice already flagged itself {voice_trace.AUTO_PER_DAY} times today (it rests until 05:00)")
-        f = voice_trace.flag(tr, body.get("at_s"), body.get("note"), body.get("via"), body.get("thread"))
+        f = voice_trace.flag(tr, body.get("at_s"), body.get("note"), body.get("via"), body.get("thread"),
+                             body.get("kinds"), body.get("take"))  # 🚩 A-VOICE-REPORT · what went wrong, which take
         # 🚩 the voice's black box keeps it (it holds every take); the station hands over what only it knows
         out = await asyncio.to_thread(voice_trace.to_voice, tr, f)
         if out is not None:
@@ -1233,6 +1237,8 @@ if __name__ != "__main__":
                 voice_trace.auto_count(user.id)
             return {"ok": bool(out.get("ok")), "planted": bool(out.get("planted")), "pending": bool(out.get("pending")),
                     "incident": out.get("incident"), "at": "voice", "part": f["part"], "flags": len(tr.flags),
+                    **({"kinds": f["kinds"]} if f.get("kinds") else {}),
+                    **({"take": f["take"]} if f.get("take") is not None else {}),
                     **({"auto": True, "kept": {"takes": "voice", "ring_s": ring_s}} if auto else {})}
         if auto and not ring_s and not voice_trace.holds_takes(tr):
             tr.flags.remove(f)  # nothing to keep: nothing filed (her 🚩 would have been, as before)
@@ -1242,8 +1248,10 @@ if __name__ != "__main__":
         if tr.done:  # 🌙 no box at the voice (studio wears her): planted here, as before
             folder = await asyncio.to_thread(voice_trace.plant_here, tr)
             return {"ok": bool(folder), "planted": bool(folder), "incident": folder.name if folder else None,
-                    "at": "fork", "part": f["part"], "flags": len(tr.flags)}
-        return {"ok": True, "planted": False, "pending": True, "at": "fork", "part": f["part"], "flags": len(tr.flags)}
+                    "at": "fork", "part": f["part"], "flags": len(tr.flags),
+                    **({"kinds": f["kinds"]} if f.get("kinds") else {})}
+        return {"ok": True, "planted": False, "pending": True, "at": "fork", "part": f["part"], "flags": len(tr.flags),
+                **({"kinds": f["kinds"]} if f.get("kinds") else {})}
 
     @router.post("/petal-stream/flag/clip")
     async def petal_stream_flag_clip(request: Request, trace: str | None = None, message_id: str | None = None,

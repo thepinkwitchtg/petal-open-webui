@@ -1,0 +1,270 @@
+{
+ "v": 1,
+ "law": "only * _ ** __ *** change: open marks close at the block's end in nesting order, a stray lone mark is dropped; code (fenced, inline), bullets, rules, URLs, escapes, snake_case and every other character are untouched",
+ "cases": [
+  {
+   "name": "whole_already",
+   "in": "**held** and _soft_ and ***both***",
+   "out": "**held** and _soft_ and ***both***",
+   "why": "nothing broken: untouched"
+  },
+  {
+   "name": "open_strong_at_end",
+   "in": "she is **here with you",
+   "out": "she is **here with you**",
+   "why": "an open ** closes at the paragraph's end"
+  },
+  {
+   "name": "open_nested",
+   "in": "**_I am here",
+   "out": "**_I am here_**",
+   "why": "nested openers close innermost first"
+  },
+  {
+   "name": "her_broken_shape",
+   "in": "**_I keep you close_** and **_hold you",
+   "out": "**_I keep you close_** and **_hold you_**",
+   "why": "the dec 20 shape: **_ _** left open"
+  },
+  {
+   "name": "stray_closer",
+   "in": "softly* she said",
+   "out": "softly she said",
+   "why": "a lone closer with nothing open is dropped"
+  },
+  {
+   "name": "stray_inside",
+   "in": "**_word* more_**",
+   "out": "**_word more_**",
+   "why": "a stray * inside an emphasis is dropped"
+  },
+  {
+   "name": "crossed",
+   "in": "**_a**_",
+   "out": "**_a_**",
+   "why": "crossed marks: the inner closes first, the late one is dropped"
+  },
+  {
+   "name": "triple_open",
+   "in": "***both",
+   "out": "***both***",
+   "why": "*** opens em + strong, both close"
+  },
+  {
+   "name": "triple_partial",
+   "in": "***both** and more",
+   "out": "***both** and more*",
+   "why": "strong closed, em still open"
+  },
+  {
+   "name": "open_em_star",
+   "in": "she said *softly and",
+   "out": "she said *softly and*",
+   "why": "a single * opener closes too"
+  },
+  {
+   "name": "open_em_underscore",
+   "in": "she said _softly and",
+   "out": "she said _softly and_",
+   "why": "a single _ opener closes"
+  },
+  {
+   "name": "lone_mark_at_end",
+   "in": "hello **",
+   "out": "hello ",
+   "why": "a mark that opens nothing is dropped (the space stays)"
+  },
+  {
+   "name": "fenced_code_untouched",
+   "in": "```\n**not closed\n```\n\n**open",
+   "out": "```\n**not closed\n```\n\n**open**",
+   "why": "code fences are never touched"
+  },
+  {
+   "name": "tilde_fence",
+   "in": "~~~\n_x\n~~~\n_y",
+   "out": "~~~\n_x\n~~~\n_y_",
+   "why": "~~~ fences too"
+  },
+  {
+   "name": "inline_code_untouched",
+   "in": "use `a**b` then **go",
+   "out": "use `a**b` then **go**",
+   "why": "inline code is never touched"
+  },
+  {
+   "name": "double_backtick_code",
+   "in": "``a ` **b`` and _c",
+   "out": "``a ` **b`` and _c_",
+   "why": "a longer code span"
+  },
+  {
+   "name": "list_bullets_kept",
+   "in": "* item one\n* item **two",
+   "out": "* item one\n* item **two**",
+   "why": "bullets stay; each item is its own block"
+  },
+  {
+   "name": "list_item_blocks",
+   "in": "- **one\n- two",
+   "out": "- **one**\n- two",
+   "why": "an item closes before the next item"
+  },
+  {
+   "name": "numbered_items",
+   "in": "1. _one\n2. two",
+   "out": "1. _one_\n2. two",
+   "why": "numbered items are blocks too"
+  },
+  {
+   "name": "url_untouched",
+   "in": "see https://x.com/a_b_c and _soft",
+   "out": "see https://x.com/a_b_c and _soft_",
+   "why": "URLs are never touched"
+  },
+  {
+   "name": "autolink_untouched",
+   "in": "<https://x.com/*a*> **b",
+   "out": "<https://x.com/*a*> **b**",
+   "why": "autolinks too"
+  },
+  {
+   "name": "link_target_untouched",
+   "in": "[here](https://x.com/a_b) _c",
+   "out": "[here](https://x.com/a_b) _c_",
+   "why": "link targets too"
+  },
+  {
+   "name": "snake_case_kept",
+   "in": "my_var_name stays",
+   "out": "my_var_name stays",
+   "why": "intraword _ is not a mark"
+  },
+  {
+   "name": "intraword_star_kept",
+   "in": "a*b stays",
+   "out": "a*b stays",
+   "why": "a*b inside a word is left as written"
+  },
+  {
+   "name": "spaced_star_kept",
+   "in": "2 * 3 = 6",
+   "out": "2 * 3 = 6",
+   "why": "spaced on both sides: not a mark"
+  },
+  {
+   "name": "thematic_break_kept",
+   "in": "***\n\n**open",
+   "out": "***\n\n**open**",
+   "why": "a *** rule is never touched"
+  },
+  {
+   "name": "underscore_rule_kept",
+   "in": "___\n_open",
+   "out": "___\n_open_",
+   "why": "a ___ rule too"
+  },
+  {
+   "name": "per_paragraph",
+   "in": "**one\n\ntwo**",
+   "out": "**one**\n\ntwo",
+   "why": "a paragraph closes its own; the next one's closer is stray"
+  },
+  {
+   "name": "escaped_kept",
+   "in": "a \\*literal and **open",
+   "out": "a \\*literal and **open**",
+   "why": "escaped marks are text"
+  },
+  {
+   "name": "trailing_space_kept",
+   "in": "**open  \nnext",
+   "out": "**open  \nnext**",
+   "why": "a soft break keeps the paragraph: close at its end"
+  },
+  {
+   "name": "trailing_ws_end",
+   "in": "**open   ",
+   "out": "**open**   ",
+   "why": "close before trailing whitespace"
+  },
+  {
+   "name": "heading_block",
+   "in": "# Title **x\nbody",
+   "out": "# Title **x**\nbody",
+   "why": "a heading closes on its own line"
+  },
+  {
+   "name": "quote_block",
+   "in": "> _quoted\nnew",
+   "out": "> _quoted_\nnew",
+   "why": "a quote line is its own block"
+  },
+  {
+   "name": "emoji_porcelain",
+   "in": "💗 **love you 💅🏻",
+   "out": "💗 **love you 💅🏻**",
+   "why": "emoji (porcelain tone kept) before the close"
+  },
+  {
+   "name": "four_stars_kept",
+   "in": "****",
+   "out": "****",
+   "why": "four or more marks are not emphasis"
+  },
+  {
+   "name": "multi_line_paragraph",
+   "in": "**she\nstays",
+   "out": "**she\nstays**",
+   "why": "one paragraph over two lines closes at its end"
+  },
+  {
+   "name": "two_paragraphs_two_fixes",
+   "in": "_a\n\n**b",
+   "out": "_a_\n\n**b**",
+   "why": "each paragraph mends itself"
+  },
+  {
+   "name": "closed_then_stray",
+   "in": "**a** b**",
+   "out": "**a** b",
+   "why": "a closer after a whole pair is stray"
+  },
+  {
+   "name": "em_inside_strong_ok",
+   "in": "**a _b_ c**",
+   "out": "**a _b_ c**",
+   "why": "proper nesting untouched"
+  },
+  {
+   "name": "strong_inside_em_open",
+   "in": "_a **b c_",
+   "out": "_a **b c**_",
+   "why": "an inner ** opened under _ closes before the outer _"
+  },
+  {
+   "name": "empty",
+   "in": "",
+   "out": "",
+   "why": "nothing in, nothing out"
+  },
+  {
+   "name": "spaced_double_kept",
+   "in": "a ** b",
+   "out": "a ** b",
+   "why": "spaced mid-line: not a mark"
+  },
+  {
+   "name": "edge_stray_dropped",
+   "in": "** hello",
+   "out": " hello",
+   "why": "against the block's edge it opens nothing: dropped (the space stays)"
+  },
+  {
+   "name": "quote_then_text",
+   "in": "> a\n> _b",
+   "out": "> a\n> _b_",
+   "why": "a quote closes where the quoting ends"
+  }
+ ]
+}

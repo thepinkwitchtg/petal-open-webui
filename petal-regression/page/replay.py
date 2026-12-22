@@ -8,7 +8,6 @@ import json
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from api import Api  # noqa: E402
@@ -35,6 +34,12 @@ def keep() -> object:
 
 async def tap(p, sel):
     await (p.p.tap(sel) if p.device == 'phone' else p.p.click(sel))
+
+
+async def chat_id(p) -> str:
+    """the chat's id from its address · 0.14 sets the address once the chat is saved, which can come after the replies
+    are already on the page (a pick's two sides most of all): read too early, the address is still / (A-BLOOM stitch)"""
+    return await p.until("(location.pathname.match(/\\/c\\/([^/]+)/) || [])[1] || null", 30, what='the chat id in the address')
 
 
 def history_of(cid: str) -> dict:
@@ -67,7 +72,7 @@ async def under_a_reply(p):
     await p.send('[[single]] a story to replay')
     await p.until("document.body.innerText.includes('The garden wakes')", 60, what='the reply')
     await p.p.wait_for_selector('[data-petal-replay-open]', timeout=20000)
-    cid = urlparse(p.p.url).path.rsplit('/', 1)[-1]
+    cid = await chat_id(p)
     before = history_of(cid)
     await tap(p, '[data-petal-replay-open]')
     await p.p.wait_for_selector('[data-petal-replay] [data-replay-served="stub"]', timeout=15000)
@@ -109,7 +114,7 @@ async def a_pick(p):
         await p.new_chat()
         await p.send(f'[[seeded]] two seeded stories, {p.device}')
         pair = await p.until(PAIR, 40, what='the pick')
-        cid = urlparse(p.p.url).path.rsplit('/', 1)[-1]
+        cid = await chat_id(p)
         msgs = {}
         for _ in range(150):
             msgs = history_of(cid).get('messages') or {}

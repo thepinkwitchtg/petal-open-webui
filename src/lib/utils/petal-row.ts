@@ -12,6 +12,8 @@
 //    row whatever her choice (one tap undoes it, as before)
 //  · her phone's row never wraps and never hides an action past its edge: what doesn't fit waits in ⋯ too, the
 //    least used first (SPILL)
+//  · ✂️ A-MEND (dec 22): the mend is drawn only on a reply whose marks are broken, and lives on the row (one tap)
+//    until she moves it to ⋯ like any other
 import { writable, get } from 'svelte/store';
 
 export type RowPlace = 'row' | 'more';
@@ -21,6 +23,7 @@ export type RowAct = { id: string; emoji: string; name: string; row: boolean };
 export const ROW_ACTS: readonly RowAct[] = [
 	{ id: 'note', emoji: '📝', name: 'insert into a note', row: false },
 	{ id: 'edit', emoji: '✏️', name: 'edit', row: true },
+	{ id: 'mend', emoji: '✂️', name: 'mend the marks', row: true },
 	{ id: 'copy', emoji: '📋', name: 'copy', row: true },
 	{ id: 'aside', emoji: '🖐🏻', name: 'set it aside', row: false },
 	{ id: 'read', emoji: '🔈', name: 'read aloud', row: true },
@@ -39,8 +42,8 @@ export const ROW_ACTS: readonly RowAct[] = [
 
 /** when her phone's row can't hold all she keeps on it: the first of these waits in ⋯ first (thumbs go last) */
 export const SPILL: readonly string[] = [
-	'note', 'flag', 'actions', 'delete', 'info', 'fork', 'replay', 'eyes', 'aside', 'orbit', 'continue', 'edit', 'read',
-	'regenerate', 'copy', 'thumbs'
+	'note', 'flag', 'actions', 'delete', 'info', 'fork', 'replay', 'eyes', 'aside', 'orbit', 'continue', 'edit', 'mend',
+	'read', 'regenerate', 'copy', 'thumbs'
 ];
 
 const KEY = 'petal-row-places';

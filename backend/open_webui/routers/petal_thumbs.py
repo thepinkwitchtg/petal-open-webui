@@ -21,6 +21,13 @@ the chat as its snapshot → POST the whole chat back), without the page carryin
 - the annotation merges over the stored one, key by key: the page sends what it knows (after a reload,
   only the verdict: ids, rating, reason, the 1–10), the stored note and tags stay
 - contract 0: temporary chats record nothing (the page shows no thumbs there either)
+- 👍🏻 A-BLOOM · her same thumb again takes it back: the verdict lands with `rating: null` (reason and 1–10 cleared,
+  her note's words kept). the row stays (one per reply, its snapshot, her note) and says what was taken back:
+  `data.petal_cleared = {was: 1 | -1, at: <epoch s>}` beside `rating: null` (kept while the rating stays null, gone
+  the moment she thumbs again). the reply's annotation keeps `rating: null` only. no verdict: nothing learns from
+  it (the arms learn on a 👍🏻 only), OWUI's leaderboard skips it (only '1' / '-1' count), petal_state shows no thumb
+  · no row for the reply (none ever, or hers deleted): none is minted, the reply's copy forgets its thumb, and the
+  answer says `nothing: true` (feedback_id null)
 - events as before: feedback.created | feedback.updated, then chat.updated
 
     POST /api/v1/petal/thumbs/tags  { chat_id, message_id }  → { tags, annotation, feedback_id }
@@ -83,6 +90,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections import defaultdict
 from typing import Optional
 
@@ -187,6 +195,22 @@ async def land_thumb(
             data['arm'] = record['arm']
 
         row = await _row_for(user, form, db)
+        # 👍🏻 A-BLOOM · a thumb taken back: no verdict, and which one it was (kept while she leaves it untouched)
+        if _thumb(annotation.get('rating')) is None:
+            was = _thumb(stored_annotation.get('rating')) if 'rating' in form.annotation else None
+            if not row:
+                # no row ever held a verdict here (or hers was deleted): no empty row is minted · the reply's own copy
+                # forgets the thumb it still showed
+                if was is not None and chat_json.get('user_id') == user.id:
+                    await Chats.upsert_message_to_chat_by_id_and_message_id(
+                        form.chat_id, form.message_id, {'annotation': annotation}
+                    )
+                return {'feedback_id': None, 'created': False, 'annotation': annotation, 'thanks': None, 'nothing': True}
+            kept = (row.data or {}).get('petal_cleared')
+            if was is not None:
+                data['petal_cleared'] = {'was': was, 'at': int(time.time())}
+            elif isinstance(kept, dict):
+                data['petal_cleared'] = kept
         tags_only = set(form.annotation) <= {'tags'}
         feedback_form = FeedbackForm(
             type='rating',
@@ -257,6 +281,15 @@ async def land_thumb(
             'thanks': None,
             **({'told': told} if told else {}),  # 🍒 A60 · what the decision service made of a check
         }
+
+
+def _thumb(rating) -> Optional[int]:
+    """1 · -1 · None, from a stored rating (an int or OWUI's string)"""
+    try:
+        r = int(rating)
+    except (TypeError, ValueError):
+        return None
+    return r if r in (1, -1) else None
 
 
 _telling: set = set()  # 🍒 A60 · checks told (or being told) since boot: a verdict sent twice tells once

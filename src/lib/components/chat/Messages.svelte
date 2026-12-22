@@ -381,7 +381,15 @@
 		await updateChat();
 	};
 
-	const editMessage = async (messageId, { content, files, output = undefined }, submit = true) => {
+	// ✂️ A-MEND · `mend: true` (her ✂️): the copy carries petal_mend {of: <original id>, v: 1}, the original
+	// petal_mend {copy: <copy id>, v: 1}, one save for both · no copy inherits a mend stamp (her own Save As Copy
+	// included), and a mended copy leaves a pick (🍒), a fusion, a sleep check and an in-place edit's first words
+	// with the reply it copies (they stay where they happened)
+	const editMessage = async (
+		messageId,
+		{ content, files, output = undefined, mend = false },
+		submit = true
+	) => {
 		if ((selectedModels ?? []).filter((id) => id).length === 0) {
 			toast.error($i18n.t('Model not selected'));
 			return;
@@ -442,10 +450,24 @@
 					feedbackId: undefined,
 					content: output !== undefined ? getOutputText(output) : content,
 					...(output !== undefined ? { output } : {}),
-					timestamp: Math.floor(Date.now() / 1000) // Unix epoch
+					timestamp: Math.floor(Date.now() / 1000), // Unix epoch
+					petal_mend: mend ? { of: messageId, v: 1 } : undefined,
+					...(mend
+						? {
+								petal_pick: undefined,
+								petal_pick_end: undefined,
+								petal_fusion: undefined,
+								petal_sleep: undefined,
+								originalContent: undefined
+							}
+						: {})
 				};
 
 				history.messages[responseMessageId] = responseMessage;
+				if (mend) {
+					const all = (history as { messages: Record<string, any> }).messages;
+					all[messageId] = { ...all[messageId], petal_mend: { copy: responseMessageId, v: 1 } };
+				}
 				history.currentId = responseMessageId;
 
 				// Append messageId to childrenIds of parent message

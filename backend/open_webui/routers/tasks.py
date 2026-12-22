@@ -677,6 +677,13 @@ async def get_task_chats(
 #         square of skin, dec 20). every mode, on the stream and the whole answer alike, before her marks are counted.
 #         the page needs nothing new (≥ 0.24 still): hush.js mends the lines the server never saw on its own
 #
+# v0.26 · a whisper stays as long as she'd take to say it (A-BLOOM 2, lily dec 22: a long whisper faded before it was
+#         read): the pool hands the page her voice's pace, `speak` {s_per_char, hangul_pace_x, min_expected_s,
+#         offset_s, from} · the pace is her voice's own (VOICE-TAIL): Petal-App-Data/petal-voice/tail.json, merged
+#         over the voice's defaults as the voice merges it, else the gate's GET /v1/petal/tail, else 0.065 s a
+#         character (a hangul block ×3, never under 0.8 s) · offset_s: hush.json `speak_offset_s` (1.5 s) · read at
+#         most once a minute, numbers only · the page (hush.js v0.28) holds every whisper at least that long
+#
 ##################################
 
 # 0.14 · upstream's tasks router now holds folder tasks (the old one became system_model): what the hush block took
@@ -1149,6 +1156,77 @@ def _petal_hush_config():
     if data is not None:
         return data, 'served static (exposed — move it to petal-lenses/)'
     return {}, 'defaults (no hush.json found)'
+
+
+# 🎙️ v0.26 · her speaking time: the pace her voice reads a line at (VOICE-TAIL's tail.json and its defaults)
+_PETAL_SPEAK_DEFAULTS = {'s_per_char': 0.065, 'hangul_pace_x': 3.0, 'min_expected_s': 0.8}
+_PETAL_SPEAK_RANGE = {'s_per_char': (0.005, 1.0), 'hangul_pace_x': (0.5, 10.0), 'min_expected_s': (0.0, 30.0)}
+
+
+def _petal_speak_ttl():
+    """how long her pace is kept before it's read again (s): 60, or $PETAL_HUSH_SPEAK_TTL_S (the replica reads it each time)"""
+    try:
+        return max(0.0, float(_petal_os.getenv('PETAL_HUSH_SPEAK_TTL_S') or 60))
+    except ValueError:
+        return 60.0
+
+
+_PETAL_SPEAK_CACHE = {'at': None, 'got': None}
+
+
+def _petal_speak_tail_json():
+    return (
+        _PetalPath(_petal_os.getenv('PETAL_APP_DATA') or '~/Gardens/Documents/Petal-App-Data').expanduser()
+        / 'petal-voice'
+        / 'tail.json'
+    )
+
+
+def _petal_speak_numbers(src, *, nested=True):
+    """the three pace numbers, merged over the voice's defaults the way the voice merges them (each one in range, a
+    number or its default) · nested: also look under knobs / settings / tail (the gate's answer) · None: none there"""
+    if not isinstance(src, dict):
+        return None
+    homes = [src] + ([src.get('knobs'), src.get('settings'), src.get('tail')] if nested else [])
+    d = next((h for h in homes if isinstance(h, dict) and 's_per_char' in h), None)
+    if d is None:
+        if nested:
+            return None
+        d = src  # her tail.json without a pace of its own: the voice reads the default pace too
+    out = {}
+    for k, dflt in _PETAL_SPEAK_DEFAULTS.items():
+        v = d.get(k)
+        lo, hi = _PETAL_SPEAK_RANGE[k]
+        out[k] = min(hi, max(lo, float(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else dflt
+    return out
+
+
+async def _petal_hush_speak(cfg):
+    """🎙️ v0.26 · {s_per_char, hangul_pace_x, min_expected_s, offset_s, from}: from tail.json · voice · default"""
+    now = _petal_time.monotonic()
+    got = _PETAL_SPEAK_CACHE['got']
+    if got is None or _PETAL_SPEAK_CACHE['at'] is None or now - _PETAL_SPEAK_CACHE['at'] > _petal_speak_ttl():
+        got = None
+        mine = _petal_read_json(_petal_speak_tail_json())
+        if isinstance(mine, dict):
+            got = {**_petal_speak_numbers(mine, nested=False), 'from': 'tail.json'}
+        else:
+            try:
+                from open_webui.routers import petal_voice as _petal_voice_door
+
+                ans = await _petal_voice_door._call('GET', '/v1/petal/tail', timeout=2)
+                pace = _petal_speak_numbers(_petal_voice_door._json(ans[1])) if ans and ans[0] == 200 else None
+                if pace:
+                    got = {**pace, 'from': 'voice'}
+            except Exception:
+                got = None
+        got = got or {**_PETAL_SPEAK_DEFAULTS, 'from': 'default'}
+        _PETAL_SPEAK_CACHE.update(at=now, got=got)
+    try:
+        offset = min(30.0, max(0.0, float(cfg.get('speak_offset_s', 1.5))))
+    except (TypeError, ValueError):
+        offset = 1.5
+    return {**got, 'offset_s': offset}
 
 
 def _petal_hush_exposed():
@@ -1678,6 +1756,7 @@ async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
         'reply_rest': cfg.get('reply_rest', 'write…') if isinstance(cfg.get('reply_rest', 'write…'), str) else 'write…',
         'pulse': cfg.get('pulse', True) is not False,
         'pulse_pause': cfg.get('pulse_pause', 5),
+        'speak': await _petal_hush_speak(cfg),  # 🎙️ v0.26 · a whisper stays as long as she'd take to say it
         'mine': lines(cfg.get('mine')),
         'petal': petal,
         'reply_lines': lines(cfg.get('reply_lines')),

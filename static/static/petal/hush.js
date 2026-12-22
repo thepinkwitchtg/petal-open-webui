@@ -1,9 +1,17 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.27 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.28 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
-   needs the server's hush block ≥ 0.24 (routers/tasks.py: her words from Petal Hush, the guard (off first),
-   the quote flag, her markdown as marks, the facts by slot and her thumb answered live; the server's startup
-   check reads this line and names an older block)
+   needs the server's hush block ≥ 0.26 (routers/tasks.py: her words from Petal Hush, the guard (off first),
+   the quote flag, her markdown as marks, the facts by slot, her thumb answered live and her voice's pace; the
+   server's startup check reads this line and names an older block)
+
+   v0.28 · a whisper stays as long as she'd take to say it (A-BLOOM 2, lily dec 22: a long one faded before it was
+          read): the linger's quiet is never shorter than her speaking time, the line's characters at her voice's
+          pace (the pool's `speak`: her voice's tail.json, a hangul block ×3, never under 0.8 s) + a small offset
+          (1.5 s), and never shorter than before either (linger_after × growth^n) · an older server: 0.065 s a
+          character · loop().linger says both (need_s, speak_s)
+          · her thumb taken back (petalHush.unthumb): a whisper still on its way for it lets go, the field shows what
+            it said before, and the loop that thumb paused goes on
 
    v0.27 · OWUI 0.14 (REBASE-0.13.x): her browser's session is an http-only cookie and the localStorage token is gone
           · hush asks with her cookie (a bearer only from the native bridge, through window.petalSession) and knows
@@ -247,6 +255,13 @@
 	let lingerAfter = 20; // seconds of focused quiet before she notices
 	let lingerMax = 3; // lingers per quiet stretch
 	let lingerGrowth = 2; // each next one waits this many times longer
+	// v0.28 · her speaking time: a whisper's quiet is never shorter than her voice would take to say it (the pool's
+	// `speak`: her voice's own pace from its tail.json) + a small offset
+	let speakPace = 0.065; // seconds a character
+	let speakHangulX = 3; // a hangul block weighs this many letters
+	let speakMin = 0.8; // seconds: a tiny line never predicts less
+	let speakOffset = 1.5; // seconds, after her last word
+	let speakFrom = 'default'; // tail.json · voice · default (an older server says nothing: the default)
 	let freshMs = 15 * 60 * 1000; // queued open lines older than this are let go
 	let presenceMin = 0.55; // below this she waits for you instead of lingering
 	let presenceFade = 60; // seconds for a mouse/key stir to fade by ~2/3 (computer)
@@ -1790,6 +1805,15 @@
 		}
 	};
 
+	/* v0.28 · how long her voice would take to say a line, in ms (VOICE-TAIL's expected_s: every character at her
+	   pace, a hangul block ×speakHangulX, never under speakMin) + the offset */
+	const isHangul = (cp) => (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0x1100 && cp <= 0x11ff) || (cp >= 0x3130 && cp <= 0x318f);
+	const speakMs = (line) => {
+		let n = 0;
+		for (const ch of String(line ?? '').trim()) n += isHangul(ch.codePointAt(0)) ? speakHangulX : 1;
+		return Math.round((Math.max(speakMin, n * speakPace) + speakOffset) * 1000);
+	};
+
 	const lingerArm = (chatId, count) => {
 		if (lw) {
 			clearTimeout(lw.timer);
@@ -1797,17 +1821,28 @@
 			lw = null;
 		}
 		if (!lingerOn || !replyLive || count >= lingerMax) return;
+		// v0.28 · the line she's reading now: still typing in (its whole words already here) or held by the dial
+		const said = flowing?.ending ? flowing.ending.line : shown.line;
+		const waitMs = lingerAfter * 1000 * Math.pow(lingerGrowth, count);
+		const sayMs = said ? speakMs(said) : 0;
 		lw = {
 			chatId,
 			count,
 			shownAt: Date.now(),
 			focusedMs: 0,
-			needMs: lingerAfter * 1000 * Math.pow(lingerGrowth, count),
+			needMs: Math.max(waitMs, sayMs),
+			speakMs: sayMs,
 			resumedAt: null,
 			timer: null,
 			ctrl: null
 		};
-		note('linger waits', { page: chatId ? 'chat ' + short(chatId) : 'new chat', focused_seconds_needed: Math.round(lw.needMs / 1000), written: count });
+		note('linger waits', {
+			page: chatId ? 'chat ' + short(chatId) : 'new chat',
+			focused_seconds_needed: Math.round(lw.needMs / 1000),
+			speak_seconds: Math.round(sayMs / 100) / 10,
+			by: sayMs > waitMs ? 'her speaking time' : 'the quiet',
+			written: count
+		});
 		lingerClock();
 	};
 
@@ -2517,6 +2552,8 @@
 		const ctrl = new AbortController();
 		t.ctrl = ctrl;
 		const f = flowStart('thumb (petal, as she writes it)', 'thumb', 0, ctrl);
+		t.flow = f; // v0.28 · her thumb taken back finds the line it was writing and what the field said before
+		t.before = before;
 		const res = await askLive(
 			t.note ? 'her note' : 'her thumb',
 			{
@@ -2589,6 +2626,23 @@
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'visible' && tw?.due && !tw.timer) void thumbAsk(tw);
 	});
+	/* v0.28 · A-BLOOM · her same thumb again takes it back (no stance): a whisper still on its way for it lets go, the
+	   field shows again what it said before, and the loop that thumb paused goes on · a whisper already landed stays
+	   (it never knew her verdict) · → whether one was let go */
+	const unthumb = ({ chatId = null, messageId = null } = {}) => {
+		const t = tw;
+		if (!t || (chatId && t.chatId !== chatId) || (messageId && t.messageId !== messageId)) return false;
+		const f = t.flow;
+		const before = t.before;
+		thumbStop('her thumb taken back');
+		if (f && flowing === f) {
+			stopFlow(false);
+			if (before?.line != null && chatIdOf() === t.chatId)
+				paint(before.line, before.from, before.mode, before.lingered, before.at, { why: 'her thumb taken back: the field kept what it said', quote: before.quote === true, marks: before.marks ?? [] });
+		}
+		handBack(t.chatId, t.paused);
+		return true;
+	};
 
 	window.petalHush = {
 		/** her thank-you (A27), whole at once over whatever was showing or streaming (A47) · true when the field shows it */
@@ -2596,6 +2650,8 @@
 		/** v0.23 · HUSH-THUMB · her thumb (and her note's save) answered live: Petal writes a whisper right then, streamed
 		 *  into the field · {chatId, messageId, model?, note?} · true when it began (the field can show it) */
 		thumb,
+		/** v0.28 · her thumb taken back: {chatId, messageId} · the whisper still on its way for it lets go · true when one did */
+		unthumb,
 		/** what the thumb whisper is doing: waiting for her model, asking, or nothing · numbers only */
 		thumbNow: () =>
 			tw ? { asking: !!tw.ctrl, waiting: !!tw.timer, due: !!tw.due, tries: tw.tries, note: !!tw.note } : null,
@@ -2607,6 +2663,8 @@
 				? {
 						count: lw.count,
 						need_s: Math.round(lw.needMs / 1000),
+						speak_s: Math.round((lw.speakMs ?? 0) / 100) / 10, // v0.28 · her speaking time for the line shown
+						pace: { s_per_char: speakPace, hangul_x: speakHangulX, min_s: speakMin, offset_s: speakOffset, from: speakFrom },
 						quiet_s: Math.round((lw.focusedMs + (lw.resumedAt ? Date.now() - lw.resumedAt : 0)) / 1000),
 						asking: !!lw.ctrl,
 						in_chat: !!lw.chatId
@@ -2790,6 +2848,15 @@
 			readBase = num(data.reply_read_base, readBase, 0, 60);
 			readCps = num(data.reply_read_cps, readCps, 2, 200);
 			readMax = num(data.reply_read_max, readMax, 0, 600);
+			// v0.28 · her voice's pace (an older server sends none: the defaults stay)
+			const sp = data.speak && typeof data.speak === 'object' ? data.speak : null;
+			if (sp) {
+				speakPace = num(sp.s_per_char, speakPace, 0.005, 1);
+				speakHangulX = num(sp.hangul_pace_x, speakHangulX, 0.5, 10);
+				speakMin = num(sp.min_expected_s, speakMin, 0, 30);
+				speakOffset = num(sp.offset_s, speakOffset, 0, 30);
+				speakFrom = typeof sp.from === 'string' ? sp.from.slice(0, 24) : speakFrom;
+			}
 			if (typeof data.reply_rest === 'string') restLine = data.reply_rest.trim();
 			pulseOn = data.pulse !== false;
 			pulsePause = num(data.pulse_pause, pulsePause, 1, 600);

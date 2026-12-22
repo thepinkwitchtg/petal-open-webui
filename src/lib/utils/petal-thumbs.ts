@@ -39,6 +39,10 @@ import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; //
 //    👎🏻, a reason, the 1–10) never goes along. nothing is written ahead of time any more (A26's lines, A27's
 //    delivery and its fallback toast are gone); no 🌸 hush on the page, no whisper (the little words still say it
 //    landed). a pick wakes nothing
+//  · 👍🏻 A-BLOOM · her same thumb again takes it back (no stance forced): the verdict goes with rating null (reason and
+//    1–10 with it, her note's words kept), the feedback ends (a thumb after it begins a new one, its whisper and its
+//    thanks), a whisper still on its way for it lets go (petalHush.unthumb), and its landing says "👍🏻 undone" or
+//    "👎🏻 undone" (owed alone: a word still owed by the thumb it takes back is let go) · the other thumb flips as before
 import { writable, get } from 'svelte/store';
 import { toast } from 'svelte-sonner';
 import { WEBUI_API_BASE_URL } from '$lib/constants';
@@ -69,6 +73,7 @@ export type Verdict = {
 	// without it, the verdict is the note window's save (💗 A28 · owed "saved ✓")
 	note?: boolean; // 💗 A27 · the note window opens with this tap: her line waits until it's saved or closed
 	pick?: boolean; // 🍒 A29 · a pick's verdict (👍🏻 the chosen reply, 👎🏻 its sibling): quiet, no thank-you
+	clear?: 1 | -1; // 👍🏻 A-BLOOM · her same thumb again: this one (1 👍🏻 · -1 👎🏻) taken back, rating null
 };
 
 type Entry = Verdict & {
@@ -86,6 +91,8 @@ const SETTLE_MS = 1200; // a landed mark lingers this long (its fade), then leav
 const SENT_MS = 20_000; // "sent" stays until the answer replaces it (a failure needs ~15 s of tries)
 export const THANKS = 'Thanks for your feedback 💗'; // 💗 A28 · a thumb's tap, once its row lands
 export const SAVED = 'saved ✓'; // 💗 A28 · the note window's save, once that update lands
+export const UNDONE_UP = '👍🏻 undone'; // 👍🏻 A-BLOOM · her 👍🏻 taken back, once that landing lands
+export const UNDONE_DOWN = '👎🏻 undone'; // her 👎🏻 taken back
 export const WORD_MS = 1800; // 💗 A28 · both little words are short, whatever their length
 export const NOTE_MAX = 2000; // ✍🏻 HUSH-THUMB · characters of her note that go along to Petal
 
@@ -100,7 +107,7 @@ type Hush = { thumb?: (o: { chatId: string; messageId: string; model?: string | 
 /** ✍🏻 HUSH-THUMB · Petal's whisper for her feedback, written live in hush: every thumb's tap (a new tap lets the
  *  whisper still on its way go) and her note's save when it holds words · a pick wakes nothing · → whether it began */
 export function whisperFor(v: Verdict): boolean {
-	if (v.pick || typeof window === 'undefined') return false;
+	if (v.pick || v.clear || typeof window === 'undefined') return false;
 	const note = v.thumb ? '' : noteOf(v.annotation);
 	if (!v.thumb && !note) return false; // a note's save without words: nothing new for her to answer
 	try {
@@ -114,10 +121,31 @@ export function whisperFor(v: Verdict): boolean {
 	}
 }
 
-// ── 💗 A28 · the two little words ────────────────────────
-// a click is owed its word when it's made (a feedback's first tap → THANKS, the note's save → SAVED) and the word
-// is said when a request carrying that click lands: its own, or a newer one it collapsed into
-type Word = 'thanks' | 'saved';
+type Unhush = { unthumb?: (o: { chatId: string; messageId: string }) => unknown };
+
+/** 👍🏻 A-BLOOM · her thumb taken back: a whisper still on its way for it lets go · → whether one did */
+export function unwhisperFor(v: Verdict): boolean {
+	if (!v.clear || typeof window === 'undefined') return false;
+	try {
+		const hush = (window as unknown as { petalHush?: Unhush }).petalHush;
+		return typeof hush?.unthumb === 'function' && hush.unthumb({ chatId: v.chat_id, messageId: v.message_id }) === true;
+	} catch {
+		return false;
+	}
+}
+
+// ── 💗 A28 · the little words ────────────────────────
+// a click is owed its word when it's made (a feedback's first tap → THANKS, the note's save → SAVED, her thumb taken
+// back → UNDONE_UP / UNDONE_DOWN) and the word is said when a request carrying that click lands: its own, or a newer
+// one it collapsed into
+type Word = 'thanks' | 'saved' | 'undone-up' | 'undone-down';
+const WORDS: Record<Word, string> = {
+	thanks: THANKS,
+	saved: SAVED,
+	'undone-up': UNDONE_UP,
+	'undone-down': UNDONE_DOWN
+};
+const isWord = (w: unknown): w is Word => typeof w === 'string' && w in WORDS;
 const owed = new Map<string, { word: Word; gen: number }[]>(); // per reply, in click order, until said
 const queued = new Map<string, { words: Word[]; timer: ReturnType<typeof setTimeout> }>(); // the rest of a sequence
 const showing = new Map<string, 'sent' | 'failed' | Word>(); // what the reply's toast said last
@@ -150,17 +178,14 @@ function speak(id: string, landed: Word[]) {
 	const all = [...(was?.words ?? []), ...landed];
 	const words = all.filter((w, i) => w !== all[i - 1]);
 	const glowing = showing.get(id);
-	const left =
-		glowing === 'thanks' || glowing === 'saved'
-			? glowMs(glowing) - SWAP_EARLY_MS - (Date.now() - (saidAt.get(id) ?? 0))
-			: 0;
+	const left = isWord(glowing) ? glowMs(glowing) - SWAP_EARLY_MS - (Date.now() - (saidAt.get(id) ?? 0)) : 0;
 	if (left > 0) return later(id, words, left); // the word glowing now finishes first
 	say(id, words[0]);
 	if (words.length > 1) later(id, words.slice(1), glowMs(words[0]) - SWAP_EARLY_MS);
 }
 
 /** ✍🏻 A33 · a little word types in first, then glows its ~1.8 s (its toast lives as long, petal-toast-touch) */
-const glowMs = (w: Word) => WORD_MS + typeMs(w === 'thanks' ? THANKS : SAVED);
+const glowMs = (w: Word) => WORD_MS + typeMs(WORDS[w]);
 
 function later(id: string, words: Word[], ms: number) {
 	queued.set(id, {
@@ -204,10 +229,9 @@ function say(id: string, what: 'sent' | 'failed' | Word) {
 	const base = { id: `petal-thumb-${id}`, description: undefined, action: undefined };
 	if (what === 'sent' || what === 'failed') holdWords(id);
 	showing.set(id, what);
-	if (what === 'thanks' || what === 'saved') saidAt.set(id, Date.now());
+	if (isWord(what)) saidAt.set(id, Date.now());
 	if (what === 'sent') toast.message('sent', { ...base, duration: SENT_MS });
-	else if (what === 'thanks') toast.success(THANKS, { ...base, duration: WORD_MS });
-	else if (what === 'saved') toast.success(SAVED, { ...base, duration: WORD_MS });
+	else if (isWord(what)) toast.success(WORDS[what], { ...base, duration: WORD_MS });
 	else
 		toast.error("couldn't save your feedback · tap to retry", {
 			...base,
@@ -291,7 +315,8 @@ function persist() {
 				mi: e.model_id,
 				s: e.sibling_model_ids,
 				meta: e.meta,
-				n: e.tries
+				n: e.tries,
+				...(e.clear ? { cl: e.clear } : {}) // 👍🏻 A-BLOOM · which thumb she took back (its word after a reload)
 			}))
 			.filter((x) => Object.keys(x.v).length > 0);
 		if (items.length) localStorage.setItem(KEY, JSON.stringify({ v: 1, items }));
@@ -313,6 +338,7 @@ function restore() {
 		if (typeof x?.m !== 'string' || typeof x?.c !== 'string' || !isSavedChatId(x.c)) continue;
 		const annotation = verdictOnly(x.v ?? {});
 		if (!Object.keys(annotation).length || queue.has(x.m)) continue;
+		const clear = x.cl === 1 || x.cl === -1 ? (x.cl as 1 | -1) : undefined;
 		queue.set(x.m, {
 			chat_id: x.c,
 			message_id: x.m,
@@ -322,13 +348,15 @@ function restore() {
 			sibling_model_ids: Array.isArray(x.s) ? x.s : null,
 			meta: x.meta && typeof x.meta === 'object' ? x.meta : {},
 			askTags: false,
+			...(clear ? { clear } : {}),
 			tries: Math.min(Number(x.n) || 0, MAX_TRIES - 1), // a reload always earns one more try
 			due: 0,
 			gen: 1,
 			flying: false,
 			announced: false
 		});
-		owe(x.m, 'thanks', 1); // 💗 A28 · what survives a reload is a verdict (a note's words never do)
+		// 💗 A28 · what survives a reload is a verdict (a note's words never do) · 👍🏻 A-BLOOM: or her undo of one
+		owe(x.m, clear ? (clear === -1 ? 'undone-down' : 'undone-up') : 'thanks', 1);
 		marks[x.m] = { rating: ratingOf(annotation), state: 'saving' };
 	}
 	if (Object.keys(marks).length) thumbMarks.update((all) => ({ ...marks, ...all }));
@@ -338,6 +366,21 @@ function restore() {
 export function thumbVerdict(v: Verdict) {
 	if (!v.message_id || !isSavedChatId(v.chat_id)) return;
 	const was = queue.get(v.message_id);
+	if (v.clear && was && !was.flying && was.tries === 0 && !was.feedback_id && !v.feedback_id) {
+		// 👍🏻 A-BLOOM · the thumb she takes back never left the page (no row, never tried): nothing to send, her undo
+		// is said at once and the reply keeps no verdict
+		queue.delete(v.message_id);
+		feedbacks.delete(v.message_id);
+		unwhisperFor(v);
+		const waiting = queued.get(v.message_id);
+		if (waiting) clearTimeout(waiting.timer);
+		queued.delete(v.message_id);
+		owed.delete(v.message_id);
+		setMark(v.message_id, null);
+		speak(v.message_id, [v.clear === -1 ? 'undone-down' : 'undone-up']);
+		persist();
+		return;
+	}
 	const entry: Entry = {
 		chat_id: v.chat_id,
 		message_id: v.message_id,
@@ -346,7 +389,8 @@ export function thumbVerdict(v: Verdict) {
 		model_id: v.model_id,
 		sibling_model_ids: v.sibling_model_ids,
 		meta: v.meta,
-		askTags: !!(v.askTags || was?.askTags),
+		askTags: !v.clear && !!(v.askTags || was?.askTags), // a thumb taken back asks no tags
+		...(v.clear ? { clear: v.clear } : {}),
 		tries: 0,
 		due: 0,
 		gen: (was?.gen ?? 0) + 1,
@@ -355,14 +399,24 @@ export function thumbVerdict(v: Verdict) {
 	};
 	queue.set(v.message_id, entry);
 	const fb = feedbacks.get(v.message_id);
-	const begins = !!v.thumb && !fb && !v.pick; // a thumb's tap with no feedback open on this reply begins one
-	if (begins) feedbacks.set(v.message_id, { landed: false, note: !!v.note });
+	const begins = !!v.thumb && !fb && !v.pick && !v.clear; // a thumb's tap with no feedback open on this reply begins one
+	if (v.clear) {
+		// 👍🏻 A-BLOOM · her thumb taken back: its feedback ends, a whisper on its way for it lets go, and only her undo
+		// is owed a word (a thanks the taken-back thumb still waited for would thank a verdict that's gone)
+		feedbacks.delete(v.message_id);
+		unwhisperFor(v);
+		const was = queued.get(v.message_id);
+		if (was) clearTimeout(was.timer);
+		queued.delete(v.message_id);
+		owed.delete(v.message_id);
+		owe(v.message_id, v.clear === -1 ? 'undone-down' : 'undone-up', entry.gen);
+	} else if (begins) feedbacks.set(v.message_id, { landed: false, note: !!v.note });
 	else if (v.thumb && fb && v.note) fb.note = true;
 	whisperFor(v); // ✍🏻 HUSH-THUMB · her whisper begins now, before the row has even landed
 	// 💗 A28 · a feedback's first tap is owed THANKS, the note's save SAVED; a flip inside an open feedback nothing
 	// 🍒 A29 · a pick is owed nothing: it lands without a word
 	if (begins) owe(v.message_id, 'thanks', entry.gen);
-	else if (!v.thumb && !v.pick) owe(v.message_id, 'saved', entry.gen);
+	else if (!v.thumb && !v.pick && !v.clear) owe(v.message_id, 'saved', entry.gen);
 	setMark(v.message_id, { rating: ratingOf(v.annotation), state: 'saving' });
 	if (owed.has(v.message_id)) say(v.message_id, 'sent'); // a quiet flip says nothing (its failure still would)
 	persist();
@@ -415,7 +469,7 @@ async function send(entry: Entry) {
 		meta: entry.meta
 	});
 	let res: Response | null = null;
-	let out: { feedback_id?: string; annotation?: Annotation; told?: string } | null = null;
+	let out: { feedback_id?: string | null; annotation?: Annotation; told?: string; nothing?: boolean } | null = null;
 	try {
 		res = await fetch(`${WEBUI_API_BASE_URL}/petal/thumbs`, {
 			method: 'POST',
@@ -431,8 +485,9 @@ async function send(entry: Entry) {
 	const current = queue.get(entry.message_id) ?? entry;
 	if (current !== entry) current.flying = false;
 
-	if (res?.ok && out?.feedback_id) {
-		current.feedback_id = out.feedback_id;
+	// 👍🏻 A-BLOOM · `nothing`: a thumb taken back that no row ever held (the rig kept nothing, and has nothing to keep)
+	if (res?.ok && (out?.feedback_id || out?.nothing)) {
+		current.feedback_id = out.feedback_id ?? current.feedback_id ?? null;
 		if (out.told) console.log(`🍒 a check, told: ${out.told}`); // A60 · after her 💗 only (the pick is no longer blind)
 		if (fb && feedbacks.get(entry.message_id) === fb) {
 			fb.landed = true; // even if a newer verdict replaced this one: the feedback has reached the rig
@@ -444,7 +499,7 @@ async function send(entry: Entry) {
 			setMark(entry.message_id, {
 				rating: ratingOf(out.annotation ?? entry.annotation),
 				state: 'saved',
-				feedback_id: out.feedback_id,
+				feedback_id: out.feedback_id ?? current.feedback_id,
 				annotation: out.annotation ?? null
 			});
 			persist();

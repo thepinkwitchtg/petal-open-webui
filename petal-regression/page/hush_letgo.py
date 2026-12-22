@@ -1,6 +1,8 @@
 """🧪 page · HUSH-THUMB-c · her thumb's whisper lets go (hush v0.25, desktop and phone, in her skin)
 
-her linger's quiet set to hush's shortest (5 s, the pool's linger_after) so the loop's turns can be watched:
+her linger's quiet set to hush's shortest (5 s, the pool's linger_after) so the loop's turns can be watched · A-BLOOM
+(hush v0.28): a whisper is held at least as long as her voice would take to say it, so a long line (the stand-in's
+whisper written from the story) holds past that quiet, and the checks read the hold the loop says (need_s · speak_s):
 
   it holds, then goes on   her thumb's whisper stays through the quiet like any whisper, then the linger comes (in her
                            chat, after it), and the loop carries on (the next quiet armed, twice as long)
@@ -135,8 +137,17 @@ async def whole(p, text: str, mode: str = 'thumb', timeout: float = 30) -> dict:
                          f"&& n.mode === {json.dumps(mode)} ? n : null; }})()", timeout, what=f'{text!r}, whole in the field')
 
 
+def held_for(lg: dict, quiet: float) -> float:
+    """A-BLOOM · the quiet a whisper is held for: her quiet, or her speaking time for the line when that's longer"""
+    return max(quiet, lg.get('speak_s') or 0)
+
+
 async def lingers(p, timeout: float = 25) -> float:
-    """waits for the loop's linger to begin (the field's line comes from 'linger 1') → when it began"""
+    """waits for the loop's linger to begin (the field's line comes from 'linger 1') → when it began · a whisper held
+    for her speaking time is waited for that long too"""
+    lp = await p.js(LOOP)
+    lg = (lp or {}).get('linger') or {}
+    timeout = max(timeout, (lg.get('need_s') or 0) + 20)
     await p.until(f"(() => {{ const n = {NOW}; return n && (n.from || '').startsWith('linger 1') ? n : null; }})()", timeout,
                   every=0.03, what='the linger after her thumb whisper')
     return time.monotonic()
@@ -177,8 +188,10 @@ async def holds_then_goes_on(p):
     assert QUIET - 1.6 <= held <= QUIET + 8, f'it held the quiet, then the loop went on: {held}s'  # armed as her line is whole at the server (≤ 1.5 s before its last letter is drawn)
     assert len(whisper_asks(mark)) == 1, f'one linger asked: {len(whisper_asks(mark))}'
     lp = await p.js(LOOP)
-    assert lp['linger'] and lp['linger']['count'] == 1 and lp['linger']['need_s'] == QUIET * 2, f'the loop carries on: {lp}'
-    return f"held {held}s (her quiet {QUIET} s) · then linger 1 in her chat · the next quiet armed ({lp['linger']['need_s']} s)"
+    lg = lp['linger'] or {}
+    assert lg.get('count') == 1 and abs(lg['need_s'] - held_for(lg, QUIET * 2)) <= 0.5, \
+        f'the loop carries on (twice her quiet, or her speaking time for the linger’s line): {lp}'
+    return f"held {held}s (her quiet {QUIET} s) · then linger 1 in her chat · the next quiet armed ({lg['need_s']} s, her voice {lg.get('speak_s')} s)"
 
 
 async def a_new_thumb_starts_it_over(p):
