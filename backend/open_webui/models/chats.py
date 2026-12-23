@@ -1157,7 +1157,8 @@ class ChatTable:
                     'petal_wore',  # 🍒 A60 · what each reply wore (the pull at its send, who chose it)
                     'petal_sleep',  # 😴 A61b · a reply's sleep check: the rig's copy wins (labels land there)
                     'petal_replay',  # 🔁 A62 · its seed, model, params, what it wore, its request's sha
-                    'petal_brought')  # 🔁 A62c · a replay she brought in: {from, model, seed, of}
+                    'petal_brought',  # 🔁 A62c · a replay she brought in: {from, model, seed, of}
+                    'petal_persona')  # 🪪 A-ECHO · the card's persona (whose voice the reply is)
     # 🖐️ A59 · keys of the chat itself the server alone writes (her hands' events): a page's save never writes them,
     # never drops them; the server appends through append_petal_hands
     PETAL_CHAT_STAMPS = ('petal_hands',)
@@ -1421,6 +1422,13 @@ class ChatTable:
                         'user_id': user.id,
                         'meta': assistant_message['meta'],
                         **({'modelName': assistant_message['modelName']} if assistant_message['modelName'] else {}),
+                        # 🪪 A-ECHO · the card's persona, from the first write (main.py reads it on the card)
+                        **(
+                            {'petal_persona': assistant_message['petal_persona']}
+                            if isinstance(assistant_message.get('petal_persona'), str)
+                            and assistant_message['petal_persona']
+                            else {}
+                        ),
                     },
                 )
             chat.current_message_id = history['currentId']

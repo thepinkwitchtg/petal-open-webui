@@ -61,7 +61,8 @@ async def a_reply_wears_it(p):
 
 async def arm_blind_then_both(p, mode: str, want_pulled: str):
     decide(mode=mode, value=0.12)
-    settings(petalPick={'on': True, 'rhythm': 'every', 'every': 1, 'arms': {'pull': PULL, 'every': 1}})
+    # 🤍 A-ECHO · her arms wear a pull only with picks without heartstrings off (on by default: page/echo.py)
+    settings(petalPick={'on': True, 'rhythm': 'every', 'every': 1, 'arms': {'pull': PULL, 'every': 1}, 'bare': False})
     await p.new_chat()
     n0 = len([x for x in asks() if x['path'] == '/ask'])
     await p.send(f'[[pick]] two little stories please, {p.device}')

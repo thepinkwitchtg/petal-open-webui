@@ -10,6 +10,7 @@
 	import { deleteChatMessageById, updateChatById, type ChatChild } from '$lib/apis/chats';
 	import { copyToClipboard, extractCurlyBraceWords, getDeepestChildId } from '$lib/utils';
 	import { getOutputText } from './Messages/structuredOutput';
+	import { mendCopy } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO · one copy builder for her ✂️ and the auto-✂️
 	import { thumbMarks } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23)
 	import { sight as petalSight } from '$lib/utils/petal-sight'; // 🔋 A48 · "Loading…" pulses only where she can see it
 	import equal from 'fast-deep-equal';
@@ -384,7 +385,8 @@
 	// ✂️ A-MEND · `mend: true` (her ✂️): the copy carries petal_mend {of: <original id>, v: 1}, the original
 	// petal_mend {copy: <copy id>, v: 1}, one save for both · no copy inherits a mend stamp (her own Save As Copy
 	// included), and a mended copy leaves a pick (🍒), a fusion, a sleep check and an in-place edit's first words
-	// with the reply it copies (they stay where they happened)
+	// with the reply it copies (they stay where they happened) · A-ECHO: built by petal-mend-auto's mendCopy, the one
+	// builder the auto-✂️ shares
 	const editMessage = async (
 		messageId,
 		{ content, files, output = undefined, mend = false },
@@ -434,7 +436,18 @@
 				await updateChat();
 			}
 		} else {
-			if (submit) {
+			if (submit && mend) {
+				// ✂️ A-MEND · the mended copy (A-ECHO: one builder, shared with the auto-✂️ in Chat.svelte)
+				mendCopy(
+					history as any,
+					messageId,
+					{ content, ...(output !== undefined ? { output } : {}) },
+					uuidv4(),
+					Math.floor(Date.now() / 1000),
+					getOutputText
+				);
+				await updateChat();
+			} else if (submit) {
 				// New response message (Save As Copy)
 				const responseMessageId = uuidv4();
 				const message = history.messages[messageId];
@@ -451,23 +464,10 @@
 					content: output !== undefined ? getOutputText(output) : content,
 					...(output !== undefined ? { output } : {}),
 					timestamp: Math.floor(Date.now() / 1000), // Unix epoch
-					petal_mend: mend ? { of: messageId, v: 1 } : undefined,
-					...(mend
-						? {
-								petal_pick: undefined,
-								petal_pick_end: undefined,
-								petal_fusion: undefined,
-								petal_sleep: undefined,
-								originalContent: undefined
-							}
-						: {})
+					petal_mend: undefined // ✂️ her own Save As Copy never inherits a mend stamp
 				};
 
 				history.messages[responseMessageId] = responseMessage;
-				if (mend) {
-					const all = (history as { messages: Record<string, any> }).messages;
-					all[messageId] = { ...all[messageId], petal_mend: { copy: responseMessageId, v: 1 } };
-				}
 				history.currentId = responseMessageId;
 
 				// Append messageId to childrenIds of parent message

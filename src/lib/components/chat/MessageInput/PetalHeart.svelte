@@ -10,6 +10,8 @@
 	// heartstrings: on or off in this chat, and its sliders). deeper menus where a control has more
 	// to it (the modes, the voice's three ways). 📌 keeps one or two of them on the bar beside the heart (her
 	// choice, per device · utils/petal-heart.ts). a tiny dot on the heart when a non-default mode or a pick is on.
+	// 🤍 A-ECHO · picks without heartstrings: a row under the 🍒 (her setting, on by default), and her 💗 filter's row
+	// says "picks bare" while it holds · ✂️ mend at once: this chat's own off switch (shown while her setting is on)
 	// 🛰️ A57 · while her voice speaks, "send the trail" is a row here (A55's chip moved in, unpinned: the bar holds
 	// only what she pinned) · it turns pink once the recorder caught an odd move, and the heart's dot says so while
 	// the row sits unpinned
@@ -33,7 +35,8 @@
 	import { heartAsk, heartOpen, heartPins, placeSheet, togglePin, type HeartPin, type Place } from '$lib/utils/petal-heart';
 	import { placeOf, resetPlaces, ROW_ACTS, rowPlaces, tallyOf, togglePlace } from '$lib/utils/petal-row'; // 🎀 ROW-TIDY
 	import { keepMode, leadOf, modeOf, modes, modeTick } from '$lib/utils/petal-mode';
-	import { askPick, pickAsked, pickAskWhy } from '$lib/utils/petal-pick';
+	import { askPick, pickAsked, pickAskWhy, rulesOf as pickRulesOf } from '$lib/utils/petal-pick';
+	import { autoMendOn, mendRulesOf, withChat } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO
 	import {
 		lastOf,
 		loadLoungeKnobs,
@@ -292,6 +295,24 @@
 		settings.set({ ...$settings, petalSleepCheck: rules } as unknown as typeof $settings);
 		await updateUserSettings(petalToken(), { ui: { petalSleepCheck: rules } }).catch(() => null);
 	};
+	// 🤍 A-ECHO · picks without heartstrings, from the heart (the rest of her pick rules stay as she set them)
+	$: picksBare = pickRulesOf($settings).bare;
+	const setBare = async (bare: boolean) => {
+		const raw = (($settings as Record<string, unknown>)?.petalPick ?? {}) as Record<string, unknown>;
+		const rules = { ...raw, bare };
+		settings.set({ ...$settings, petalPick: rules } as unknown as typeof $settings);
+		await updateUserSettings(petalToken(), { ui: { petalPick: rules } }).catch(() => null);
+	};
+	const heartEmoji = (e: string) => (e ?? '').replace(/\uFE0F/g, '') === '💗';
+	// ✂️ A-ECHO · this chat's own off switch for mending at once
+	$: mendAll = mendRulesOf($settings);
+	$: mendHere = autoMendOn(mendAll, chatId);
+	const setMendHere = async (on: boolean) => {
+		if (!chatId) return;
+		const rules = withChat(mendRulesOf($settings), chatId, on);
+		settings.set({ ...$settings, petalMend: rules } as unknown as typeof $settings);
+		await updateUserSettings(petalToken(), { ui: { petalMend: rules } }).catch(() => null);
+	};
 	const setFusion = async (on: boolean) => {
 		const rules = { ...fusionRules($settings), on };
 		settings.set({ ...$settings, petalFusion: rules } as unknown as typeof $settings);
@@ -405,6 +426,20 @@
 				<button type="button" class="phh-pin" class:on={pinned('pick', $heartPins)} data-petal-heart-pin="pick"
 					aria-pressed={pinned('pick', $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
 					on:click={() => togglePin('pick')}>📌</button>
+			</div>
+
+			<!-- 🤍 A-ECHO · picks without heartstrings: both replies of a pick go with no pull -->
+			<div class="phh-row" data-petal-heart-row="bare">
+				<button type="button" class="phh-go" data-petal-heart-go data-petal-picks-bare aria-pressed={picksBare}
+					on:click={() => setBare(!picksBare)}>
+					<span class="phh-ico" aria-hidden="true">🤍</span>
+					<span class="phh-main">
+						<span class="phh-name">{$i18n.t('picks without heartstrings')}</span>
+						<span class="phh-sub">{picksBare ? $i18n.t('picks bare · no pull on either reply') : $i18n.t("picks wear what's on")}</span>
+					</span>
+					<span class="phh-switch" class:on={picksBare} aria-hidden="true"></span>
+				</button>
+				<span class="phh-pin-gap" aria-hidden="true"></span>
 			</div>
 
 			<div class="phh-row" data-petal-heart-row="ear">
@@ -558,7 +593,11 @@
 						<span class="phh-ico phh-emoji" aria-hidden="true">{f.emoji}</span>
 						<span class="phh-main">
 							<span class="phh-name">{f.name}</span>
-							<span class="phh-sub">{f.on ? $i18n.t('on in this chat') : $i18n.t('off in this chat')}</span>
+							<span class="phh-sub" data-petal-heart-filter-line
+								>{f.on ? $i18n.t('on in this chat') : $i18n.t('off in this chat')}{picksBare && heartEmoji(f.emoji)
+									? ` · ${$i18n.t('picks bare')}`
+									: ''}</span
+							>
 						</span>
 						<span class="phh-switch" class:on={f.on} aria-hidden="true"></span>
 					</button>
@@ -571,6 +610,22 @@
 						on:click={() => togglePin(`filter:${f.id}`)}>📌</button>
 				</div>
 			{/each}
+
+			{#if savedChat && mendAll.auto}
+				<!-- ✂️ A-ECHO · mend at once, this chat's own switch -->
+				<div class="phh-row" data-petal-heart-row="mend">
+					<button type="button" class="phh-go" data-petal-heart-go data-petal-mend-here aria-pressed={mendHere}
+						on:click={() => setMendHere(!mendHere)}>
+						<span class="phh-ico" aria-hidden="true">✂️</span>
+						<span class="phh-main">
+							<span class="phh-name">{$i18n.t('mend broken marks at once')}</span>
+							<span class="phh-sub">{mendHere ? $i18n.t('on in this chat') : $i18n.t('off in this chat')}</span>
+						</span>
+						<span class="phh-switch" class:on={mendHere} aria-hidden="true"></span>
+					</button>
+					<span class="phh-pin-gap" aria-hidden="true"></span>
+				</div>
+			{/if}
 
 			<!-- 🎀 ROW-TIDY · which actions live on a reply's row, which wait in its ⋯ (this device) -->
 			<div class="phh-row" data-petal-heart-row="row">

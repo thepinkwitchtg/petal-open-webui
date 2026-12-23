@@ -2,6 +2,9 @@
 
 her message picks a script by a marker: [[single]] [[long]] [[rich]] [[tags]] [[pick]] [[echo]] [[think]] [[fail=500]]
 [[broken]] (A-BLOOM: marks left open, for the ✂️) · [[tilde]] (A-BLOOM: lines opening with a lone ~)
+[[storm=N]] (A-ECHO: about N characters of a synonym + emoji storm, bold and italics between, no sentences: the dec 21
+collapse's shape, written fast) · [[stormy]] (A-ECHO: a few prose sentences, then the storm, as a reply that collapses)
+[[brokenlong]] (A-ECHO: her marks left open in a reply of a few paragraphs, for the auto-✂️)
 [[slowright=N]] (a pick's second side written N times slower) · [[pickrich]] (a pick's sides in her prose, as [[rich]]
 writes it) · [[pace=N]] ms between chunks. a pick's turn is asked
 twice: the first ask gets the left words, the second the right. a task (any X-Petal-Kind, or a non-streamed ask of
@@ -231,7 +234,30 @@ SCRIPTS = {
     'broken': ['**_I keep you close_** and **_hold you through the night\n\nand then *the garden sleeps.'],
     # 🌸 A-BLOOM · the tilde wave: lines that open with a lone ~ show their marks · ~~double~~ and ~~~ fences unchanged
     'tilde': ['~a *soft* wave~\n\n~**held**~ 🎀\n\n~a `*code*` c~\n\n~~gone~~'],
+    # ✂️ A-ECHO · her marks left open across a few paragraphs (a code block's stars untouched), for the auto-✂️
+    'brokenlong': ['The lantern sways over the river, *soft and slow* as she walks.\n\n',
+                   '**_I hold you through the night\n\n',
+                   '```\nlet x = a * b * c;\n```\n\n',
+                   'and then *the garden sleeps.'],
 }
+STORM_WORDS = ['Vibration', 'Frequency', 'Resonance', 'Vibe', 'Vibes', 'Energy', 'Aura', 'Glow', 'Shimmer', 'Pulse', 'Wave',
+               'Echo', 'Harmony', 'Radiance', 'Spark', 'Flow']
+STORM_EMO = ['🔮✨', '💫', '🌀✨', '💖🔮', '✨', '🌸💫']
+
+
+def storm(n: int, seed: int = 21) -> str:
+    """🌀 A-ECHO · the dec 21 collapse's shape: synonyms and emoji, bold and italics between, no sentence left"""
+    import random as _r
+
+    rng = _r.Random(seed)
+    out, size = [], 0
+    while size < n:
+        w = rng.choice(STORM_WORDS)
+        x = rng.random()
+        t = f'**{w}**' if x < 0.3 else f'*{w}*' if x < 0.45 else rng.choice(STORM_EMO) if x < 0.7 else w
+        out.append(t)
+        size += len(t) + 1
+    return ' '.join(out)
 turns: dict[str, int] = {}
 MODELS = [{'id': 'stub', 'object': 'model', 'owned_by': 'stand-in', 'created': 0, 'max_model_len': 32768},
           {'id': 'stub-b', 'object': 'model', 'owned_by': 'stand-in', 'created': 0, 'max_model_len': 16384}]
@@ -261,9 +287,15 @@ def script(last: str, body: dict) -> tuple[list[str], float]:
         return [f'echo system={sha12(system)} n={len(msgs)} roles={roles} '
                 f'thinking={(body.get("chat_template_kwargs") or {}).get("enable_thinking")} '
                 f'max={body.get("max_tokens")} seed={body.get("seed")} temp={body.get("temperature")}'], pace
-    for name in ('single', 'tags', 'long', 'rich', 'broken', 'tilde'):
+    for name in ('single', 'tags', 'long', 'rich', 'broken', 'tilde', 'brokenlong'):
         if f'[[{name}]]' in last:
             return SCRIPTS[name], pace
+    m = re.search(r'\[\[storm=(\d+)\]\]', last)
+    if m or '[[stormy]]' in last:  # 🌀 A-ECHO · written fast, eight words a piece (see the stream below)
+        n = min(int(m.group(1)), 400000) if m else 9000
+        lead = [] if m else ['She begins softly, and the lantern sways over the river.',
+                             'Then the words start to go round and round.']
+        return lead + [storm(n)], (pace if re.search(r'\[\[pace=', last) else 2.0)
     if '[[pick]]' in last:
         n = turns.get(last, 0)
         turns[last] = n + 1
@@ -470,7 +502,10 @@ async def _answer(req: web.Request, raw: bytes, body: dict):
     seeded, crowded = '[[seeded]]' in last, False
     try:
         await send({**base, 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': ''}, 'finish_reason': None}]})
-        for i, piece in enumerate(re.findall(r'\S+\s*', text)):
+        pieces = re.findall(r'\S+\s*', text)
+        if '[[storm' in last:  # 🌀 A-ECHO · a storm is written eight words a piece (thousands of words, fast)
+            pieces = [''.join(pieces[i:i + 8]) for i in range(0, len(pieces), 8)]
+        for i, piece in enumerate(pieces):
             await asyncio.sleep(pace / 1000)
             if seeded and k.get('crowd') and INFLIGHT['n'] > 1:  # A62c · another ask beside it: a crowded batch drifts
                 crowded = True

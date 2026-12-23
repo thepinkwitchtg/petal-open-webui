@@ -54,6 +54,7 @@ from pydantic import BaseModel
 
 from open_webui.utils import petal_lounge as L
 from open_webui.utils import petal_replay  # 🔁 A62 · her stream message can be replayed too
+from open_webui.utils import petal_persona  # 🪪 A-ECHO · whose voice her words are
 from open_webui.utils.auth import get_admin_user
 from open_webui.utils.chat_id import is_saved_chat_id, is_temporary_chat_id
 
@@ -691,6 +692,7 @@ async def speak(request: Request, form: SpeakForm, user=Depends(get_admin_user))
             'timestamp': int(at),
             'done': True,
             L.STAMP: L.stamp(prof, at, d['gap'], L.in_a_row(branch)),
+            **petal_persona.stamp(models.get(model_id)),  # 🪪 A-ECHO · whose voice her words are
         }
         wore = (form_data.get('metadata') or {}).get('petal_wore')
         if isinstance(wore, dict) and wore:  # 🍒 A60 · the pull it wore, like any reply

@@ -51,6 +51,7 @@
 	import ColonFenceBlock from './ColonFenceBlock.svelte';
 	import PetalQuote from './PetalQuote.svelte';
 	import { isQuoteParagraph } from '$lib/utils/petal-quote';
+	import { blockDir } from '$lib/utils/petal-dir'; // 🌀 A-ECHO · a big block's direction, read once (never `auto`'s square)
 
 	export let id: string;
 	export let chatId = '';
@@ -262,7 +263,7 @@
 			<div class="scrollbar-hidden relative overflow-x-auto max-w-full">
 				<table
 					class=" w-full text-sm text-start text-base-500 dark:text-base-400 max-w-full rounded-xl"
-					dir="auto"
+					dir={blockDir(token.raw)}
 				>
 					<thead class="text-xs text-base-700 uppercase dark:text-base-400 border-none">
 						<tr class="">
@@ -377,7 +378,7 @@
 		<!-- Avoids redundant dir updates while streaming. -->
 		{#if token.ordered}
 			{@const start = token.start || 1}
-			<ol {start} dir="auto">
+			<ol {start} dir={blockDir(token.raw)}>
 				{#each token.items as item, itemIdx}
 					{@const isTask = !!item?.task}
 					<li
@@ -429,7 +430,7 @@
 				{/each}
 			</ol>
 		{:else}
-			<ul dir="auto" class="">
+			<ul dir={blockDir(token.raw)} class="">
 				{#each token.items as item, itemIdx}
 					{@const isTask = !!item?.task}
 					<li
@@ -655,7 +656,7 @@
 	{:else if token.type === 'paragraph'}
 		{#if bareQuotes && isQuoteParagraph(token.raw)}
 			<PetalQuote display raw={token.raw} {done}>
-				<p dir="auto">
+				<p dir={blockDir(token.raw)}>
 					<MarkdownInlineTokens
 						id={`${id}-${tokenIdx}-p`}
 						tokens={token.tokens ?? []}
@@ -666,7 +667,7 @@
 				</p>
 			</PetalQuote>
 		{:else if paragraphTag == 'span'}
-			<span dir="auto">
+			<span dir={blockDir(token.raw)}>
 				<MarkdownInlineTokens
 					id={`${id}-${tokenIdx}-p`}
 					tokens={token.tokens ?? []}
@@ -677,7 +678,7 @@
 				/>
 			</span>
 		{:else}
-			<p dir="auto" class={singlePlainBlock ? '!my-0' : ''}>
+			<p dir={blockDir(token.raw)} class={singlePlainBlock ? '!my-0' : ''}>
 				<MarkdownInlineTokens
 					id={`${id}-${tokenIdx}-p`}
 					tokens={token.tokens ?? []}

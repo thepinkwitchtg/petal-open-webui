@@ -213,6 +213,64 @@ def pull(A, strength=None) -> None:
         p.write_text(json.dumps({'string': SHELF_STRING, 'strength': strength}))
 
 
+HEART_ID = 'standin_heart'  # 🤍 A-ECHO · a pinned 💗 toggle filter that pulls the way her heartstrings do
+HEARTED_CARD = 'standin-hearted'
+_HEART_FILTER = '''"""
+title: Stand-in Heart
+description: petal-regression's stand-in for a 💗 pinned to the heart (a replica only)
+"""
+
+import json
+import os
+from pathlib import Path
+
+
+class Filter:
+    def __init__(self):
+        self.toggle = True
+        self.icon = "data:image/svg+xml;base64,PHN2Zy8+#petal-pinned:%F0%9F%92%97"
+
+    def inlet(self, body: dict, __metadata__: dict = None) -> dict:
+        p = Path(os.environ.get("PETAL_APP_DATA", "/nonexistent")) / "standin-pull" / "pull.json"
+        try:
+            want = json.loads(p.read_text())
+        except (OSError, ValueError):
+            return body
+        if isinstance(want, dict) and want.get("strength") is not None:
+            xargs = dict(body.get("vllm_xargs") or {})
+            xargs["petal_steer"] = {"strings": {want.get("string", "rose-thread"): want["strength"]}, "strength": 1}
+            body["vllm_xargs"] = xargs
+        return body
+'''
+
+
+def install_heart(A, persona: str | None = None) -> str:
+    """🤍 A-ECHO · the stand-in 💗 (a toggle filter whose icon carries `#petal-pinned:💗`, on by default in every chat of
+    its card, pulling from `standin-pull/pull.json` as her slider would) and a card that wears it (`standin-hearted`),
+    its meta naming `persona` when given · idempotent → the card's id"""
+    have = A.get(f'/api/v1/functions/id/{HEART_ID}')
+    if have.status != 200:
+        r = A.post('/api/v1/functions/create', {'id': HEART_ID, 'name': 'Stand-in Heart', 'content': _HEART_FILTER,
+                                                'meta': {'description': 'petal-regression stand-in'}})
+        assert r.status == 200, r
+        have = A.get(f'/api/v1/functions/id/{HEART_ID}')
+    if not (have.json or {}).get('is_active'):
+        r = A.post(f'/api/v1/functions/id/{HEART_ID}/toggle')
+        assert r.status == 200 and r.json.get('is_active'), r
+    meta = {'description': 'petal-regression stand-in', 'filterIds': [HEART_ID], 'defaultFilterIds': [HEART_ID],
+            **({'persona': persona} if persona else {})}
+    card = A.get(f'/api/v1/models/model?id={HEARTED_CARD}')
+    form = {'id': HEARTED_CARD, 'base_model_id': 'stub', 'name': 'Stand-in Hearted', 'meta': meta,
+            'params': {'system': CARD_SYSTEM, 'temperature': 0.7}}
+    if card.status != 200 or not card.json:
+        r = A.post('/api/v1/models/create', form)
+    else:
+        r = A.post('/api/v1/models/model/update', form)
+    assert r.status == 200, r
+    A.get('/api/models')  # the model list read again: the card and its filters are what the page sees
+    return HEARTED_CARD
+
+
 def lines(A, fid: str, what: str) -> list[dict]:
     p = Path(A.state['app']) / 'standin-filter' / f'{fid}-{what}.jsonl'
     if not p.exists():

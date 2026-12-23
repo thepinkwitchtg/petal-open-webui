@@ -51,6 +51,7 @@ from types import SimpleNamespace
 from typing import Any, Optional
 
 from open_webui.utils import petal_home
+from open_webui.utils import petal_persona  # 🪪 A-ECHO
 from open_webui.utils.chat_id import is_saved_chat_id
 
 log = logging.getLogger(__name__)
@@ -1537,6 +1538,8 @@ async def bring(app, user, sha: str, run_id: str, message_id: Any = None) -> tup
             **({'usage': row['usage']} if isinstance(row.get('usage'), dict) else {}),
             **({'meta': {'route': route}} if route else {}),
             BROUGHT: stamp,
+            # 🪪 A-ECHO · whose voice it is: the card it was served as (a reply brought in keeps the card's persona)
+            **petal_persona.stamp((getattr(app.state, 'MODELS', None) or {}).get(model_id)),
         }
         history = {'messages': {of: original, parent_id: parent}, 'currentId': chat.current_message_id}
         Chats.upsert_message_to_history(history, new_id, message)

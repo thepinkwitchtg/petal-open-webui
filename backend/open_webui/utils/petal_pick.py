@@ -63,6 +63,13 @@ says whether the turn may be a pick, and serves it.
   keeps its first), shown as a quiet mark under her name on the page · `by`: the arm's chooser on its pulled side ·
   `none` on its plain side · `filter` for a pull any filter set (the 💗 slider…) · `none` when nothing pulled.
   normal replies wear exactly what they wore before A60: the moment chooses only what an arm tries
+- **picks without heartstrings (A-ECHO · her setting, on by default while she harvests)**: the page asks with
+  `petal_pick_bare` (absent = bare). a bare pick draws no arm (the search, the moment and the shelf are never asked)
+  and both sides go with no pull at all: every `petal_steer` and short-way key any inlet set (the 💗 slider, anything
+  that sets chat's strength through a filter) is taken off at the dress, so every pick is a plain valid pair. each record says
+  `bare: true`; its baseline reads `{strength: 0}`, and a pull it set down rides beside it as `set_down`. normal
+  replies keep wearing what she wears (a switch, never a removal) · off: today's picks, the ledger's steered stamp
+  keeps those out of DPO unless her heartstrings mode
 """
 
 import asyncio
@@ -229,11 +236,12 @@ class Frame:
     """what the first reply's task builds once, handed to the second's: its metadata and body after every
     inlet (`offer`), then its final request at the send (`sent`). an arm (A30) says which sibling is pulled."""
 
-    def __init__(self, pair: list, arm: dict | None = None):
+    def __init__(self, pair: list, arm: dict | None = None, bare: bool = False):
         self.pair = list(pair)
+        self.bare = bare is True  # 🍒 A-ECHO · both sides go with no pull at all (no arm is ever drawn for it)
         # an arm pulls one side (its steer), or stays home at 0 (A60: the moment said 0, both sides plain)
         ok = isinstance(arm, dict) and arm.get('side') in (0, 1) and (arm.get('steer') or arm.get('home') is True)
-        self.arm = arm if ok else None
+        self.arm = arm if ok and not self.bare else None
         loop = asyncio.get_running_loop()
         self._ready: asyncio.Future = loop.create_future()
         self._served: asyncio.Future = loop.create_future()
@@ -248,7 +256,10 @@ class Frame:
     def record_for(self, slot: int) -> dict:
         """what a sibling's pick record says of the arm: its pull's name, kind and id, its own strength (0 on the
         unsteered side), whether it's the steered one, and (that one, when it pulled) its tag · who chose the strength
-        (`by`, A60) and, for a check, its `decision_id` + `check: true`, on both sides · {} for a plain pick."""
+        (`by`, A60) and, for a check, its `decision_id` + `check: true`, on both sides · {} for a plain pick ·
+        {bare: true} for a bare one (A-ECHO)."""
+        if getattr(self, 'bare', False):
+            return {'bare': True}
         if not self.arm:
             return {}
         what, steered = self.arm.get('what') or {}, slot == self.arm['side']
@@ -273,8 +284,11 @@ class Frame:
 
     def steer_for(self, metadata: dict | None) -> Any:
         """a sibling's pull at the send: as its frame built it (a plain pick), the arm's (its steered side, tagged
-        with its own id), or none at all (its other side: chat's baseline, 0 · both sides of an arm at home)."""
+        with its own id), or none at all (its other side: chat's baseline, 0 · both sides of an arm at home · both
+        sides of a bare pick, A-ECHO: whatever any inlet set is taken off)."""
         pick = metadata.get('petal_pick') if isinstance(metadata, dict) else None
+        if getattr(self, 'bare', False) and isinstance(pick, dict) and pick.get('slot') in (0, 1):
+            return None
         if not self.arm or not isinstance(pick, dict) or pick.get('slot') not in (0, 1):
             return _KEEP
         if pick['slot'] != self.arm['side'] or not self.arm.get('steer'):
@@ -347,6 +361,12 @@ class Frame:
         else:
             sent.pop('vllm_xargs', None)
         return sent
+
+
+def bare_asked(raw: Any) -> bool:
+    """🍒 A-ECHO · is this pick bare? her setting rides as `petal_pick_bare`: only an explicit false lets a pick wear
+    a pull (an older page that never says is bare, the way her setting starts)"""
+    return raw is not False
 
 
 def arm_rules(raw: Any) -> dict | None:
@@ -556,6 +576,14 @@ def baseline_of(xargs: Any) -> dict:
     return {'strength': 0}
 
 
+def _set_down(frame_pull: dict) -> dict:
+    """🍒 A-ECHO · a bare pick plays no pull: 0 on both sides, and a pull any inlet had set rides beside it"""
+    out: dict = {'strength': 0}
+    if isinstance(frame_pull, dict) and frame_pull.get('strength') != 0:
+        out['set_down'] = copy.deepcopy(frame_pull)
+    return out
+
+
 def _under_arm(frame_pull: dict) -> dict:
     """an arm replaces any pull a filter set (A30): chat's baseline under it is 0 on both sides, and what it replaced
     rides beside it"""
@@ -571,7 +599,11 @@ def played_baseline(pick: dict, payload: dict) -> dict:
     arm = pick.get('arm') if isinstance(pick.get('arm'), dict) else None
     xargs = payload.get('vllm_xargs') if isinstance(payload, dict) else None
     if arm is None:
-        return baseline_of(xargs)
+        out = baseline_of(xargs)
+        dressed = pick.get('baseline') if isinstance(pick.get('baseline'), dict) else None
+        if pick.get('bare') is True and dressed and 'set_down' in dressed:  # 🍒 A-ECHO · what a bare pick set down
+            out['set_down'] = copy.deepcopy(dressed['set_down'])
+        return out
     out = {'strength': 0} if arm.get('steered') else baseline_of(xargs)
     dressed = pick.get('baseline') if isinstance(pick.get('baseline'), dict) else None
     if dressed and 'replaced' in dressed:
@@ -912,7 +944,7 @@ async def again(
         return None, 'its sibling is gone, or the pick is closed'
     if not _unfinished(message, record):
         return None, 'that side finished: nothing to write again'
-    base = {k: record[k] for k in ('pair', 'slot', 'arm') if k in record}
+    base = {k: record[k] for k in ('pair', 'slot', 'arm', 'bare') if k in record}
     frame = kept(pair[0])
     if frame is None:
         own = await asyncio.to_thread(_eyes_first, chat_id, message_id)
@@ -933,6 +965,8 @@ async def again(
             **({'vllm_xargs': copy.deepcopy(served['vllm_xargs'])} if isinstance(served.get('vllm_xargs'), dict) else {}),
         }
         frame = _from_eyes(pair, slot, served, body, {}, exact)
+    if record.get('bare') is True:  # 🍒 A-ECHO · a bare pick's side written again goes bare too
+        frame.bare = True
     # emptied, so the turn is written over it (the record and its stamps stay: it is still this pick's side)
     await Chats.upsert_message_to_chat_by_id_and_message_id(
         chat_id, message_id, {'content': '', 'output': [], 'done': False, 'error': None}, touch=False
@@ -1000,7 +1034,9 @@ def _dress(form_data: dict, metadata: dict, pick: dict, steer: Any) -> dict:
         'pull': copy.deepcopy(pull),
         # 🍒 A54 · the baseline this side plays, beside its arm: a plain pick keeps its frame's pull on both sides;
         # an arm replaces it (0 on both, and what it replaced). the send (serve) stamps it again from the real request
-        'baseline': frame_pull if steer is _KEEP else _under_arm(frame_pull),
+        # · A-ECHO: a bare pick plays none (0 on both, and what it set down)
+        'baseline': frame_pull if steer is _KEEP else _set_down(frame_pull) if pick.get('bare') is True
+        else _under_arm(frame_pull),
     }
     form_data['metadata'] = metadata
     return form_data

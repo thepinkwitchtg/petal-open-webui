@@ -181,6 +181,7 @@ from open_webui.utils import petal_temp_chats  # 🧪 contract 0's times-only co
 from open_webui.utils import petal_gentle_stop  # 🌙 contract 8 · the outlet waits while Petal is tucked in
 from open_webui.utils import petal_state  # 🌸👁 what Petal sees of Lily's state (climaxes, thumbs, the trail)
 from open_webui.utils import petal_pick  # 🍒 A29 · two replies, one frame: the pair generator
+from open_webui.utils import petal_persona  # 🪪 A-ECHO · whose voice a reply is (the card's persona, top level)
 from open_webui.utils import petal_titles as petal_titles_core  # 📜 A53 · OWUI's titler rests while hers grow
 from open_webui.utils.petal_skin_cache import PetalSkinRevalidate  # 🌸 the skin always asks before reuse
 from open_webui.routers import (
@@ -1345,6 +1346,8 @@ async def chat_completion(
         petal_pick_asked = form_data.pop('petal_pick', None) is True  # 🍒 A29 · the page asks for a pick
         petal_pick_again = form_data.pop('petal_pick_again', None)  # 🍒 A52 · a side that didn't finish, written again
         petal_arms_asked = form_data.pop('petal_arms', None)  # 🍒 A30 · her arms (Settings → 🌸 Petal), never sent on
+        # 🍒 A-ECHO · picks without heartstrings (her setting, on by default): no arm, no pull on either side
+        petal_pick_bare = petal_pick.bare_asked(form_data.pop('petal_pick_bare', None))
         from open_webui.utils.tool_permissions import resolve_tool_approval_mode
 
         # A route must not change the tool permissions chosen for this chat.
@@ -1408,6 +1411,8 @@ async def chat_completion(
             }
             # Agent models disappear with their machine.
             assistant_message['modelName'] = agent_model['name'] if agent_model else None
+            # 🪪 A-ECHO · the card's persona rides on its reply from the first write (top level, never sent to the model)
+            assistant_message.update(petal_persona.stamp(request.app.state.MODELS.get(assistant_message['model_id'])))
 
         if is_temporary_chat_id(metadata.get('chat_id')):
             session_id = metadata.get('session_id')
@@ -1423,7 +1428,7 @@ async def chat_completion(
             petal_temp_chats.note_opened(metadata['chat_id'])  # 🧪 the time it was opened, nothing else
 
         # 🍒 A29 · two replies, one frame (utils/petal_pick.py): refused, the second placeholder never exists
-        pick_pair, pick_refused, pick_arm, arm_said = None, None, None, None
+        pick_pair, pick_refused, pick_arm, arm_said, pick_bare = None, None, None, None, False
         if petal_pick_asked:
             pick_refused = petal_pick.refusal(
                 request,
@@ -1440,7 +1445,10 @@ async def chat_completion(
                 # 🍒 A30 · 1 in her N picks is an arm: one reply unsteered (chat's baseline, 0), its sibling under her
                 # pull, the side and the strength drawn here, blind on the page until her 💗 · A60: the strength is the
                 # moment's (the decision service, asked with her message and the turns before it), else the search's
-                pick_arm, arm_said = await petal_pick.draw_arm(petal_arms_asked, pick_pair, user=user, metadata=metadata)
+                # · A-ECHO: a bare pick draws none (nothing is asked), and both sides go with no pull at all
+                pick_bare = petal_pick_bare
+                if not pick_bare:
+                    pick_arm, arm_said = await petal_pick.draw_arm(petal_arms_asked, pick_pair, user=user, metadata=metadata)
         # 🍒 A52 · a side of a pick that didn't finish, written again from its own frame (so the pair stays fair) ·
         # refused out loud: the page keeps the other side instead
         pick_again = None
@@ -1561,6 +1569,7 @@ async def chat_completion(
                                     if assistant_message['modelName']
                                     else {}
                                 ),
+                                **petal_persona.stamp_of(assistant_message),  # 🪪 A-ECHO
                             }
                             # Preserve the side-by-side column index so duplicate
                             # models don't collapse into one another on reload.
@@ -2053,7 +2062,7 @@ async def chat_completion(
         # 🍒 A29 · built by the first reply, served to both (A30: an arm's pull goes to one of them) · A52: a side
         # written again is served its pick's own frame
         frame = (
-            petal_pick.Frame(pick_pair, arm=pick_arm)
+            petal_pick.Frame(pick_pair, arm=pick_arm, bare=pick_bare)
             if pick_pair
             else pick_again['frame']
             if pick_again
@@ -2087,6 +2096,8 @@ async def chat_completion(
                 ),
                 # 🍒 A60 · what this reply wears, stamped at its send (petal_pick.wore) · a continued reply keeps its first
                 **({} if metadata.get('assistant_message_id') else {petal_pick.WORE: {}}),
+                # 🪪 A-ECHO · its card's persona: the reply's end tells the page (a ✂️ copy keeps it)
+                **petal_persona.stamp_of(assistant_message),
                 # 🔁 A62 · its seed, its request's sha and what it was sent with, stamped at its first send
                 **({} if metadata.get('assistant_message_id') else {'petal_replay': {}}),
             }

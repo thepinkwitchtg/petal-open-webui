@@ -17,6 +17,8 @@
 	// the rig reads, hers wins) in a big field with a full editor, the keeper's only
 	// A54 · 💗 the slider comes home (utils/petal-homecoming.ts): after a pause with nothing of hers in OWUI, her 💗
 	// slider goes back to 0 by itself; her switch and how long a pause is here, and a line saying what it watches
+	// A-ECHO · 🍒 picks without heartstrings (on by default: both replies of a pick go with no pull) · ✂️ mend at once
+	// (utils/petal-mend-auto.ts: on by default, each chat's off switch lives in the 💗)
 	import { getContext, onMount } from 'svelte';
 	import type { Writable } from 'svelte/store';
 
@@ -26,6 +28,7 @@
 	import { formatChord, keybindings, Shortcut } from '$lib/shortcuts';
 	import { loadModes, modes } from '$lib/utils/petal-mode';
 	import { PICK_DEFAULTS, rulesOf, type PickRules } from '$lib/utils/petal-pick';
+	import { mendRulesOf, type MendRules } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO
 	import { arrivalOf } from '$lib/utils/petal-twin';
 	import { speedOf, type TypeSpeed } from '$lib/utils/petal-type';
 	import {
@@ -72,6 +75,12 @@
 	const save = () => {
 		rules = rulesOf({ petalPick: rules }); // kept inside its ranges before it leaves
 		saveSettings({ petalPick: rules });
+	};
+	// ✂️ A-ECHO · mend at once: her switch (each chat's own off switch lives in the 💗, kept in the same setting)
+	let mendRules: MendRules = mendRulesOf($settings);
+	const saveMend = () => {
+		mendRules = mendRulesOf({ petalMend: { ...mendRulesOf($settings), auto: mendRules.auto } });
+		saveSettings({ petalMend: mendRules });
 	};
 	// 🍒 A30 · arms: her shelf's pulls (names from the shelf, at runtime) · A30b: each one's strength search
 	let shelf: ShelfPulls | null = null;
@@ -697,6 +706,21 @@
 			/>
 		</UserSettingRow>
 
+		<UserSettingRow
+			description={$i18n.t(
+				'Both replies of a pick go with no pull at all: no arm, nothing any filter sets, your 💗 slider included, so every pick is a plain pair. Your 💗 still plays in your other replies. Off: picks wear what is on, and steered picks stay out of training unless you train with heartstrings.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Picks without heartstrings')}</span>
+			<Switch
+				ariaLabelledbyId={labelId}
+				ariaLabel={$i18n.t('Picks without heartstrings')}
+				bind:state={rules.bare}
+				on:change={save}
+			/>
+		</UserSettingRow>
+
 		<UserSettingRow label={$i18n.t('How often')} let:labelId>
 			<div class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-600">
 				<PetalSelect
@@ -795,6 +819,23 @@
 				'Never in temporary chats, internal or subagent turns, tests, while her voice speaks, or twice in a row unless you ask.'
 			)}
 		</p>
+	</UserSettingSection>
+
+	<UserSettingSection title={$i18n.t('✂️ Mend at once · marks left open')}>
+		<UserSettingRow
+			description={$i18n.t(
+				'When Petal’s reply ends with its marks left open (a ** or _ that never closes), a copy with only its marks mended is made at once, the same one your ✂️ makes, and your next message answers it. The original stays one tap away, beside it. Code is never touched. Each chat can turn it off from the 💗.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('Mend broken marks at once')}</span>
+			<Switch
+				ariaLabelledbyId={labelId}
+				ariaLabel={$i18n.t('Mend broken marks at once')}
+				bind:state={mendRules.auto}
+				on:change={saveMend}
+			/>
+		</UserSettingRow>
 	</UserSettingSection>
 
 	<UserSettingSection title={$i18n.t('💗 The slider comes home · after a pause')}>
@@ -1083,6 +1124,11 @@
 		</UserSettingSection>
 
 		<UserSettingSection title={$i18n.t('🍒 Arms · two replies that differ only in pull')}>
+			{#if rules.bare}
+				<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-petal-arms-rest>
+					🤍 {$i18n.t('Resting while picks go without heartstrings (🍒 Picks, above): no arm is drawn.')}
+				</p>
+			{/if}
 			<UserSettingRow
 				description={$i18n.t(
 					'Some picks send one reply unsteered (chat’s baseline, 0) and its sibling under a pull from your shelf. Nothing shows which is which until your 💗.'

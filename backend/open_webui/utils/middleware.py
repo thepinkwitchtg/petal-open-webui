@@ -7194,6 +7194,7 @@ async def streaming_chat_response_handler(response, ctx):
                     **({'petal_pick': metadata['petal_pick']} if metadata.get('petal_pick') else {}),
                     **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),  # 🍒 A60 · its quiet mark
                     **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
+                    **({'petal_persona': metadata['petal_persona']} if metadata.get('petal_persona') else {}),  # 🪪 A-ECHO
                 }
 
                 if save_to_chat:
@@ -7230,6 +7231,9 @@ async def streaming_chat_response_handler(response, ctx):
                             # 🍒 A60 · what it wore (the pull at its send, who chose it), stamped once
                             **({petal_pick.WORE: metadata[petal_pick.WORE]} if metadata.get(petal_pick.WORE) else {}),
                             **({petal_replay.SLOT: metadata[petal_replay.SLOT]} if metadata.get(petal_replay.SLOT) else {}),  # 🔁 A62
+                            # 🪪 A-ECHO · whose voice it is, kept at its end too (a reply written before the card named one,
+                            # continued now, carries it from here on)
+                            **({'petal_persona': metadata['petal_persona']} if metadata.get('petal_persona') else {}),
                             **({'usage': usage} if usage else {}),
                         },
                     )

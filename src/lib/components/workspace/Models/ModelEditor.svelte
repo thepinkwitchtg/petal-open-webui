@@ -248,6 +248,19 @@
 	let params: Record<string, any> = {
 		system: ''
 	};
+
+	// 🪪 A-ECHO · the card's persona: a key of its own in its meta (the editor's meta shape doesn't name it), one line
+	const personaOf = (meta: unknown): string => {
+		const v = (meta as Record<string, unknown> | null | undefined)?.persona;
+		return typeof v === 'string' ? v : '';
+	};
+	const setPersona = (raw: string, done = false) => {
+		const meta = info.meta as Record<string, unknown>;
+		const v = done ? raw.replace(/\s+/g, ' ').trim() : raw;
+		if (v) meta.persona = v;
+		else delete meta.persona;
+		if (done) info = info;
+	};
 	$: reportedModel =
 		providerModel ??
 		$baseModels.find((entry) => entry.id === (info.base_model_id || id)) ??
@@ -1638,6 +1651,28 @@
 									{/if}
 								</div>
 								<PetalStates bind:meta={info.meta} bind:system modelId={id || null} disabled={readOnly || historical} /> <!-- 🌙 petal states (slice 9a) -->
+								<!-- 🪪 A-ECHO · the card's persona: a name every reply of this card carries (petal_persona, top level, never
+								     sent to the model), so readers can keep its replies together or apart · empty: none -->
+								<div class="mt-2 grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-2 px-1 text-xs sm:grid-cols-[8rem_minmax(0,1fr)]">
+									<span class="font-normal text-base-600 dark:text-base-400"
+										><ModelSettingsLabel
+											label={$i18n.t('Persona')}
+											description={$i18n.t(
+												'A name every reply of this model carries (petal_persona), so the tools that read your chats can keep its replies together or apart. Leave it empty for none.'
+											)}
+										/></span
+									>
+									<input
+										class="w-full min-w-0 bg-transparent py-1 text-[0.8125rem] outline-hidden placeholder:text-base-300 dark:placeholder:text-base-700 text-base-900 dark:text-base-100"
+										data-petal-persona
+										maxlength="64"
+										placeholder={$i18n.t('none')}
+										disabled={readOnly || historical}
+										value={personaOf(info.meta)}
+										on:input={(e) => setPersona(e.currentTarget.value)}
+										on:change={(e) => setPersona(e.currentTarget.value, true)}
+									/>
+								</div>
 								<!-- Previous labels retained for i18n extraction: {$i18n.t('Model Params')} -->
 								<div class="mt-2 space-y-0.5">
 									<button

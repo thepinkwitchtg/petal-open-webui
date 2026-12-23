@@ -67,7 +67,10 @@
 	import { thumbsNudge } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23): waiting verdicts go first
 	import { keyboardOnScreen } from '$lib/utils/petal-keyboard'; // 📱 A-SMALL · her phone's keyboard folds on send
 	import { playReply, speakingNow } from '$lib/utils/petal-voice'; // 🔈 auto-playback in speaker mode (A23)
-	import { askedHere, askedLater, autoAfter, bornHere, picked, installAutoplay, newSend } from '$lib/utils/petal-autoplay'; // 🔈 A37
+	import { askedHere, askedLater, autoAfter, bornHere, picked, installAutoplay, newSend, writingNow } from '$lib/utils/petal-autoplay'; // 🔈 A37
+	import { autoMendPlan, mendCopy, mendRulesOf } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO · auto-✂️
+	import { runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · a reply that ran away is never copied
+	import { voiceThread } from '$lib/utils/petalStream';
 	import { watchLounge } from '$lib/utils/petal-lounge'; // 🌊 A41 · Petal Stream: she speaks on her own
 	import { setContext as petalSetContext } from 'svelte';
 	import { newScreen, screenRoot } from '$lib/utils/petal-screen'; // 🪟 A49 · one screen alive: only the chat she sees works
@@ -75,6 +78,7 @@
 	import { installPetalCamera } from '$lib/utils/petal-camera'; // 📷 A33 · the camera stays in the page
 	import {
 		armsAsk,
+		bareAsk,
 		decidePick,
 		dissolvedWhy,
 		noteArm,
@@ -2519,6 +2523,9 @@
 					}
 				} else if (type === 'chat:message:follow_ups') {
 					message.followUps = data.follow_ups;
+					// ✂️ A-ECHO · a reply mended at once: its copy (the one she sees) shows them too
+					const mendedTwin = message?.petal_mend?.copy ? history.messages[message.petal_mend.copy] : null;
+					if (mendedTwin && !mendedTwin.followUps) mendedTwin.followUps = data.follow_ups;
 
 					if (shouldAutoScrollResponse()) {
 						scrollToBottom('smooth');
@@ -4206,6 +4213,12 @@
 				await tick();
 
 				if (signal.aborted) return;
+				// ✂️ A-ECHO · a reply that finished while this page was away (the rig writes them now) is mended as the chat
+				// opens, before her next message reads it (one her voice is reading waits until it lets go)
+				if (history.currentId && history.messages[history.currentId]?.done === true) {
+					if (voiceHolds(history.currentId)) mendWhenHeard(id, history.currentId);
+					else void autoMendHere(id, history.currentId, 'opened');
+				}
 				if (loading) {
 					if (chatIdProp && !$temporaryChat && tabActive) updateLastReadAt(chatIdProp);
 
@@ -4510,6 +4523,57 @@
 	};
 
 	// what a finished reply does for her: the copy and the voice she asked for (a picked one, once she picks)
+	// ✂️ A-ECHO · auto-✂️ (utils/petal-mend-auto.ts): Petal's reply whose marks were left open is mended into the same
+	// copy her ✂️ makes (petal_mend {of, v: 1} · the original {copy, v: 1}), selected, so her next message answers the
+	// copy · the original stays one tap away · at once when it finishes, or once her voice lets go of it (a reply she
+	// is hearing stays as it is while it speaks), when a chat opens on one that finished while this page was away, and
+	// before her next message leaves · her 💗 switches a chat off · numbers only in the console
+	const voiceHolds = (id: string) => {
+		const w = writingNow();
+		const t = get(voiceThread);
+		return (w?.id === id && !w.done) || (t.message_id === id && ['loading', 'playing', 'paused'].includes(t.state));
+	};
+	const autoMendHere = async (_chatId: string | null | undefined, messageId: string | null | undefined, when: string) => {
+		if (!_chatId || !messageId || isShared || $temporaryChat || isTemporaryChatId(_chatId) || $chatId !== _chatId)
+			return null;
+		const reply = history.messages[messageId];
+		if (!reply) return null;
+		const words = getOutputText(reply.output) || removeAllDetails(reply.content ?? '');
+		const plan = autoMendPlan(history, messageId, {
+			rules: mendRulesOf($settings),
+			chatId: _chatId,
+			runaway: !!runawayOf(messageId, words, !!reply.done)
+		});
+		if (!('made' in plan)) return null;
+		const copyId = uuidv4();
+		const was = { reply, current: history.currentId, siblings: [...(history.messages[reply.parentId]?.childrenIds ?? [])] };
+		try {
+			const copy = mendCopy(history, messageId, plan.made, copyId, Math.floor(Date.now() / 1000), getOutputText);
+			history = history;
+			await saveChatHandler(_chatId, history);
+			console.info('✂️ petal mend: mended at once', { when, chars: words.length });
+			return copy;
+		} catch (e) {
+			// a mend never costs her the reply or her message: the page goes back to the reply as it came (the rig never
+			// saw the copy, so nothing may be built on it) and her ✂️ still offers it
+			delete history.messages[copyId];
+			history.messages[messageId] = was.reply;
+			if (history.messages[reply.parentId]) history.messages[reply.parentId].childrenIds = was.siblings;
+			history.currentId = was.current;
+			history = history;
+			console.warn('✂️ petal mend: not mended at once', { when, error: String((e as Error)?.name ?? 'error') });
+			return null;
+		}
+	};
+	const mendWhenHeard = (_chatId: string, messageId: string) => {
+		const t0 = Date.now();
+		const timer = setInterval(() => {
+			if (voiceHolds(messageId) && Date.now() - t0 < 15 * 60 * 1000) return;
+			clearInterval(timer);
+			void autoMendHere(_chatId, messageId, 'heard');
+		}, 1000);
+	};
+
 	const afterReply = async (message: any) => {
 		const visibleContent = getOutputText(message?.output) || removeAllDetails(message?.content ?? '');
 
@@ -4518,8 +4582,14 @@
 		}
 
 		// 🔈 A37 · Settings → 🌸 Petal → Voice decides (per device): after she finishes, or as she writes when that
-		// voice couldn't take this one (a pick plays only the chosen reply, once she picks)
-		if (!$voiceCall && !bridge?.connected && autoAfter(message.id, message.parentId, history.messages[message.parentId]?.content)) {
+		// voice couldn't take this one (a pick plays only the chosen reply, once she picks) · 🌀 A-ECHO: a reply that
+		// ran away is never read aloud
+		if (
+			!$voiceCall &&
+			!bridge?.connected &&
+			!(message?.id && runawayOf(message.id, visibleContent, true)) &&
+			autoAfter(message.id, message.parentId, history.messages[message.parentId]?.content)
+		) {
 			await tick();
 			// 🧵 A46 · through the one thread, never a click on the speaker (a click is a toggle: it could stop her)
 			playReply(message.id, 'after she finishes (autoplay)');
@@ -5022,6 +5092,7 @@
 		if (data?.petal_pick?.pair) message.petal_pick = data.petal_pick; // 🍒 A29 · its seed and pull, at the end
 		if (data?.petal_wore && typeof data.petal_wore === 'object') message.petal_wore = data.petal_wore; // 🍒 A60 · what it wore
 		if (data?.petal_replay && typeof data.petal_replay === 'object') message.petal_replay = data.petal_replay; // 🔁 A62 · how to send it again
+		if (typeof data?.petal_persona === 'string' && data.petal_persona) message.petal_persona = data.petal_persona; // 🪪 A-ECHO · whose voice
 
 		if (error) {
 			if (shared) message.error = error;
@@ -5108,7 +5179,16 @@
 				return;
 			}
 
+			// ✂️ A-ECHO · auto-✂️: a broken reply is mended at once (the copy is what she sees, hears and answers) ·
+			// one her voice is reading as it was written stays until her voice lets go of it
+			const heldByVoice = voiceHolds(message.id);
+			if (!heldByVoice) {
+				const mendedCopy = await autoMendHere(chatId, message.id, 'finished');
+				if (mendedCopy) message = mendedCopy;
+			}
+
 			const visibleContent = await afterReply(message);
+			if (heldByVoice) mendWhenHeard(chatId, message.id);
 
 			// Emit chat event for TTS (only when call overlay is active)
 			dispatchCallOverlayAudio(message, true);
@@ -5166,6 +5246,9 @@
 		}
 		thumbsNudge(); // a verdict still waiting tries now, so Petal can see it in this turn (never waited on)
 		if (!bridgeRequest) newSend($chatId); // 🔈 A37 · A40 · a new send stops the voice speaking for this chat (and her tap lets the next reply play)
+		// ✂️ A-ECHO · her message answers the mended copy: a broken reply still at the leaf (a pick she just made, one her
+		// voice still held) is mended before it leaves, and saved first (the turn is built on the copy)
+		if (!bridgeRequest && history.currentId) await autoMendHere($chatId, history.currentId, 'sent');
 		const _files = structuredClone(inputFiles);
 
 		chatFiles.push(
@@ -6136,7 +6219,8 @@
 	) => {
 		const responseMessage = _history.messages[responseMessageId];
 		const userMessage = _history.messages[responseMessage.parentId];
-		const pickArms = pick ? armsAsk(rulesOf($settings)) : null; // 🍒 A30 · 1 in her N picks: an arm
+		const pickRules = pick ? rulesOf($settings) : null;
+		const pickArms = pickRules ? armsAsk(pickRules) : null; // 🍒 A30 · 1 in her N picks: an arm (never a bare one)
 		const filesystemAttachment = userMessage?.files?.find(
 			(file: any) => file.type === 'filesystem'
 		);
@@ -6325,6 +6409,7 @@
 				...(pick ? { petal_pick: true } : {}), // 🍒 A29 · two replies, one frame
 				...(again ? { petal_pick_again: responseMessageId } : {}), // 🍒 A52 · that side, written again
 				...(pickArms ? { petal_arms: pickArms } : {}), // 🍒 A30 · her arms: the server draws, the page stays blind
+				...(pickRules ? { petal_pick_bare: bareAsk(pickRules) } : {}), // 🍒 A-ECHO · picks without heartstrings
 
 				id: responseMessageId,
 				...(messageIdsList ? { message_ids: messageIdsList } : {}),

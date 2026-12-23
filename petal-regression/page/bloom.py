@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from api import Api  # noqa: E402
 from check import Suite  # noqa: E402
-from page import THREAD, call, knobs, model_knobs, rhythm, run  # noqa: E402
+from page import THREAD, call, knobs, model_knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · bloom')
 A = Api()
@@ -127,6 +127,14 @@ MENDED = '**_I keep you close_** and **_hold you through the night_**\n\nand the
 
 
 async def the_mend(p):
+    settings(petalMend={'auto': False})  # ✂️ A-ECHO · her tap, not the auto-✂️ (page/echo.py walks that one)
+    try:
+        return await _the_mend(p)
+    finally:
+        settings(petalMend=None)
+
+
+async def _the_mend(p):
     rid = await reply_to(p, '[[broken]] mend me', 'the garden sleeps')
     scissors = f'#message-{rid} [data-row-act="mend"]'
     got = await p.until(f"(() => {{ const w = document.querySelector('{scissors}'); return w ? w.dataset.rowIn : null; }})()", 10,

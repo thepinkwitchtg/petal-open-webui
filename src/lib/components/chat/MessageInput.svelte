@@ -146,6 +146,7 @@
 	import PetalHeart from './MessageInput/PetalHeart.svelte'; // 💗 every Petal control under one heart (A39)
 	import { typed as petalTyped } from '$lib/utils/petal-homecoming'; // 💗 A54 · the slider comes home after a pause
 	import { heartPins } from '$lib/utils/petal-heart';
+	import { rulesOf as petalPickRules } from '$lib/utils/petal-pick'; // 🤍 A-ECHO · the 💗 chip says "picks bare"
 	import { foldAfterSend, keyboardOnScreen } from '$lib/utils/petal-keyboard'; // 📱 A-SMALL · her phone's keyboard folds on send
 	import { getChatContext } from '$lib/components/chat/context';
 	import { machineIdOf } from '$lib/utils/machines';
@@ -964,6 +965,9 @@
 			return '';
 		}
 	};
+	// 🤍 A-ECHO · while picks go without heartstrings, her 💗 chip says so (its pull still plays in her other replies)
+	$: petalPicksBare = petalPickRules($settings).bare;
+	const petalHeartChip = (emoji: string) => (emoji ?? '').replace(/\uFE0F/g, '') === '💗';
 	let petalPinnedIds: string[] = [];
 	$: petalPinnedIds = (toggleFilters ?? []).filter((f) => petalEmojiOf(f)).map((f) => f.id);
 	// 💗 A39 · her pinned filters live under the heart (on or off in this chat, their sliders); 📌 keeps one on the bar
@@ -2999,7 +3003,9 @@
 														filter,
 														$localizedFunctions,
 														$i18n.language
-													) + (petalEmoji && !filterOn ? ' · off in this chat — click to wake' : '')}
+													) +
+														(petalEmoji && !filterOn ? ' · off in this chat — click to wake' : '') +
+														(petalEmoji && filterOn && petalPicksBare && petalHeartChip(petalEmoji) ? ' · picks bare' : '')}
 													placement="top"
 												>
 													<button

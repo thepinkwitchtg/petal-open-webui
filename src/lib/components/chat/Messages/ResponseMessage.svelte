@@ -11,7 +11,7 @@
 
 	import { createEventDispatcher, onDestroy } from 'svelte';
 	import { afterUpdate, onMount, tick, getContext } from 'svelte';
-	import type { Writable } from 'svelte/store';
+	import { get, type Writable } from 'svelte/store';
 	import type { i18n as i18nType, t } from 'i18next';
 
 	const i18n = getContext<Writable<i18nType>>('i18n');
@@ -41,12 +41,14 @@
 	import PetalRowMore from './PetalRowMore.svelte'; // 🎀 ROW-TIDY · the ⋯ at the row's end
 	import { placeOf, rowPlaces, SPILL } from '$lib/utils/petal-row';
 	import { mendable, mendReply, marksOnly, stampOf as mendStampOf, wordsOf } from '$lib/utils/petal-mend'; // ✂️ A-MEND
+	import { runawayLine, runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · the collapse guard
+	import { firstStrong } from '$lib/utils/petal-dir';
 	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
 	import { stampOf } from '$lib/utils/petal-replay'; // 🔁 A62
 	import PetalPlayButton from './PetalPlayButton.svelte'; // 🔈 the speaker by her name (slices A19 · A19b)
-	import { chosenVoice, registerReply, replyDone, speakReply, voiceMarkSoon } from '$lib/utils/petal-voice'; // 🎙️ the voice control and the trail find replies here
+	import { chosenVoice, registerReply, replyDone, speakReply, stopAllVoice, voiceMarkSoon } from '$lib/utils/petal-voice'; // 🎙️ the voice control and the trail find replies here
 	import { mayHoldVoiceTags, voiceShown, voiceTagCounts } from '$lib/utils/petal-voice-tags'; // 🎙️ A51 · her voice by tag
-	import { grew } from '$lib/utils/petal-autoplay'; // 🔈 A37 · her voice as she writes
+	import { grew, writingNow } from '$lib/utils/petal-autoplay'; // 🔈 A37 · her voice as she writes
 	import PetalOrbitMenu from './PetalOrbitMenu.svelte'; // ✧ the menu (slice A11)
 	import PetalVoiceReport from './PetalVoiceReport.svelte'; // 🚩 A-VOICE-REPORT · what went wrong with her voice
 	import {
@@ -440,6 +442,21 @@
 	});
 	$: if (message.done && petalHeld) petalSeen(true); // her reply is whole: whatever waited parses now
 
+	// 🌀 A-ECHO · the collapse guard: a reply that ran away (one token over and over, a phrase going round, a storm of
+	// synonyms and emoji with no sentences left) renders folded, "this reply ran away · open", while it grows and after,
+	// so the chat always opens · read every ~1.5k new characters while it grows, once when whole · open: her words as
+	// they are (marked up when short, plain past ~30k characters: one piece of text, never thousands) · numbers only in
+	// the console, never its words
+	const RUNAWAY_MARKED_MAX = 30000;
+	let runawayOpen = false;
+	let runawayTold = '';
+	$: runawayNow = message?.id ? runawayOf(message.id, visibleResponseContent ?? '', !!message.done) : null;
+	$: if (runawayNow && message?.id && runawayTold !== message.id) {
+		runawayTold = message.id;
+		console.info('🌀 petal runaway: folded', { ...runawayNow, done: !!message.done });
+	}
+	$: runawayPlain = !!runawayNow && runawayOpen && (visibleResponseContent ?? '').length > RUNAWAY_MARKED_MAX;
+
 	// ✂️ A-MEND · Petal's words with broken marks show the ✂️ (only when broken, only once she finished): one tap saves
 	// a copy beside the original with only its marks mended, selected, stamped petal_mend {of, v: 1} (the original
 	// keeps {copy}) · proven marks-only before anything is written (the ledger proves it again) · no thumbs land: the
@@ -450,7 +467,7 @@
 	$: if (message.done && (!mendSeen || mendSeen[0] !== message.content || mendSeen[1] !== message.output)) {
 		mendSeen = [message.content, message.output];
 		const size = (message.content ?? '').length + JSON.stringify(message.output ?? '').length;
-		mendBroken = size < 120000 && mendable({ content: message.content, output: message.output });
+		mendBroken = size < 120000 && !runawayNow && mendable({ content: message.content, output: message.output });
 	}
 	$: mendStamp = mendStampOf(message);
 	$: canMend =
@@ -590,7 +607,16 @@
 	// 🔈 A37 · each change of her words, for the voice that speaks as she writes (it decides; nothing runs when off)
 	const parentOf = (m: unknown) => (m as { parentId?: string | null } | undefined)?.parentId ?? null;
 	const parentWords = () => history?.messages?.[parentOf(message) ?? '']?.content; // read only when asked (a queued send of hers)
-	$: if (message?.id && !readOnly) grew(message.id, visibleResponseContent ?? '', !!message.done, parentOf(message), parentWords);
+	// 🌀 A-ECHO · a reply that ran away is never read aloud past the fold: her voice reading it as it was written stops
+	// there (once), and nothing more is fed to it
+	$: if (message?.id && !readOnly && !runawayNow) grew(message.id, visibleResponseContent ?? '', !!message.done, parentOf(message), parentWords);
+	let runawayHushed = '';
+	$: if (runawayNow && message?.id && runawayHushed !== message.id) {
+		runawayHushed = message.id;
+		const t = get(threadAll); // the thread itself (the screen's gate aside)
+		if (writingNow()?.id === message.id || (t.message_id === message.id && t.state !== 'idle' && t.state !== 'ended'))
+			stopAllVoice('🌀 the reply ran away');
+	}
 
 	// 🧵 A46 · her voice from this reply's first sentence, through the one thread: her petal stream (its sentence clips
 	// when the stream can't open), the in-browser engine's clips, or the browser's own voice (OWUI's engine '')
@@ -1176,7 +1202,32 @@
 							class="w-full flex flex-col relative {edit ? 'hidden' : ''}"
 							id="response-content-container"
 						>
-							{#if message.error !== true}
+							{#if message.error !== true && runawayNow && !runawayOpen}
+								<!-- 🌀 A-ECHO · the collapse guard: folded, one tap opens it -->
+								<div class="petal-runaway" data-petal-runaway={runawayNow.why}>
+									<span class="petal-runaway-ico" aria-hidden="true">🌀</span>
+									<span class="petal-runaway-main">
+										<span class="petal-runaway-name">
+											{$i18n.t('this reply ran away')} ·
+											<button type="button" class="petal-runaway-open" data-petal-runaway-open on:click={() => (runawayOpen = true)}
+												>{$i18n.t('open')}</button
+											>
+										</span>
+										<span class="petal-runaway-sub" data-petal-runaway-line>{runawayLine(runawayNow, (x) => $i18n.t(x))}{message.done ? '' : ` · ${$i18n.t('still growing')}`}</span>
+									</span>
+								</div>
+							{:else if message.error !== true && runawayPlain}
+								<!-- 🌀 opened past ~30k characters: her words as one piece of plain text -->
+								<button type="button" class="petal-runaway-fold" data-petal-runaway-fold on:click={() => (runawayOpen = false)}
+									>🌀 {$i18n.t('fold it again')}</button
+								>
+								<div class="petal-runaway-plain" dir={firstStrong(visibleResponseContent ?? '')} data-petal-runaway-plain>{visibleResponseContent ?? ''}</div>
+							{:else if message.error !== true}
+								{#if runawayNow}
+									<button type="button" class="petal-runaway-fold" data-petal-runaway-fold on:click={() => (runawayOpen = false)}
+										>🌀 {$i18n.t('fold it again')}</button
+									>
+								{/if}
 								<!-- Mount before the first chunk so preview detection can recognize new content. -->
 								<!-- always show message contents even if there's an error -->
 								<!-- unless message.error === true which is legacy error handling, where the error message is stored in message.content -->
@@ -2381,6 +2432,53 @@
 {/key}
 
 <style>
+	/* 🌀 A-ECHO · the collapse guard: a still card in the chat's quiet tones (nothing moves) · opened past ~30k
+	   characters, her words as one piece of plain text that wraps */
+	.petal-runaway {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
+		margin: 0.25rem 0;
+		padding: 0.55rem 0.75rem;
+		border-radius: 0.9rem;
+		border: 1px solid color-mix(in srgb, var(--candy, #f472b6) 28%, transparent);
+		background: color-mix(in srgb, var(--candy, #f472b6) 6%, transparent);
+		font-size: 0.85rem;
+		line-height: 1.35;
+	}
+	.petal-runaway-ico {
+		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		line-height: 1.35;
+	}
+	.petal-runaway-main {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+	.petal-runaway-open {
+		font-weight: 600;
+		color: var(--candy, #ec4899);
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+	.petal-runaway-sub {
+		font-size: 0.72rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--mist, #9a8f98);
+	}
+	.petal-runaway-fold {
+		align-self: flex-start;
+		margin: 0.1rem 0 0.35rem;
+		font-size: 0.72rem;
+		color: var(--mist, #9a8f98);
+	}
+	.petal-runaway-plain {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		font-size: 0.9375rem;
+		line-height: 1.6;
+	}
 	/* 🍒 A60 · what a reply wore, by her name: a hollow heart and its 0 at home, a soft candy heart when a pull played ·
 	   drawn, never an emoji glyph (her emoji face sets its own size and spacing), and its label on the heart itself
 	   (the skin dresses every span[role="img"] as an emoji) · still, nothing moves */

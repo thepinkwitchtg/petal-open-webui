@@ -55,6 +55,9 @@ export type PickRules = {
 	longChars: number; // "long": the median of her last replies, in characters
 	modes: Record<string, boolean>; // per forge mode (its key): false keeps picks out of it
 	arms: ArmRules; // A30
+	// A-ECHO · picks without heartstrings: both replies of a pick go with no pull (no arm, no filter's pull, no 💗 slider), so
+	// every pick is a plain valid pair · on by default while she harvests · her 💗 still plays in normal replies
+	bare: boolean;
 };
 
 export const PICK_DEFAULTS: PickRules = {
@@ -65,7 +68,8 @@ export const PICK_DEFAULTS: PickRules = {
 	longOnly: false,
 	longChars: 600,
 	modes: {},
-	arms: ARM_DEFAULTS
+	arms: ARM_DEFAULTS,
+	bare: true
 };
 
 const clamp = (n: unknown, lo: number, hi: number, d: number) =>
@@ -96,15 +100,18 @@ export function rulesOf(settings: unknown): PickRules {
 		longOnly: s.longOnly === true,
 		longChars: clamp(s.longChars, 50, 20000, PICK_DEFAULTS.longChars),
 		modes,
-		arms: armRulesOf(s.arms)
+		arms: armRulesOf(s.arms),
+		bare: s.bare !== false
 	};
 }
 
 /** A30 · arms are on once she chose a pull from her shelf */
 export const armsOn = (rules: PickRules) => rules.arms.pull !== '';
-/** what a pick's send carries for the server to draw from (`petal_arms`) · null: no arms */
+/** what a pick's send carries for the server to draw from (`petal_arms`) · null: no arms (a bare pick draws none) */
 export const armsAsk = (rules: PickRules) =>
-	armsOn(rules) ? { every: rules.arms.every, pull: rules.arms.pull } : null;
+	armsOn(rules) && !rules.bare ? { every: rules.arms.every, pull: rules.arms.pull } : null;
+/** A-ECHO · her setting's word on a pick's send (`petal_pick_bare`): the server keeps a pick bare unless told false */
+export const bareAsk = (rules: PickRules) => rules.bare;
 /** A30d · how a pick's two replies arrive, for every pick (a plain one too, so arms stay invisible): twin, both
  * typing at one shared pace · together, still cards until both are written (a steered reply can start a few
  * seconds after its sibling: vLLM can't reuse its cache for it) · live, each as it arrives */
