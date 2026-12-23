@@ -46,6 +46,7 @@
 	import PinSlashIcon from './icons/PinSlash.svelte';
 	import Settings from '$lib/components/icons/Settings.svelte';
 	import Sparkles from '$lib/components/icons/Sparkles.svelte'; // 🌸 A52 · the Personalization row
+	import CodeBracket from '$lib/components/icons/CodeBracket.svelte'; // 🌸 A-FUNCS · the Functions row (Settings' own icon for it)
 	import KeyIcon from './icons/Key.svelte';
 	import UserIcon from './icons/User.svelte';
 	import WorkspaceIcon from './icons/Workspace.svelte';
@@ -727,6 +728,35 @@
 				</div>
 				<div class=" self-center truncate">{$i18n.t('settings.personal.personalization.title')}</div>
 			</button>
+			{/if}
+
+			<!-- 🌸 A-FUNCS · her functions in one tap: Settings opened straight on Functions (on 0.14.3 /admin/functions only
+			     redirects there, behind Settings, the admin tabs and a scroll on the phone) · admin only, while functions are on -->
+			{#if $user?.role === 'admin' && $config?.features?.enable_functions}
+			<a
+				role="menuitem"
+				href="/settings/admin/functions"
+				draggable="false"
+				class="flex h-[1.6875rem] items-center gap-2 rounded-xl px-2 text-[0.8125rem] w-full hover:bg-base-50/60 dark:hover:bg-base-800/60 transition cursor-pointer select-none"
+				data-petal-functions
+				on:click={async (e) => {
+					if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+					e.preventDefault();
+					show = false;
+
+					await showSettings.set('admin:functions');
+
+					if ($mobile) {
+						await tick();
+						showSidebar.set(false);
+					}
+				}}
+			>
+				<div class="self-center">
+					<CodeBracket className="size-3.5" strokeWidth="1.5" />
+				</div>
+				<div class=" self-center truncate">{$i18n.t('Functions')}</div>
+			</a>
 			{/if}
 
 			<button
