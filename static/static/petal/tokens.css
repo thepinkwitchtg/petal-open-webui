@@ -98,6 +98,7 @@ html.petal {
 	/* her words: her sent bubbles and her field share these three, so the two never drift apart */
 	--petal-her-size: 0.9375rem; /* the size her bubbles render (0.14.3's .markdown-prose) */
 	--petal-her-line: 1.625; /* their line height (leading-relaxed) */
+	--petal-her-ink: var(--petal-white); /* her sent bubbles' ink (0.14.3: a grey) · Orchestrator stitch dec 24 */
 	--petal-her-weight: 400; /* their weight (font-normal) · bold stays at --petal-w-bold */
 	/* where her typing starts inside the field, from the chat column's edge: the input's real padding (the bar's
 	   px-2 · its 1px border · its px-0.5 · the field's px-2 · px-1) */

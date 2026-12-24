@@ -138,7 +138,22 @@ html.petal [data-petal-say] .markdown-prose :where(strong, b) * {
 
 /* ── 8 · her field: the look's face at her words' size, line and weight (her bubbles wear the same three), her
    typing in true white, bold at the look's bold · the whisper's ink and strength live in chat.css (her ink stays) ─ */
+html.petal .chat-user .markdown-prose,
+html.petal
+	.chat-user
+	.markdown-prose
+	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
+	/* Orchestrator stitch (dec 24): her bubbles wear the look's face too, like her field (lily: "my msgs look worse") */
+	font-family: var(--petal-face), 'Inter', var(--font-emoji), sans-serif !important;
+}
 html.petal .chat-user .markdown-prose {
+	color: var(--petal-her-ink);
+	--tw-prose-body: var(--petal-her-ink);
+	--tw-prose-invert-body: var(--petal-her-ink);
+	--tw-prose-headings: var(--petal-her-ink);
+	--tw-prose-invert-headings: var(--petal-her-ink);
+	--tw-prose-bold: var(--petal-her-ink);
+	--tw-prose-invert-bold: var(--petal-her-ink);
 	font-size: var(--petal-her-size) !important;
 	line-height: var(--petal-her-line);
 	font-weight: var(--petal-her-weight);
@@ -146,6 +161,9 @@ html.petal .chat-user .markdown-prose {
 html.petal .chat-user .markdown-prose :where(p, li) {
 	line-height: inherit;
 	font-weight: inherit;
+}
+html.petal .chat-user .markdown-prose :where(strong, b, h1, h2, h3, h4, h5, h6) {
+	font-weight: var(--petal-w-bold);
 }
 html.petal :is(#chat-input, [id^='chat-tab-input-']) {
 	font-size: var(--petal-her-size);
