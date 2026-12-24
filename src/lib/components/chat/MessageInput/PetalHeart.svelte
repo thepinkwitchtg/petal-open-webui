@@ -64,7 +64,7 @@
 		watchTrail
 	} from '$lib/utils/petal-voice';
 	import { everAlive, gate, type PetalScreen } from '$lib/utils/petal-screen';
-	import { currentLook, lookLine, vibesOf } from '$lib/utils/petal-vibes'; // 💅🏻 A-VIBES · her looks
+	import { currentLook, deviceOf, lookLine, vibesOf } from '$lib/utils/petal-vibes'; // 💅🏻 A-VIBES · her looks
 	import { vibeFonts } from '$lib/utils/petal-vibes-live';
 	import PetalVibes from './PetalVibes.svelte';
 
@@ -365,6 +365,7 @@
 	};
 	// 💅🏻 A-VIBES · the look she wears, in one line (its own view holds the rest)
 	$: lookNow = currentLook(vibesOf($settings, $vibeFonts));
+	const lookDevice = deviceOf(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches); // A-VIBES-b
 </script>
 
 <button
@@ -473,7 +474,7 @@
 					<span class="phh-ico" aria-hidden="true">💅🏻</span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('vibes')}</span>
-						<span class="phh-sub">{lookNow.name} · {lookLine(lookNow)}</span>
+						<span class="phh-sub">{lookNow.name} · {lookLine(lookNow, lookDevice)}</span>
 					</span>
 					<span class="phh-more" aria-hidden="true">›</span>
 				</button>

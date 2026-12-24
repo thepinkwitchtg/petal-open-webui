@@ -14,10 +14,15 @@
 //    typing (true white), higher only for an ink that is darker
 //  · a look's voice is her own voice pick (Settings → Audio), written the way that tab writes it: every way her voice
 //    speaks reads it there (chosenVoice), nothing new between the page and the voice
+//  · v2 (A-VIBES-b, lily dec 24: 15 px strained her eye while she typed; she fitted her PC field live at 18): sizes
+//    per device inside each look, {pc, phone} (a phone is a coarse pointer, as hush and the keyboard decide) · her
+//    field its own face, size and weight · Petal's replies and her bubbles their own sizes · 13–24 px by 1, lines
+//    at 1.625 of each size · the inks of Petal's replies and of her bubbles (true white first), never one too dark to
+//    read on her ground · a v1 look reads whole and gains the defaults
 //
 // this file holds the pure pieces (tested in petal-regression/unit/vibes.test.ts) · petal-vibes-live.ts wears them
 
-export const VIBES_V = 1;
+export const VIBES_V = 2;
 
 export type FontEntry = {
 	name: string;
@@ -30,6 +35,11 @@ export type FontEntry = {
 	licence?: string;
 };
 export type Whisper = { ink: string; strength: number };
+export type Device = 'pc' | 'phone';
+/** her field: its face (null: the look's own), its size and weight · Petal's replies and her bubbles: their sizes */
+export type DeviceSizes = { field: { font: string | null; size: number; weight: number }; say: { size: number }; her: { size: number } };
+export type Sizes = Record<Device, DeviceSizes>;
+export type Inks = { say: string; her: string };
 export type Look = {
 	id: string;
 	name: string;
@@ -39,6 +49,8 @@ export type Look = {
 	pic: number;
 	whisper: Whisper;
 	voice: string | null;
+	sizes: Sizes;
+	inks: Inks;
 };
 export type Vibes = { v: typeof VIBES_V; on: string; looks: Look[] };
 
@@ -53,6 +65,15 @@ export const TYPING_INK = '#ffffff'; // her typing, in true white (tokens.css --
 export const FIELD_L = 0.17; // the field's dark ground, its lightness (oklab), so a darker ink may come closer
 export const LOOKS_MAX = 12;
 export const NAME_MAX = 40;
+export const DEVICES: Device[] = ['pc', 'phone'];
+export const SIZE_MIN = 13;
+export const SIZE_MAX = 24;
+export const SIZE_STEP = 1;
+export const LINE = 1.625; // each size's line (leading-relaxed): her bubbles', her field's, Petal's replies'
+/** the lightest ground her words sit on (her bubbles, the glass): an ink must read on it */
+export const GROUND = '#1d1726';
+/** an ink reads on her ground at 7:1 at least (the enhanced line for reading, kind to her eyes) */
+export const INK_MIN_CONTRAST = 7;
 
 /** the manifest's own lines, used whenever the manifest can't be read (they must agree with fonts.json) */
 export const SHIPPED_FONTS: FontEntry[] = [
@@ -69,6 +90,14 @@ export const SHIPPED_FONTS: FontEntry[] = [
 	{ name: 'Inter', file: '/assets/fonts/Inter-Variable.ttf', min: 100, max: 900, normal: 400, bold: 700 }
 ];
 
+/** her sizes on first boot (tokens.css carries the same numbers) · her field bigger than her bubbles: her eye */
+export const DEFAULT_SIZES: Sizes = {
+	pc: { field: { font: null, size: 18, weight: 400 }, say: { size: 15 }, her: { size: 15 } },
+	phone: { field: { font: null, size: 20, weight: 400 }, say: { size: 16 }, her: { size: 16 } }
+};
+export const DEFAULT_INKS: Inks = { say: '#ffffff', her: '#ffffff' };
+const freshSizes = (): Sizes => JSON.parse(JSON.stringify(DEFAULT_SIZES));
+
 /** the first look: the theme's own defaults (tokens.css) */
 export const DEFAULT_LOOK: Look = {
 	id: 'petal',
@@ -78,11 +107,15 @@ export const DEFAULT_LOOK: Look = {
 	bold: 700,
 	pic: 32,
 	whisper: { ink: '#ffffff', strength: 0.7 },
-	voice: null
+	voice: null,
+	sizes: freshSizes(),
+	inks: { ...DEFAULT_INKS }
 };
 
 /** a few inks for the whisper, one tap each (any colour is welcome too) */
 export const WHISPER_INKS = ['#ffffff', '#f3dcec', '#d9b8ff', '#ff9fd2', '#b8a7c9'];
+/** a few inks for her words and Petal's, one tap each, every one readable on her ground (any colour is welcome too) */
+export const WORD_INKS = ['#ffffff', '#ffeef7', '#f3dcec', '#e9d5ff', '#ffd1e8', '#d9b8ff'];
 
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const str = (x: unknown, max = 200): string | null =>
@@ -184,6 +217,64 @@ export const clampStrength = (s: number, ink: string): number => {
 	return Math.round(Math.min(whisperCap(ink), Math.max(STRENGTH_MIN, v)) * 100) / 100;
 };
 
+/** how an ink reads on her ground: the contrast of the two (1 … 21) */
+export function contrastOf(ink: string, ground = GROUND): number {
+	const lum = (hex: string) => {
+		const h = inkOf(hex) ?? '#ffffff';
+		const lin = (i: number) => {
+			const c = parseInt(h.slice(i, i + 2), 16) / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		};
+		return 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5);
+	};
+	const [a, b] = [lum(ink), lum(ground)].sort((x, y) => y - x);
+	return Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100;
+}
+
+/** an ink her words can wear: light enough to read on her dark ground (a dark one is refused) */
+export const readableInk = (ink: unknown): boolean => {
+	const h = inkOf(ink);
+	return !!h && contrastOf(h) >= INK_MIN_CONTRAST;
+};
+
+export const clampSize = (n: number, fallback = 15): number => {
+	const v = Number.isFinite(n) ? n : fallback;
+	return Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(v)));
+};
+export const stepSize = (n: number, dir: 1 | -1): number => clampSize(n + dir * SIZE_STEP);
+
+/** this device by her pointer: a coarse one is the phone (as hush and petal-keyboard decide) */
+export const deviceOf = (coarse: boolean): Device => (coarse ? 'phone' : 'pc');
+
+/** her field's face: its own, or the look's when it follows the look */
+export const fieldFaceOf = (look: Pick<Look, 'font'>, d: Pick<DeviceSizes, 'field'>): string => d.field.font ?? look.font;
+
+/** her sizes as she saved them, made whole (each device, each part): a v1 look gains the defaults */
+export function sanitizeSizes(raw: unknown, fonts: FontEntry[], lookFont: string): Sizes {
+	const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	const out = freshSizes();
+	for (const d of DEVICES) {
+		const def = DEFAULT_SIZES[d];
+		const dv = (o[d] && typeof o[d] === 'object' ? o[d] : {}) as Record<string, Record<string, unknown> | undefined>;
+		const f = (dv.field && typeof dv.field === 'object' ? dv.field : {}) as Record<string, unknown>;
+		const font = str(f.font, 80);
+		const range = rangeOf(fonts, font ?? lookFont);
+		out[d] = {
+			field: { font, size: clampSize(num(f.size) ?? def.field.size, def.field.size), weight: clampWeight(num(f.weight) ?? def.field.weight, range) },
+			say: { size: clampSize(num(dv.say?.size) ?? def.say.size, def.say.size) },
+			her: { size: clampSize(num(dv.her?.size) ?? def.her.size, def.her.size) }
+		};
+	}
+	return out;
+}
+
+/** her two inks, readable or the true white they started as */
+export function sanitizeInks(raw: unknown): Inks {
+	const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	const ink = (x: unknown, d: string) => (readableInk(x) ? (inkOf(x) as string) : d);
+	return { say: ink(o.say, DEFAULT_INKS.say), her: ink(o.her, DEFAULT_INKS.her) };
+}
+
 const idOf = (x: unknown): string | null => {
 	const s = typeof x === 'string' ? x.trim() : '';
 	return /^[a-z0-9-]{1,40}$/i.test(s) ? s : null;
@@ -204,7 +295,9 @@ export function sanitizeLook(raw: unknown, fonts: FontEntry[], fallbackId = 'loo
 		bold: clampWeight(num(o.bold) ?? range[1], range),
 		pic: clampPic(num(o.pic) ?? DEFAULT_LOOK.pic),
 		whisper: { ink, strength: clampStrength(num(w.strength) ?? DEFAULT_LOOK.whisper.strength, ink) },
-		voice: str(o.voice, 200)
+		voice: str(o.voice, 200),
+		sizes: sanitizeSizes(o.sizes, fonts, font),
+		inks: sanitizeInks(o.inks)
 	};
 }
 
@@ -218,10 +311,13 @@ export function vibesOf(settings: unknown, fonts: FontEntry[] = SHIPPED_FONTS): 
 		if (looks.some((l) => l.id === look.id)) look.id = `${look.id}-${i + 1}`;
 		looks.push(look);
 	}
-	if (!looks.length) looks.push({ ...DEFAULT_LOOK, whisper: { ...DEFAULT_LOOK.whisper } });
+	if (!looks.length) looks.push(firstLook());
 	const on = idOf(raw?.on);
 	return { v: VIBES_V, on: on && looks.some((l) => l.id === on) ? on : looks[0].id, looks };
 }
+
+/** a fresh copy of the first look (nothing shared with the constant) */
+export const firstLook = (): Look => ({ ...DEFAULT_LOOK, whisper: { ...DEFAULT_LOOK.whisper }, sizes: freshSizes(), inks: { ...DEFAULT_INKS } });
 
 export const saved = (settings: unknown): boolean => {
 	const raw = (settings as Record<string, unknown> | null | undefined)?.petalVibes as Record<string, unknown> | undefined;
@@ -244,6 +340,8 @@ export function addLook(v: Vibes, name?: string): Vibes {
 	const look: Look = {
 		...from,
 		whisper: { ...from.whisper },
+		sizes: JSON.parse(JSON.stringify(from.sizes)),
+		inks: { ...from.inks },
 		id: freshId(v),
 		name: (str(name, NAME_MAX) ?? freshName(v)).slice(0, NAME_MAX)
 	};
@@ -280,6 +378,30 @@ export function patchLook(v: Vibes, patch: Partial<Omit<Look, 'id' | 'whisper'>>
 	return { ...v, looks: v.looks.map((l) => (l.id === cur.id ? look : l)) };
 }
 
+/** her sizes on one device changed (her field's face, size, weight · Petal's size · hers), kept inside their ranges */
+export function patchSizes(
+	v: Vibes,
+	d: Device,
+	patch: { field?: Partial<DeviceSizes['field']>; say?: Partial<DeviceSizes['say']>; her?: Partial<DeviceSizes['her']> },
+	fonts: FontEntry[]
+): Vibes {
+	const cur = currentLook(v);
+	const sizes: Sizes = JSON.parse(JSON.stringify(cur.sizes));
+	sizes[d] = {
+		field: { ...sizes[d].field, ...(patch.field ?? {}) },
+		say: { ...sizes[d].say, ...(patch.say ?? {}) },
+		her: { ...sizes[d].her, ...(patch.her ?? {}) }
+	};
+	return patchLook(v, { sizes }, fonts);
+}
+
+/** an ink for Petal's words or hers · one too dark to read on her ground is refused (her looks stay as they were) */
+export function patchInk(v: Vibes, which: keyof Inks, ink: string, fonts: FontEntry[]): { v: Vibes; refused: boolean } {
+	const h = inkOf(ink);
+	if (!h || !readableInk(h)) return { v, refused: true };
+	return { v: patchLook(v, { inks: { ...currentLook(v).inks, [which]: h } }, fonts), refused: false };
+}
+
 /** one step of a stepper: weights by 50, her picture by 2, the whisper by 0.05 · always inside the range */
 export const stepWeight = (w: number, dir: 1 | -1, range: [number, number]): number =>
 	clampWeight(dir > 0 ? Math.floor(w / WEIGHT_STEP) * WEIGHT_STEP + WEIGHT_STEP : Math.ceil(w / WEIGHT_STEP) * WEIGHT_STEP - WEIGHT_STEP, range);
@@ -305,9 +427,32 @@ export function lookVars(look: Look, fonts: FontEntry[]): Record<string, string>
 		'--petal-look-w-bold': String(clampWeight(look.bold, range)),
 		'--petal-look-pic': `${clampPic(look.pic) / 16}rem`,
 		'--petal-look-whisper-ink': inkOf(look.whisper.ink) ?? DEFAULT_LOOK.whisper.ink,
-		'--petal-look-whisper': String(clampStrength(look.whisper.strength, look.whisper.ink))
+		'--petal-look-whisper': String(clampStrength(look.whisper.strength, look.whisper.ink)),
+		'--petal-look-say-ink': readableInk(look.inks?.say) ? (inkOf(look.inks.say) as string) : DEFAULT_INKS.say,
+		'--petal-look-her-ink': readableInk(look.inks?.her) ? (inkOf(look.inks.her) as string) : DEFAULT_INKS.her,
+		...sizeVars(look, fonts)
 	};
 }
 
+const rem = (px: number) => `${px / 16}rem`;
+/** each device's sizes, as the skin reads them (tokens.css picks this device's by her pointer) · a field that follows
+ *  the look writes no face of its own ('' = not set: the look's face) */
+export function sizeVars(look: Look, fonts: FontEntry[]): Record<string, string> {
+	const out: Record<string, string> = {};
+	const sizes = look.sizes ?? DEFAULT_SIZES;
+	for (const d of DEVICES) {
+		const ds = sizes[d] ?? DEFAULT_SIZES[d];
+		const face = fieldFaceOf(look, ds);
+		const here = fontOf(fonts, face);
+		out[`--petal-look-${d}-field-face`] = ds.field.font ? `"${(here?.name ?? FALLBACK_FONT).replace(/["\\]/g, '')}"` : '';
+		out[`--petal-look-${d}-field-size`] = rem(clampSize(ds.field.size));
+		out[`--petal-look-${d}-field-weight`] = String(clampWeight(ds.field.weight, rangeOf(fonts, face)));
+		out[`--petal-look-${d}-say-size`] = rem(clampSize(ds.say.size));
+		out[`--petal-look-${d}-her-size`] = rem(clampSize(ds.her.size));
+	}
+	return out;
+}
+
 /** a look's one line in the heart: its name, its face and weights */
-export const lookLine = (look: Look): string => `${look.font} ${look.normal}/${look.bold} · ${look.pic}`;
+export const lookLine = (look: Look, d?: Device): string =>
+	`${look.font} ${look.normal}/${look.bold} · ${look.pic}` + (d ? ` · field ${look.sizes?.[d]?.field.size ?? DEFAULT_SIZES[d].field.size}` : '');

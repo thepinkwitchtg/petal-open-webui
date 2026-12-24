@@ -30,6 +30,7 @@ from check import Skip, Suite  # noqa: E402
 from page import B, STATE, call, knobs, model_knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · her look (vibes)')
+SIZES = {'desktop': {'field': 18, 'say': 15, 'her': 15}, 'phone': {'field': 20, 'say': 16, 'her': 16}}  # A-VIBES-b defaults
 HEART = '[data-petal-heart]'
 WHITE = 'rgb(255, 255, 255)'
 CID = "(location.pathname.match(/\\/c\\/([^/]+)/) || [])[1] || null"
@@ -156,8 +157,12 @@ async def first_boot(p):
     assert face(k['name']['fontFamily']) == 'Josefin Sans' and k['name']['fontWeight'] == '300', f"her name line: {k['name']}"
     f, fp, bub = k['field'], k['fieldP'], k['bubble']
     assert face(f['fontFamily']) == 'Josefin Sans' and f['color'] == WHITE, f'her field: {f}'
-    assert (fp['fontSize'], fp['lineHeight'], fp['fontWeight']) == (bub['fontSize'], bub['lineHeight'], bub['fontWeight']) \
-        == ('15px', '24.375px', '400'), f'her field at her bubbles\' size, line and weight: field {fp} · bubble {bub}'
+    # A-VIBES-b · her field and her bubbles each their own size now, this device's (a computer 18 · 15, a phone 20 · 16)
+    want_field, want_her = SIZES[p.device]['field'], SIZES[p.device]['her']
+    assert (fp['fontSize'], fp['lineHeight'], fp['fontWeight']) == (f'{want_field}px', f'{want_field * 1.625:g}px', '400'), \
+        f'her field at this device\'s size: {fp}'
+    assert (bub['fontSize'], bub['lineHeight'], bub['fontWeight']) == (f'{want_her}px', f'{want_her * 1.625:g}px', '400'), \
+        f'her bubbles at this device\'s size: {bub}'
     assert k['whisper'] == {'color': WHITE, 'opacity': '0.7'}, f"the whisper in white at 0.7: {k['whisper']}"
     assert k['pic']['w'] == 32 and k['pic']['h'] == 32 and float(k['pic']['r'].rstrip('px')) >= 16, f"her picture: {k['pic']}"
     if p.device == 'desktop':
@@ -376,17 +381,19 @@ async def glass_in_her_look(p):
                      minH: parseFloat(getComputedStyle(field).minHeight), fieldH: field.getBoundingClientRect().height,
                      glassH: e.getBoundingClientRect().height, frame: parseFloat(fc.paddingTop) + parseFloat(fc.paddingBottom) +
                        parseFloat(fc.borderTopWidth) + parseFloat(fc.borderBottomWidth) }; })()""")
-        assert face(g['family']) == 'Josefin Sans' and (g['size'], g['line'], g['weight']) == ('15px', '24.375px', '400'), \
+        size = SIZES[p.device]['field']
+        assert face(g['family']) == 'Josefin Sans' and (g['size'], g['line'], g['weight']) == (f'{size}px', f'{size * 1.625:g}px', '400'), \
             f'the glass wears her field\'s face, size, line and weight: {g}'
         assert g['color'] == WHITE and g['opacity'] == '0.7', f'the whisper in white at 0.7: {g}'
-        assert g['lh'] == 24.375 and abs(g['max'] - math.ceil(g['rows'] * g['lh'])) <= 1, f'its rows from the field\'s new line: {g}'
+        assert g['lh'] == size * 1.625 and abs(g['max'] - math.ceil(g['rows'] * g['lh'])) <= 1, f'its rows from the field\'s new line: {g}'
         assert g['fieldH'] >= g['glassH'] - 0.5 and g['minH'] >= g['glassH'] - 0.5, f'her field holds the glass: {g}'
         # her first letter takes the glass away: the field eases back to a hair under its own row (the rest), not 0.14.3's
         await (p.p.tap('.petal-hush-glass') if p.device == 'phone' else p.p.click('.petal-hush-glass'))
         await p.until("document.activeElement && document.activeElement.closest('#chat-input') ? 1 : null", 5, what='her field, from a tap on the glass')
         await p.p.keyboard.type('x')
-        rest = await p.until("""(() => { const f = document.querySelector('[data-petal-hush-host] > #chat-input');
-            const m = f && parseFloat(getComputedStyle(f).minHeight); return f && m <= 26 ? { m, h: f.getBoundingClientRect().height } : null; })()""",
+        top = g['lh'] + g['frame'] - 0.9  # the rest is a hair under one row: wait past the ease, never mid-way
+        rest = await p.until(f"""(() => {{ const f = document.querySelector('[data-petal-hush-host] > #chat-input');
+            const m = f && parseFloat(getComputedStyle(f).minHeight); return f && m <= {top} ? {{ m, h: f.getBoundingClientRect().height }} : null; }})()""",
                              10, what='the field at rest again')
         assert rest['m'] <= g['lh'] + g['frame'] and rest['m'] >= g['lh'] + g['frame'] - 2, f'the empty field\'s rest fits the new row: {rest} · {g}'
         assert rest['h'] >= g['lh'] - 0.5, f'one row of hers fits: {rest}'

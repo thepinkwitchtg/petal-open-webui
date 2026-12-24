@@ -1,5 +1,8 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · her look  ·  v0.1 (A-VIBES, lily dec 24)
+   🌸 petal · her look  ·  v0.2 (A-VIBES, lily dec 24)
+   v0.2 · A-VIBES-b: her sizes per device (her field its own face,
+   size and weight · Petal's replies and her bubbles their own
+   sizes, lined at 1.625) · the inks of Petal's words and hers
    the 0.14.3 update moved her look (titles bigger, greys dimmer,
    her picture shrank). she fitted it live in the console; here it
    is Petal's own, on tokens (tokens.css · her look), so upstream
@@ -31,17 +34,23 @@ html.petal #sidebar-chat-item {
 	color: var(--petal-white);
 }
 
-/* ── 2 · true white: Petal's reply (her own quotes, links and code keep their looks) ─── */
+/* ── 2 · Petal's reply in her ink (true white first) and her size on this device; her name line follows
+   (her own quotes, links and code keep their looks) ─── */
 html.petal [data-petal-say] .markdown-prose {
-	--tw-prose-body: var(--petal-white);
-	--tw-prose-invert-body: var(--petal-white);
-	--tw-prose-headings: var(--petal-white);
-	--tw-prose-invert-headings: var(--petal-white);
-	--tw-prose-bold: var(--petal-white);
-	--tw-prose-invert-bold: var(--petal-white);
-	--tw-prose-counters: var(--petal-white);
-	--tw-prose-invert-counters: var(--petal-white);
-	color: var(--petal-white);
+	--tw-prose-body: var(--petal-say-ink);
+	--tw-prose-invert-body: var(--petal-say-ink);
+	--tw-prose-headings: var(--petal-say-ink);
+	--tw-prose-invert-headings: var(--petal-say-ink);
+	--tw-prose-bold: var(--petal-say-ink);
+	--tw-prose-invert-bold: var(--petal-say-ink);
+	--tw-prose-counters: var(--petal-say-ink);
+	--tw-prose-invert-counters: var(--petal-say-ink);
+	color: var(--petal-say-ink);
+	font-size: var(--petal-say-size) !important;
+	line-height: var(--petal-her-line);
+}
+html.petal [data-petal-say] [data-petal-name-line] > h3 {
+	font-size: calc(var(--petal-say-size) * 29 / 30); /* 14.5 beside 15, as 0.14.3 set it, at every size */
 }
 
 /* ── 3 · her picture: round, her size, on every message ─────
@@ -117,11 +126,19 @@ html.petal [data-petal-say],
 html.petal
 	[data-petal-say]
 	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']),
+html.petal .chat-user .markdown-prose,
+html.petal
+	.chat-user
+	.markdown-prose
+	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
+	font-family: var(--petal-face), 'Inter', var(--font-emoji), sans-serif !important; /* her bubbles: the look's face */
+}
+/* her field, its whisper and the glass: the field's own face on this device (the look's, unless she chose another) */
 html.petal :is(#chat-input, [id^='chat-tab-input-'], .petal-hush-glass),
 html.petal
 	:is(#chat-input, [id^='chat-tab-input-'], .petal-hush-glass)
 	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .ph-code, .ph-pq, .ph-pq *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
-	font-family: var(--petal-face), 'Inter', var(--font-emoji), sans-serif !important;
+	font-family: var(--petal-field-face), 'Inter', var(--font-emoji), sans-serif !important;
 }
 
 /* her weights: thin normal, strong bold (the contrast is part of her identity work) */
@@ -136,24 +153,18 @@ html.petal [data-petal-say] .markdown-prose :where(strong, b) * {
 	font-weight: var(--petal-w-bold);
 }
 
-/* ── 8 · her field: the look's face at her words' size, line and weight (her bubbles wear the same three), her
-   typing in true white, bold at the look's bold · the whisper's ink and strength live in chat.css (her ink stays) ─ */
-html.petal .chat-user .markdown-prose,
-html.petal
-	.chat-user
-	.markdown-prose
-	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
-	/* Orchestrator stitch (dec 24): her bubbles wear the look's face too, like her field (lily: "my msgs look worse") */
-	font-family: var(--petal-face), 'Inter', var(--font-emoji), sans-serif !important;
-}
+/* ── 8 · her bubbles: the look's face at their own size on this device, lined at 1.625, in her ink, bold at the
+   look's bold ─ */
 html.petal .chat-user .markdown-prose {
-	color: var(--petal-her-ink);
 	--tw-prose-body: var(--petal-her-ink);
 	--tw-prose-invert-body: var(--petal-her-ink);
 	--tw-prose-headings: var(--petal-her-ink);
 	--tw-prose-invert-headings: var(--petal-her-ink);
 	--tw-prose-bold: var(--petal-her-ink);
 	--tw-prose-invert-bold: var(--petal-her-ink);
+	--tw-prose-counters: var(--petal-her-ink);
+	--tw-prose-invert-counters: var(--petal-her-ink);
+	color: var(--petal-her-ink);
 	font-size: var(--petal-her-size) !important;
 	line-height: var(--petal-her-line);
 	font-weight: var(--petal-her-weight);
@@ -165,10 +176,13 @@ html.petal .chat-user .markdown-prose :where(p, li) {
 html.petal .chat-user .markdown-prose :where(strong, b, h1, h2, h3, h4, h5, h6) {
 	font-weight: var(--petal-w-bold);
 }
+/* her field: its own face, size and weight on this device (18 on a computer, 20 on a phone, her eye first), lined
+   at 1.625, her typing in true white, bold at the look's bold · the whisper and the glass follow it (chat.css keeps
+   the whisper's ink and strength, hush.js sizes the glass from her row) */
 html.petal :is(#chat-input, [id^='chat-tab-input-']) {
-	font-size: var(--petal-her-size);
+	font-size: var(--petal-field-size);
 	line-height: var(--petal-her-line);
-	font-weight: var(--petal-her-weight);
+	font-weight: var(--petal-field-weight);
 	color: var(--petal-white);
 	--tw-prose-body: var(--petal-white);
 	--tw-prose-invert-body: var(--petal-white);
@@ -199,4 +213,18 @@ html.petal .petal-look-sample b {
 }
 html.petal .petal-look-chip-face {
 	font-family: var(--chip-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important;
+}
+/* a size's sample line: the face, size, weight and ink it shows (any device's, set on the line itself) */
+html.petal .petal-size-sample,
+html.petal .petal-size-sample * {
+	font-family: var(--s-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important;
+}
+html.petal .petal-size-sample {
+	font-size: var(--s-size, 1rem);
+	line-height: var(--petal-her-line);
+	font-weight: var(--s-weight, 400);
+	color: var(--s-ink, var(--petal-white));
+}
+html.petal .petal-size-sample b {
+	font-weight: var(--petal-w-bold);
 }

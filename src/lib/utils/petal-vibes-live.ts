@@ -6,7 +6,8 @@
 //    loaded, any other is added from its file beside the list · a face that can't be found falls back to Inter (the
 //    skin's stack) and the heart says so quietly
 //  · her widescreen is mirrored on <html> (data-petal-wide): the skin's picture margin needs her centred column
-//  · a look worn says so once (window `petal:look`), so hush places its glass again in the new face
+//  · a look worn says so once (window `petal:look`), so hush places its glass again in the new face (or size: her
+//    field's own face and size per device, A-VIBES-b)
 //  · the heart's writes land on this page at once (a live preview) and reach her account a breath later (one save
 //    for a run of taps), so the phone follows the PC
 //  · nothing here runs at rest: it answers her settings, the list arriving, a face loading
@@ -38,7 +39,12 @@ export const LOOK_VARS = [
 	'--petal-look-w-bold',
 	'--petal-look-pic',
 	'--petal-look-whisper-ink',
-	'--petal-look-whisper'
+	'--petal-look-whisper',
+	'--petal-look-say-ink',
+	'--petal-look-her-ink',
+	...(['pc', 'phone'] as const).flatMap((d) =>
+		['field-face', 'field-size', 'field-weight', 'say-size', 'her-size'].map((k) => `--petal-look-${d}-${k}`)
+	)
 ];
 
 export type FontState = 'ok' | 'missing' | 'loading';
@@ -127,10 +133,17 @@ export function wear(s: unknown): void {
 	const key = JSON.stringify(vars);
 	if (key === worn) return;
 	worn = key;
-	for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-	const f = fontOf(fonts, look.font);
-	if (f) void ensureFont(f).then(() => window.dispatchEvent(new CustomEvent('petal:look', { detail: { id: look.id } })));
-	else fontState.update((st) => ({ ...st, [look.font]: 'missing' }));
+	for (const [k, v] of Object.entries(vars)) {
+		if (v) root.style.setProperty(k, v);
+		else root.style.removeProperty(k); // not set: the skin's own (a field that follows the look's face)
+	}
+	// every face this look wears (its own, and each device's field face), loaded once
+	const faces = new Set([look.font, ...(['pc', 'phone'] as const).map((d) => look.sizes?.[d]?.field.font).filter(Boolean) as string[]]);
+	for (const name of faces) {
+		const f = fontOf(fonts, name);
+		if (f) void ensureFont(f).then(() => window.dispatchEvent(new CustomEvent('petal:look', { detail: { id: look.id } })));
+		else fontState.update((st) => ({ ...st, [name]: 'missing' }));
+	}
 	window.dispatchEvent(new CustomEvent('petal:look', { detail: { id: look.id } }));
 }
 

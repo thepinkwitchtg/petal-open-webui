@@ -1,11 +1,15 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · tokens  ·  v0.4
+   🌸 petal · tokens  ·  v0.5
    the whole theme hangs off five numbers.
    everything below is derived — turn a dial, the room turns.
 
    v0.4 · her look (A-VIBES): her sizes, her true white, her
           face and weights, her picture, the whisper's ink,
           made Petal's own (look.css wears them).
+   v0.5 · her sizes per device (A-VIBES-b): her field its own
+          face, size and weight, Petal's replies and her bubbles
+          their own sizes, a phone's after a computer's, and the
+          inks of her words and Petal's.
 
    v0.2 · the type ramp got its own chroma dial and defaults
           near-neutral. tinted body text reads beautifully on
@@ -95,11 +99,19 @@ html.petal {
 	--petal-pic: var(--petal-look-pic, 2rem); /* her picture (24–40 in vibes; 0.14.3: 1.5rem) */
 	--petal-pic-gap: 0.5rem; /* between her picture and her words (0.14.3's mr-2) */
 	--petal-pic-round: 9999px; /* fully round */
-	/* her words: her sent bubbles and her field share these three, so the two never drift apart */
-	--petal-her-size: 0.9375rem; /* the size her bubbles render (0.14.3's .markdown-prose) */
-	--petal-her-line: 1.625; /* their line height (leading-relaxed) */
-	--petal-her-ink: var(--petal-white); /* her sent bubbles' ink (0.14.3: a grey) · Orchestrator stitch dec 24 */
-	--petal-her-weight: 400; /* their weight (font-normal) · bold stays at --petal-w-bold */
+	/* her words (v0.5 · A-VIBES-b): her sent bubbles and her field each have their own size now (15 px strained her
+	   eye while she typed), both lined at 1.625 of their size · the sizes below are a computer's; a phone's (a coarse
+	   pointer, as hush and the keyboard decide) follow this block · vibes writes each device's as --petal-look-<pc|phone>-… */
+	--petal-her-line: 1.625; /* every size's line (leading-relaxed): her bubbles, her field, Petal's replies */
+	--petal-her-weight: 400; /* her bubbles' weight (font-normal) · bold stays at --petal-w-bold */
+	--petal-her-size: var(--petal-look-pc-her-size, 0.9375rem); /* her bubbles: 15 */
+	--petal-say-size: var(--petal-look-pc-say-size, 0.9375rem); /* Petal's replies: 15 (her name line follows) */
+	--petal-field-face: var(--petal-look-pc-field-face, var(--petal-face)); /* her field: the look's face, or its own */
+	--petal-field-size: var(--petal-look-pc-field-size, 1.125rem); /* her field: 18 (fitted live, dec 24) */
+	--petal-field-weight: var(--petal-look-pc-field-weight, 400);
+	/* the inks of her words and of Petal's (vibes refuses one too dark to read on her ground) */
+	--petal-say-ink: var(--petal-look-say-ink, var(--petal-white));
+	--petal-her-ink: var(--petal-look-her-ink, var(--petal-white));
 	/* where her typing starts inside the field, from the chat column's edge: the input's real padding (the bar's
 	   px-2 · its 1px border · its px-0.5 · the field's px-2 · px-1) */
 	--petal-field-inset: calc(0.5rem + 1px + 0.125rem + 0.5rem + 0.25rem);
@@ -181,4 +193,16 @@ html.petal {
 
 	/* red is deliberately left alone — destructive actions
 	   should keep saying destructive, not saying pretty. */
+}
+
+/* her sizes on a phone (a coarse pointer, as hush and the keyboard decide): her field 20, Petal's replies and her
+   bubbles 16 · each from her look on that device when she set them (vibes writes --petal-look-phone-…) */
+@media (pointer: coarse) {
+	html.petal {
+		--petal-her-size: var(--petal-look-phone-her-size, 1rem);
+		--petal-say-size: var(--petal-look-phone-say-size, 1rem);
+		--petal-field-face: var(--petal-look-phone-field-face, var(--petal-face));
+		--petal-field-size: var(--petal-look-phone-field-size, 1.25rem);
+		--petal-field-weight: var(--petal-look-phone-field-weight, 400);
+	}
 }

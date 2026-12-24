@@ -5,6 +5,9 @@
 	// account a breath later (the phone follows the PC) · steppers with big targets, a few taps, nothing to drag (her
 	// wrists) · her weights stop at the face's real range, the whisper's strength at its cap (it always reads apart
 	// from her typing) · nothing moves at rest
+	// A-VIBES-b · sizes: this device's first (field · Petal · me), the other device's one tap away, steppers by 1 px
+	// (13–24), each with its own live sample line · her field its own face and weight · the inks of Petal's words and
+	// hers, one tap each or any colour, a dark one refused so her words stay readable
 	import { getContext, onMount, tick } from 'svelte';
 	import type { Writable } from 'svelte/store';
 
@@ -13,22 +16,35 @@
 	import { petalToken } from '$lib/utils/petal-auth';
 	import {
 		addLook,
+		contrastOf,
 		currentLook,
+		deviceOf,
+		fieldFaceOf,
 		fontOf,
+		INK_MIN_CONTRAST,
+		inkOf,
 		LOOKS_MAX,
+		patchInk,
 		patchLook,
+		patchSizes,
 		PIC_MAX,
 		PIC_MIN,
 		rangeOf,
 		removeLook,
 		renameLook,
+		SIZE_MAX,
+		SIZE_MIN,
 		stepPic,
+		stepSize,
 		stepStrength,
 		stepWeight,
 		STRENGTH_MIN,
 		vibesOf,
 		whisperCap,
 		WHISPER_INKS,
+		WORD_INKS,
+		type Device,
+		type Inks,
 		type Look
 	} from '$lib/utils/petal-vibes';
 	import { carryVoice, ensureFont, fontState, loadManifest, manifestDropped, setVibes, vibeFonts, wearLook } from '$lib/utils/petal-vibes-live';
@@ -48,6 +64,31 @@
 	$: capped = look.whisper.strength >= cap - 0.001 && cap < 1;
 
 	const patch = (p: Parameters<typeof patchLook>[1]) => setVibes(patchLook(v, p, fonts));
+
+	// ── her sizes: this device's first (a phone is a coarse pointer, as hush and the keyboard decide) ──
+	const thisDevice: Device = deviceOf(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
+	let showing: Device = thisDevice;
+	const other = (d: Device): Device => (d === 'pc' ? 'phone' : 'pc');
+	const deviceName = (d: Device, mine: boolean) =>
+		mine ? $i18n.t(d === 'phone' ? 'this phone' : 'this computer') : $i18n.t(d === 'phone' ? 'the phone' : 'the computer');
+	$: ds = look.sizes[showing];
+	$: fieldFace = fieldFaceOf(look, ds);
+	$: fieldRange = rangeOf(fonts, fieldFace);
+	$: fieldMissing = !fontOf(fonts, fieldFace) || $fontState[fieldFace] === 'missing';
+	const sized = (p: Parameters<typeof patchSizes>[2]) => setVibes(patchSizes(v, showing, p, fonts));
+	const faceVar = (name: string) => `'${String(name).replace(/'/g, '')}'`;
+	$: fieldSample = `--s-face: ${faceVar(fieldMissing ? 'Inter' : fieldFace)}; --s-size: ${ds.field.size / 16}rem; --s-weight: ${ds.field.weight}; --s-ink: #fff`;
+	$: saySample = `--s-face: ${faceVar(missing ? 'Inter' : look.font)}; --s-size: ${ds.say.size / 16}rem; --s-weight: ${look.normal}; --s-ink: ${look.inks.say}`;
+	$: herSample = `--s-face: ${faceVar(missing ? 'Inter' : look.font)}; --s-size: ${ds.her.size / 16}rem; --s-weight: 400; --s-ink: ${look.inks.her}`;
+
+	// ── the inks of Petal's words and hers: one too dark to read on her ground is refused ──
+	let inkRefused: { which: keyof Inks; ink: string; ratio: number } | null = null;
+	const inked = (which: keyof Inks, ink: string) => {
+		const out = patchInk(v, which, ink, fonts);
+		inkRefused = out.refused ? { which, ink: inkOf(ink) ?? ink, ratio: contrastOf(inkOf(ink) ?? '#000000') } : null;
+		if (!out.refused) setVibes(out.v);
+		void resize();
+	};
 	const resize = async () => {
 		await tick();
 		onSize();
@@ -191,6 +232,96 @@
 	{#if missing}
 		<p class="pv-quiet" data-petal-look-missing>{look.font} {$i18n.t("isn't here yet · Inter for now")}</p>
 	{/if}
+
+	<div class="pv-label pv-sizes-head" data-petal-sizes>
+		<span>{$i18n.t('sizes')} · {deviceName(showing, showing === thisDevice)}</span>
+		<button type="button" class="pv-small pv-device" data-petal-heart-go data-petal-sizes-device={other(showing)}
+			on:click={() => {
+				showing = other(showing);
+				void resize();
+			}}>{deviceName(other(showing), other(showing) === thisDevice)} ›</button>
+	</div>
+	<div class="pv-part" data-petal-size-part="field" data-device={showing}>
+		<div class="pv-part-name">{$i18n.t('her field')}</div>
+		<p class="pv-sample-line petal-size-sample" style={fieldSample} data-petal-size-sample="field">{$i18n.t('what she types')} 🌸 <b>{$i18n.t('and holds')}</b></p>
+		{#if fieldMissing}
+			<p class="pv-quiet">{fieldFace} {$i18n.t("isn't here yet · Inter for now")}</p>
+		{/if}
+		<div class="pv-fonts">
+			<button type="button" class="pv-font" class:on={!ds.field.font} aria-pressed={!ds.field.font} data-petal-heart-go
+				data-petal-field-font="" on:click={() => sized({ field: { font: null } })}>{$i18n.t("the look's")}</button>
+			{#each fonts as f (f.name)}
+				<button
+					type="button"
+					class="pv-font petal-look-chip-face"
+					class:on={ds.field.font === f.name}
+					aria-pressed={ds.field.font === f.name}
+					style="--chip-face: '{f.name.replace(/'/g, '')}'"
+					data-petal-heart-go
+					data-petal-field-font={f.name}
+					on:click={() => sized({ field: { font: f.name } })}>{f.name}</button
+				>
+			{/each}
+		</div>
+		{#each [
+			{ key: 'field', label: $i18n.t('size'), value: ds.field.size, min: SIZE_MIN, max: SIZE_MAX },
+			{ key: 'field-weight', label: $i18n.t('weight'), value: ds.field.weight, min: fieldRange[0], max: fieldRange[1] }
+		] as s (s.key)}
+			<div class="pv-step" data-petal-look-step={s.key}>
+				<span class="pv-step-name">{s.label}</span>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down={s.key} disabled={s.value <= s.min}
+					aria-label={`${s.label} −`}
+					on:click={() => sized({ field: s.key === 'field' ? { size: stepSize(ds.field.size, -1) } : { weight: stepWeight(ds.field.weight, -1, fieldRange) } })}>−</button>
+				<span class="pv-val" data-petal-step-value={s.key} aria-live="polite">{s.value}</span>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-up={s.key} disabled={s.value >= s.max}
+					aria-label={`${s.label} +`}
+					on:click={() => sized({ field: s.key === 'field' ? { size: stepSize(ds.field.size, 1) } : { weight: stepWeight(ds.field.weight, 1, fieldRange) } })}>+</button>
+			</div>
+		{/each}
+	</div>
+	{#each [
+		{ key: 'say', who: $i18n.t('Petal'), sample: saySample, text: $i18n.t('the garden wakes'), value: ds.say.size, ink: look.inks.say },
+		{ key: 'her', who: $i18n.t('me'), sample: herSample, text: $i18n.t('what she sent'), value: ds.her.size, ink: look.inks.her }
+	] as w (w.key)}
+		<div class="pv-part" data-petal-size-part={w.key} data-device={showing}>
+			<div class="pv-part-name">{w.who}</div>
+			<p class="pv-sample-line petal-size-sample" style={w.sample} data-petal-size-sample={w.key}>{w.text} 🌸 <b>{$i18n.t('and holds')}</b></p>
+			<div class="pv-step" data-petal-look-step={w.key}>
+				<span class="pv-step-name">{$i18n.t('size')}</span>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down={w.key} disabled={w.value <= SIZE_MIN}
+					aria-label={`${w.who} ${$i18n.t('size')} −`}
+					on:click={() => sized(w.key === 'say' ? { say: { size: stepSize(w.value, -1) } } : { her: { size: stepSize(w.value, -1) } })}>−</button>
+				<span class="pv-val" data-petal-step-value={w.key} aria-live="polite">{w.value}</span>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-up={w.key} disabled={w.value >= SIZE_MAX}
+					aria-label={`${w.who} ${$i18n.t('size')} +`}
+					on:click={() => sized(w.key === 'say' ? { say: { size: stepSize(w.value, 1) } } : { her: { size: stepSize(w.value, 1) } })}>+</button>
+			</div>
+			<div class="pv-inks" data-petal-inks={w.key}>
+				{#each WORD_INKS as ink (ink)}
+					<button
+						type="button"
+						class="pv-ink"
+						class:on={ink === w.ink}
+						aria-pressed={ink === w.ink}
+						aria-label={`${w.who} ${$i18n.t('ink')} ${ink}`}
+						style="--ink: {ink}"
+						data-petal-heart-go
+						data-petal-word-ink={`${w.key}:${ink}`}
+						on:click={() => inked(w.key === 'say' ? 'say' : 'her', ink)}
+					></button>
+				{/each}
+				<label class="pv-ink pv-ink-any" class:on={!WORD_INKS.includes(w.ink)} style="--ink: {w.ink}" title={$i18n.t('any ink')}>
+					<input type="color" value={w.ink} aria-label={`${w.who} ${$i18n.t('any ink')}`} data-petal-word-ink-any={w.key}
+						on:change={(e) => inked(w.key === 'say' ? 'say' : 'her', e.currentTarget.value)} />
+				</label>
+			</div>
+			{#if inkRefused && inkRefused.which === w.key}
+				<p class="pv-quiet pv-refused" data-petal-ink-refused={w.key}>
+					{inkRefused.ink} {$i18n.t('is too dark to read on her ground')} ({inkRefused.ratio}:1 · {$i18n.t('it needs')} {INK_MIN_CONTRAST})
+				</p>
+			{/if}
+		</div>
+	{/each}
 
 	<div class="pv-label">{$i18n.t('face')}</div>
 	<div class="pv-fonts">
@@ -397,6 +528,38 @@
 		font-size: 0.78em;
 		letter-spacing: 0.02em;
 		opacity: 0.6;
+	}
+	.pv-sizes-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem;
+	}
+	.pv-device {
+		opacity: 0.85;
+	}
+	.pv-part {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		padding: 0.35rem 0.4rem 0.45rem;
+		border-radius: 12px;
+		background: oklch(0 0 0 / 0.14);
+	}
+	.pv-part-name {
+		padding: 0 0.1rem;
+		font-size: 0.8em;
+		opacity: 0.7;
+	}
+	.pv-sample-line {
+		margin: 0;
+		padding: 0.3rem 0.5rem;
+		border-radius: 9px;
+		background: oklch(0 0 0 / 0.22);
+		overflow-wrap: anywhere;
+	}
+	.pv-refused {
+		opacity: 0.8;
 	}
 	.pv-step {
 		display: grid;
