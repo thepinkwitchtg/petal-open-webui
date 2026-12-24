@@ -19,6 +19,16 @@
 			"max": 900,
 			"normal": 400,
 			"bold": 700
+		},
+		{
+			"name": "Petal Josefin",
+			"file": "PetalJosefin-Variable.ttf",
+			"italic": "PetalJosefin-Italic-Variable.ttf",
+			"min": 100,
+			"max": 700,
+			"normal": 300,
+			"bold": 700,
+			"licence": "PetalJosefin-OFL.txt"
 		}
 	]
 }

@@ -87,7 +87,18 @@ export const SHIPPED_FONTS: FontEntry[] = [
 		bold: 700,
 		licence: 'JosefinSans-OFL.txt'
 	},
-	{ name: 'Inter', file: '/assets/fonts/Inter-Variable.ttf', min: 100, max: 900, normal: 400, bold: 700 }
+	{ name: 'Inter', file: '/assets/fonts/Inter-Variable.ttf', min: 100, max: 900, normal: 400, bold: 700 },
+	// 🌙 Orchestrator stitch (dec 24): Josefin with her ~ lowered to the line of + and = (OFL: renamed, never "Josefin Sans")
+	{
+		name: 'Petal Josefin',
+		file: 'PetalJosefin-Variable.ttf',
+		italic: 'PetalJosefin-Italic-Variable.ttf',
+		min: 100,
+		max: 700,
+		normal: 300,
+		bold: 700,
+		licence: 'PetalJosefin-OFL.txt'
+	}
 ];
 
 /** her sizes on first boot (tokens.css carries the same numbers) · her field bigger than her bubbles: her eye */

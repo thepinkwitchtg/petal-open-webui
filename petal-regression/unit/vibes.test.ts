@@ -16,7 +16,7 @@ const INTER: [number, number] = [100, 900];
 
 describe('the drop-in font list', () => {
 	it('ships Josefin Sans (100–700, normal 300, bold 700) and Inter, and agrees with the shipped lines', () => {
-		expect(fonts.map((f) => f.name)).toEqual(['Josefin Sans', 'Inter']);
+		expect(fonts.map((f) => f.name)).toEqual(['Josefin Sans', 'Inter', 'Petal Josefin']);
 		const j = V.fontOf(fonts, 'josefin sans');
 		expect(j).toMatchObject({ min: 100, max: 700, normal: 300, bold: 700, file: 'JosefinSans-Variable.ttf' });
 		expect(fonts).toEqual(V.SHIPPED_FONTS); // the shipped lines stand in for the list exactly
@@ -25,6 +25,10 @@ describe('the drop-in font list', () => {
 		for (const f of ['JosefinSans-Variable.ttf', 'JosefinSans-Italic-Variable.ttf', 'JosefinSans-OFL.txt'])
 			expect(readFileSync(new URL(`static/static/petal/fonts/${f}`, FORK)).length).toBeGreaterThan(1000);
 		expect(read('static/static/petal/fonts/JosefinSans-OFL.txt')).toContain('SIL Open Font License');
+		// Petal Josefin: her ~ lowered, renamed as the OFL asks (its family names say Petal Josefin; credit kept)
+		for (const f of ['PetalJosefin-Variable.ttf', 'PetalJosefin-Italic-Variable.ttf'])
+			expect(readFileSync(new URL(`static/static/petal/fonts/${f}`, FORK)).length).toBeGreaterThan(1000);
+		expect(read('static/static/petal/fonts/PetalJosefin-OFL.txt')).toContain('Modified Version');
 		expect(read('static/assets/fonts/Inter-Variable.ttf').length).toBeGreaterThan(1000);
 	});
 	it('a new font is one line: a bad line is dropped and named, the rest kept in order', () => {
