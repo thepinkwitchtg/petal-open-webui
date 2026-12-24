@@ -18,6 +18,8 @@
    v0.10 (A57) · hush's glass scrolls past the rows her field grows
    to: a long whisper is read whole (her wheel, her thumb), a tap
    still writes, a soft fade where more of her words wait.
+   v0.11 (A-VIBES) · the whisper wears her look: an ink and a
+   strength (tokens.css, white at 0.7), bold at the look's bold.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -157,8 +159,9 @@ html.petal
    ──────────────────────────────────────────────────────────── */
 html.petal :is(#chat-input, [id^='chat-tab-input-']) p.is-editor-empty:first-child:not(.ai-autocompletion)::before {
 	content: var(--p-hush);
-	color: var(--whisper);
-	opacity: 0.85;
+	/* A-VIBES · her look's whisper: an ink and a strength (tokens.css), always apart from her typing */
+	color: var(--petal-whisper-ink, var(--whisper));
+	opacity: var(--petal-whisper, 0.85);
 }
 
 /* ── her ink (A48) ───────────────────────────────────────────
@@ -240,8 +243,8 @@ html.petal .petal-hush-glass {
 	visibility: hidden;
 	pointer-events: none;
 	user-select: none;
-	color: var(--whisper);
-	opacity: 0.85;
+	color: var(--petal-whisper-ink, var(--whisper)); /* A-VIBES · the look's whisper, as the placeholder's */
+	opacity: var(--petal-whisper, 0.85);
 	white-space: normal;
 	overflow-wrap: anywhere;
 }
@@ -282,7 +285,7 @@ html.petal .petal-hush-glass[data-ph-scroll][data-ph-above][data-ph-below] {
 	mask-image: linear-gradient(to bottom, transparent, #000 1.25em, #000 calc(100% - 1.25em), transparent);
 }
 html.petal .petal-hush-glass .ph-b {
-	font-weight: 700;
+	font-weight: var(--petal-w-bold, 700); /* A-VIBES · bold stays at the look's bold */
 }
 html.petal .petal-hush-glass .ph-i {
 	font-style: italic;

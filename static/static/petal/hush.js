@@ -1,9 +1,13 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.28 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.29 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.26 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot, her thumb answered live and her voice's pace; the
    server's startup check reads this line and names an older block)
+
+   v0.29 · her look (A-VIBES, lily dec 24): her field wears the look's face at her words' size (her sent bubbles' own),
+          the whisper in the look's ink and strength (white at 0.7, the skin's chat.css): a look worn, or its face
+          arriving, places the glass again (its height from the field's new row, the empty field's rest with it)
 
    v0.28 · a whisper stays as long as she'd take to say it (A-BLOOM 2, lily dec 22: a long one faded before it was
           read): the linger's quiet is never shorter than her speaking time, the line's characters at her voice's
@@ -859,6 +863,12 @@
 			glassPlace();
 		});
 	};
+	/* v0.29 · her look (A-VIBES): her field wears the look's face, and a look worn (or its face arriving) can change her
+	   row without changing the field's size: the glass is placed again, once · an event, never a clock */
+	window.addEventListener('petal:look', () => glassSoon());
+	try {
+		document.fonts?.addEventListener?.('loadingdone', () => glassSoon());
+	} catch (_) {}
 	/* her field can't be measured yet (laid out without a width, as the page wakes) */
 	const unmeasured = (f) => {
 		const p = f?.querySelector('p.is-editor-empty');

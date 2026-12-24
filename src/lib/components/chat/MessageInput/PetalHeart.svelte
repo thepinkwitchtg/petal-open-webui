@@ -15,6 +15,8 @@
 	// 🛰️ A57 · while her voice speaks, "send the trail" is a row here (A55's chip moved in, unpinned: the bar holds
 	// only what she pinned) · it turns pink once the recorder caught an odd move, and the heart's dot says so while
 	// the row sits unpinned
+	// 💅🏻 A-VIBES · vibes: her saved looks (the face Petal writes in, its weights, her picture's size, the whisper's ink,
+	// the voice a look carries), one tap to wear one (PetalVibes.svelte · utils/petal-vibes.ts)
 	//  · the phone: a sheet the screen's width, above the keyboard, rows a thumb can reach (44 px)
 	//  · the desktop: a panel above the heart; ↑ ↓ move between rows, Esc steps back then closes, and the keys of
 	//    the controls work as ever (Ctrl+Space, Ctrl+Alt+P) whether their chips are pinned or not
@@ -62,6 +64,9 @@
 		watchTrail
 	} from '$lib/utils/petal-voice';
 	import { everAlive, gate, type PetalScreen } from '$lib/utils/petal-screen';
+	import { currentLook, lookLine, vibesOf } from '$lib/utils/petal-vibes'; // 💅🏻 A-VIBES · her looks
+	import { vibeFonts } from '$lib/utils/petal-vibes-live';
+	import PetalVibes from './PetalVibes.svelte';
 
 	type PinnedFilter = { id: string; emoji: string; name: string; on: boolean; valves: boolean };
 
@@ -81,7 +86,7 @@
 
 	let btn: HTMLButtonElement;
 	let sheet: HTMLDivElement;
-	let view: 'main' | 'mode' | 'voice' | 'stream' | 'knobs' | 'row' = 'main';
+	let view: 'main' | 'mode' | 'voice' | 'stream' | 'knobs' | 'row' | 'vibes' = 'main';
 	let place: Place = { phone: false, left: 8, width: 320, bottom: 64, maxH: 480 };
 
 	$: open = $heartOpen === me;
@@ -358,6 +363,8 @@
 		close();
 		showSettings.set('petal');
 	};
+	// 💅🏻 A-VIBES · the look she wears, in one line (its own view holds the rest)
+	$: lookNow = currentLook(vibesOf($settings, $vibeFonts));
 </script>
 
 <button
@@ -458,6 +465,19 @@
 				{:else}
 					<span class="phh-pin-gap" aria-hidden="true"></span>
 				{/if}
+			</div>
+
+			<!-- 💅🏻 A-VIBES · her looks: the face Petal writes in, its weights, her picture, the whisper, the voice a look carries -->
+			<div class="phh-row" data-petal-heart-row="vibes">
+				<button type="button" class="phh-go" data-petal-heart-go data-petal-vibes-open on:click={() => go('vibes')}>
+					<span class="phh-ico" aria-hidden="true">💅🏻</span>
+					<span class="phh-main">
+						<span class="phh-name">{$i18n.t('vibes')}</span>
+						<span class="phh-sub">{lookNow.name} · {lookLine(lookNow)}</span>
+					</span>
+					<span class="phh-more" aria-hidden="true">›</span>
+				</button>
+				<span class="phh-pin-gap" aria-hidden="true"></span>
 			</div>
 
 			{#if trailShown}
@@ -729,6 +749,9 @@
 					</button>
 				</div>
 			{/if}
+		{:else if view === 'vibes'}
+			<button type="button" class="phh-back" data-petal-heart-go on:click={() => go('main')}>‹ {$i18n.t('vibes')}</button>
+			<PetalVibes phone={place.phone} onSize={replace} />
 		{:else if view === 'knobs'}
 			<button type="button" class="phh-back" data-petal-heart-go on:click={() => go('stream')}>‹ {$i18n.t('the knobs')}</button>
 			<pre class="phh-knobs" data-petal-lounge-knobs>{knobs ?? $i18n.t('reading…')}</pre>

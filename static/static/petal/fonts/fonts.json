@@ -1,0 +1,24 @@
+{
+	"v": 1,
+	"about": "her look's fonts (💗 → vibes). a new font is one file in this folder + one line here, then ./petal-build.sh --skin · file: beside this list (or a path from the site's root) · italic: its slanted twin, if it has one · min/max: the font's real weight range (her weights stop there) · normal/bold: where a new look in it starts · self-hosted only: never a link to a font service",
+	"fonts": [
+		{
+			"name": "Josefin Sans",
+			"file": "JosefinSans-Variable.ttf",
+			"italic": "JosefinSans-Italic-Variable.ttf",
+			"min": 100,
+			"max": 700,
+			"normal": 300,
+			"bold": 700,
+			"licence": "JosefinSans-OFL.txt"
+		},
+		{
+			"name": "Inter",
+			"file": "/assets/fonts/Inter-Variable.ttf",
+			"min": 100,
+			"max": 900,
+			"normal": 400,
+			"bold": 700
+		}
+	]
+}

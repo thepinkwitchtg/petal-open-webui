@@ -1,7 +1,11 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · tokens  ·  v0.3
+   🌸 petal · tokens  ·  v0.4
    the whole theme hangs off five numbers.
    everything below is derived — turn a dial, the room turns.
+
+   v0.4 · her look (A-VIBES): her sizes, her true white, her
+          face and weights, her picture, the whisper's ink,
+          made Petal's own (look.css wears them).
 
    v0.2 · the type ramp got its own chroma dial and defaults
           near-neutral. tinted body text reads beautifully on
@@ -75,6 +79,35 @@ html.petal {
 	--font-ui: 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
 	--font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 	--font-emoji: 'SamsungColorEmoji', 'Noto Color Emoji', 'Segoe UI Emoji';
+
+	/* ── her look (v0.4 · A-VIBES) ──────────────────────────
+	   Petal's own sizes, ink and face, so an upstream update can't
+	   move them again (look.css wears them). the 💗 heart's vibes
+	   writes a saved look as --petal-look-* on <html>; the values
+	   after each comma ARE the first look, so nothing changes
+	   until she opens vibes.
+	   ──────────────────────────────────────────────────────── */
+	--petal-white: #fff; /* true white: her reply, her titles, her typing (0.14.3: oklch 0.87) */
+	--petal-title-size: 0.8125rem; /* her sidebar titles, the model names' size (0.14.3: 0.90625rem) */
+	--petal-face: var(--petal-look-font, 'Josefin Sans'); /* Petal's whole message and her field */
+	--petal-w-normal: var(--petal-look-w-normal, 300); /* thin normal … */
+	--petal-w-bold: var(--petal-look-w-bold, 700); /* … strong bold (Josefin's top: its range is 100–700) */
+	--petal-pic: var(--petal-look-pic, 2rem); /* her picture (24–40 in vibes; 0.14.3: 1.5rem) */
+	--petal-pic-gap: 0.5rem; /* between her picture and her words (0.14.3's mr-2) */
+	--petal-pic-round: 9999px; /* fully round */
+	/* her words: her sent bubbles and her field share these three, so the two never drift apart */
+	--petal-her-size: 0.9375rem; /* the size her bubbles render (0.14.3's .markdown-prose) */
+	--petal-her-line: 1.625; /* their line height (leading-relaxed) */
+	--petal-her-weight: 400; /* their weight (font-normal) · bold stays at --petal-w-bold */
+	/* where her typing starts inside the field, from the chat column's edge: the input's real padding (the bar's
+	   px-2 · its 1px border · its px-0.5 · the field's px-2 · px-1) */
+	--petal-field-inset: calc(0.5rem + 1px + 0.125rem + 0.5rem + 0.25rem);
+	/* Petal's first letter starts there too: the same inset, less her message's own px-3.5 */
+	--petal-say-inset: calc(var(--petal-field-inset) - 0.875rem);
+	/* the whisper in the empty field: an ink and a strength (0.14.3: --whisper at 0.85). it always reads apart from
+	   her typing: vibes stops its strength at 0.7 while its ink is as light as hers */
+	--petal-whisper-ink: var(--petal-look-whisper-ink, #fff);
+	--petal-whisper: var(--petal-look-whisper, 0.7);
 
 	/* ═══════════════════════════════════════════════════════
 	   the lever: open-webui's entire neutral spine.

@@ -21,6 +21,7 @@
 	import PetalVeilMark from '$lib/components/petal/PetalVeilMark.svelte'; // 🌙 A50 · the open floor's mark, every page
 	import PetalTitles from '$lib/components/petal/PetalTitles.svelte'; // 📜 A53 · one chat's titles, one sheet
 	import { installWhisperQuote } from '$lib/utils/petal-whisper-quote'; // 💗 A54 · hush's quote wears her reply quotes' own
+	import { startVibes } from '$lib/utils/petal-vibes-live'; // 💅🏻 A-VIBES · her look, worn from her account
 
 	import { WEBUI_VERSION, WEBUI_API_BASE_URL, WEBUI_BUILD_CHANNEL } from '$lib/constants';
 	import { compareVersion } from '$lib/utils';
@@ -187,6 +188,7 @@
 
 	onMount(() => {
 		installWhisperQuote(); // 💗 A54 · window.petalQuote: hush's glass mounts her reply quotes' own PetalQuote
+		startVibes(); // 💅🏻 A-VIBES · the look she wears (her settings), its face from the drop-in list
 		const socketInstance = $socket;
 		const changed = () => {
 			void refreshMachines().catch((error) => console.error('Unable to refresh terminals', error));

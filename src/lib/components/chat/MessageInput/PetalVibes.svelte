@@ -1,0 +1,478 @@
+<script lang="ts">
+	// 💅🏻 A-VIBES · her looks, in the 💗 heart (vibes): one tap wears a look, ＋ makes a copy of the one she wears, its
+	// name a tap away · the face from the drop-in list, its two weights, her picture's size, the whisper's ink and
+	// strength, the voice it carries · every tap is seen at once on the page behind (a live preview) and saved to her
+	// account a breath later (the phone follows the PC) · steppers with big targets, a few taps, nothing to drag (her
+	// wrists) · her weights stop at the face's real range, the whisper's strength at its cap (it always reads apart
+	// from her typing) · nothing moves at rest
+	import { getContext, onMount, tick } from 'svelte';
+	import type { Writable } from 'svelte/store';
+
+	import { getVoices } from '$lib/apis/audio';
+	import { settings } from '$lib/stores';
+	import { petalToken } from '$lib/utils/petal-auth';
+	import {
+		addLook,
+		currentLook,
+		fontOf,
+		LOOKS_MAX,
+		patchLook,
+		PIC_MAX,
+		PIC_MIN,
+		rangeOf,
+		removeLook,
+		renameLook,
+		stepPic,
+		stepStrength,
+		stepWeight,
+		STRENGTH_MIN,
+		vibesOf,
+		whisperCap,
+		WHISPER_INKS,
+		type Look
+	} from '$lib/utils/petal-vibes';
+	import { carryVoice, ensureFont, fontState, loadManifest, manifestDropped, setVibes, vibeFonts, wearLook } from '$lib/utils/petal-vibes-live';
+
+	export let phone = false;
+	export let onSize: () => void = () => {};
+
+	const i18n: Writable<any> = getContext('i18n');
+
+	$: fonts = $vibeFonts;
+	$: v = vibesOf($settings, fonts);
+	$: look = currentLook(v);
+	$: range = rangeOf(fonts, look.font);
+	$: here = fontOf(fonts, look.font);
+	$: missing = !here || $fontState[look.font] === 'missing';
+	$: cap = whisperCap(look.whisper.ink);
+	$: capped = look.whisper.strength >= cap - 0.001 && cap < 1;
+
+	const patch = (p: Parameters<typeof patchLook>[1]) => setVibes(patchLook(v, p, fonts));
+	const resize = async () => {
+		await tick();
+		onSize();
+	};
+
+	// ── her looks ──
+	let naming = false;
+	let nameDraft = '';
+	let nameInput: HTMLInputElement;
+	let letGo = false;
+	const startNaming = async () => {
+		naming = true;
+		letGo = false;
+		nameDraft = look.name;
+		await tick();
+		nameInput?.focus();
+		nameInput?.select();
+	};
+	const saveName = () => {
+		if (!naming) return;
+		naming = false;
+		if (nameDraft.trim() && nameDraft.trim() !== look.name) setVibes(renameLook(v, look.id, nameDraft), {}, true);
+	};
+	const nameKey = (e: KeyboardEvent) => {
+		if (e.key === 'Enter') {
+			e.preventDefault();
+			saveName();
+		} else if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation(); // the heart's Esc steps back; here it only lets the name go
+			naming = false;
+		}
+	};
+	const add = () => {
+		letGo = false;
+		setVibes(addLook(v), {}, true);
+		void resize();
+	};
+	const wear = (l: Look) => {
+		letGo = false;
+		naming = false;
+		if (l.id !== v.on) wearLook(v, l.id);
+	};
+	const remove = () => {
+		letGo = false;
+		setVibes(removeLook(v, look.id), {}, true);
+		void resize();
+	};
+
+	// ── the voice it carries: her voice pick's own list (Settings → Audio's) ──
+	let voices: { id: string; name: string }[] | null = null;
+	let voicesNote = '';
+	const loadVoices = async () => {
+		if (voices) return;
+		try {
+			const res = await getVoices(petalToken());
+			voices = (res?.voices ?? [])
+				.map((x: { id?: string; name?: string }) => ({ id: String(x?.id ?? ''), name: String(x?.name ?? x?.id ?? '') }))
+				.filter((x: { id: string }) => x.id);
+			voicesNote = voices?.length ? '' : $i18n.t('no voices listed yet');
+		} catch {
+			voices = [];
+			voicesNote = $i18n.t("couldn't reach her voices");
+		}
+		void resize();
+	};
+	$: voiceList = (() => {
+		const list = voices ?? [];
+		return look.voice && !list.some((x) => x.id === look.voice) ? [{ id: look.voice, name: look.voice }, ...list] : list;
+	})();
+	const pickVoice = (e: Event) => {
+		const id = (e.currentTarget as HTMLSelectElement).value || null;
+		carryVoice(v, id, (vv) => patchLook(vv, { voice: id }, fonts));
+	};
+
+	onMount(() => {
+		// every face in the list loaded, so each chip shows itself (only while she looks at them)
+		void loadManifest().then((list) => list.forEach((f) => void ensureFont(f)));
+		void loadVoices();
+		void resize();
+	});
+
+	const pct = (s: number) => s.toFixed(2);
+
+	// her steppers: the face's two weights inside its real range, her picture 24–40
+	type Step = { key: string; label: string; value: number; min: number; max: number; step: (d: 1 | -1) => void };
+	$: steps = [
+		{ key: 'normal', label: $i18n.t('normal'), value: look.normal, min: range[0], max: range[1], step: (d) => patch({ normal: stepWeight(look.normal, d, range) }) },
+		{ key: 'bold', label: $i18n.t('bold'), value: look.bold, min: range[0], max: range[1], step: (d) => patch({ bold: stepWeight(look.bold, d, range) }) },
+		{ key: 'pic', label: $i18n.t('her picture'), value: look.pic, min: PIC_MIN, max: PIC_MAX, step: (d) => patch({ pic: stepPic(look.pic, d) }) }
+	] as Step[];
+</script>
+
+<div class="pv" class:pv-phone={phone} data-petal-vibes>
+	<div class="pv-looks" role="radiogroup" aria-label={$i18n.t('her looks')}>
+		{#each v.looks as l (l.id)}
+			<button
+				type="button"
+				class="pv-look"
+				class:on={l.id === v.on}
+				role="radio"
+				aria-checked={l.id === v.on}
+				data-petal-heart-go
+				data-petal-look={l.id}
+				on:click={() => wear(l)}>{l.name}</button
+			>
+		{/each}
+		{#if v.looks.length < LOOKS_MAX}
+			<button type="button" class="pv-look pv-add" data-petal-heart-go data-petal-look-add aria-label={$i18n.t('a new look, from this one')}
+				title={$i18n.t('a new look, from this one')} on:click={add}>＋</button>
+		{/if}
+	</div>
+
+	<div class="pv-line">
+		{#if naming}
+			<input
+				bind:this={nameInput}
+				bind:value={nameDraft}
+				class="pv-name-in"
+				maxlength="40"
+				aria-label={$i18n.t("this look's name")}
+				data-petal-look-name-input
+				on:keydown={nameKey}
+				on:blur={saveName}
+			/>
+		{:else}
+			<button type="button" class="pv-name" data-petal-heart-go data-petal-look-name on:click={startNaming}
+				title={$i18n.t('rename')}>{look.name}<span class="pv-pen" aria-hidden="true">✎</span></button>
+		{/if}
+		{#if v.looks.length > 1}
+			{#if letGo}
+				<button type="button" class="pv-small pv-sure" data-petal-look-remove on:click={remove}>{$i18n.t('let it go')}</button>
+				<button type="button" class="pv-small" on:click={() => (letGo = false)}>{$i18n.t('keep')}</button>
+			{:else}
+				<button type="button" class="pv-small" data-petal-look-remove-ask on:click={() => (letGo = true)}>{$i18n.t('let go…')}</button>
+			{/if}
+		{/if}
+	</div>
+
+	<p class="pv-sample petal-look-sample" data-petal-look-sample>{$i18n.t('the garden wakes')} 🌸 <b>{$i18n.t('and holds')}</b></p>
+	{#if missing}
+		<p class="pv-quiet" data-petal-look-missing>{look.font} {$i18n.t("isn't here yet · Inter for now")}</p>
+	{/if}
+
+	<div class="pv-label">{$i18n.t('face')}</div>
+	<div class="pv-fonts">
+		{#each fonts as f (f.name)}
+			<button
+				type="button"
+				class="pv-font petal-look-chip-face"
+				class:on={f.name === look.font}
+				aria-pressed={f.name === look.font}
+				style="--chip-face: '{f.name.replace(/'/g, '')}'"
+				data-petal-heart-go
+				data-petal-look-font={f.name}
+				on:click={() => patch({ font: f.name })}>{f.name}</button
+			>
+		{/each}
+	</div>
+	{#if $manifestDropped.length}
+		<p class="pv-quiet" data-petal-fonts-dropped>{$i18n.t('fonts.json skipped')}: {$manifestDropped.join(' · ')}</p>
+	{/if}
+
+	{#each steps as s (s.key)}
+		<div class="pv-step" data-petal-look-step={s.key}>
+			<span class="pv-step-name">{s.label}</span>
+			<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down={s.key} disabled={s.value <= s.min}
+				aria-label={`${s.label} −`} on:click={() => s.step(-1)}>−</button>
+			<span class="pv-val" data-petal-step-value={s.key} aria-live="polite">{s.value}</span>
+			<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-up={s.key} disabled={s.value >= s.max}
+				aria-label={`${s.label} +`} on:click={() => s.step(1)}>+</button>
+		</div>
+	{/each}
+	<p class="pv-range">{look.font} · {range[0]}–{range[1]} · {$i18n.t('her picture')} {PIC_MIN}–{PIC_MAX}</p>
+
+	<div class="pv-label">{$i18n.t('whisper')}</div>
+	<div class="pv-inks">
+		{#each WHISPER_INKS as ink (ink)}
+			<button
+				type="button"
+				class="pv-ink"
+				class:on={ink === look.whisper.ink}
+				aria-pressed={ink === look.whisper.ink}
+				aria-label={`${$i18n.t('ink')} ${ink}`}
+				style="--ink: {ink}"
+				data-petal-heart-go
+				data-petal-look-ink={ink}
+				on:click={() => patch({ whisper: { ink } })}
+			></button>
+		{/each}
+		<label class="pv-ink pv-ink-any" class:on={!WHISPER_INKS.includes(look.whisper.ink)} style="--ink: {look.whisper.ink}" title={$i18n.t('any ink')}>
+			<input type="color" value={look.whisper.ink} aria-label={$i18n.t('any ink')} data-petal-look-ink-any
+				on:change={(e) => patch({ whisper: { ink: e.currentTarget.value } })} />
+		</label>
+	</div>
+	<div class="pv-step" data-petal-look-step="strength">
+		<span class="pv-step-name">{$i18n.t('strength')}</span>
+		<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down="strength" disabled={look.whisper.strength <= STRENGTH_MIN}
+			aria-label={`${$i18n.t('strength')} −`} on:click={() => patch({ whisper: { strength: stepStrength(look.whisper.strength, -1, look.whisper.ink) } })}>−</button>
+		<span class="pv-val" data-petal-step-value="strength" aria-live="polite">{pct(look.whisper.strength)}</span>
+		<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-up="strength" disabled={look.whisper.strength >= cap - 0.001}
+			aria-label={`${$i18n.t('strength')} +`} on:click={() => patch({ whisper: { strength: stepStrength(look.whisper.strength, 1, look.whisper.ink) } })}>+</button>
+	</div>
+	{#if capped}
+		<p class="pv-quiet" data-petal-look-capped>{$i18n.t('stops at')} {pct(cap)}: {$i18n.t('stronger reads as her own typing')}</p>
+	{/if}
+
+	<div class="pv-label">{$i18n.t('her voice')}</div>
+	<select class="pv-voice" data-petal-look-voice value={look.voice ?? ''} on:change={pickVoice} aria-label={$i18n.t('the voice this look carries')}>
+		<option value="">{$i18n.t('keep her voice as it is')}</option>
+		{#each voiceList as vo (vo.id)}
+			<option value={vo.id}>{vo.name}</option>
+		{/each}
+	</select>
+	{#if voicesNote}<p class="pv-quiet">{voicesNote}</p>{/if}
+</div>
+
+<style>
+	.pv {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		padding: 0.1rem 0.25rem 0.35rem;
+	}
+	.pv-looks,
+	.pv-fonts,
+	.pv-inks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.pv-look,
+	.pv-font,
+	.pv-name,
+	.pv-small,
+	.pv-btn,
+	.pv-voice {
+		min-height: 2.25rem;
+		border-radius: 10px;
+		border: 1px solid var(--edge-soft, #2a2433);
+		background: oklch(0 0 0 / 0.18);
+		color: inherit;
+		touch-action: manipulation;
+		transition:
+			background-color 120ms,
+			border-color 120ms;
+	}
+	.pv-phone .pv-look,
+	.pv-phone .pv-font,
+	.pv-phone .pv-name,
+	.pv-phone .pv-small,
+	.pv-phone .pv-btn,
+	.pv-phone .pv-voice {
+		min-height: 2.75rem; /* 44 px: a thumb's reach */
+	}
+	.pv-look,
+	.pv-font {
+		padding: 0.25rem 0.75rem;
+	}
+	.pv-add {
+		min-width: 2.75rem;
+		font-size: 1.05em;
+	}
+	.pv-look.on,
+	.pv-font.on {
+		border-color: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.6);
+		background: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.16);
+		color: var(--petal-white, #fff);
+	}
+	.pv-look:hover,
+	.pv-font:hover,
+	.pv-name:hover,
+	.pv-small:hover,
+	.pv-btn:hover:not(:disabled),
+	.pv-look:focus-visible,
+	.pv-font:focus-visible,
+	.pv-name:focus-visible,
+	.pv-small:focus-visible,
+	.pv-btn:focus-visible {
+		border-color: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.4);
+		outline: none;
+	}
+	.pv-line {
+		display: flex;
+		gap: 0.3rem;
+		align-items: stretch;
+	}
+	.pv-name {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.25rem 0.6rem;
+		text-align: left;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.pv-pen {
+		opacity: 0.5;
+		font-size: 0.85em;
+	}
+	.pv-name-in {
+		flex: 1;
+		min-width: 0;
+		min-height: 2.25rem;
+		padding: 0.25rem 0.6rem;
+		border-radius: 10px;
+		border: 1px solid oklch(0.711 0.214 var(--p-h-accent, 352) / 0.5);
+		background: oklch(0 0 0 / 0.25);
+		color: var(--petal-white, #fff);
+		font-size: 16px; /* a phone never zooms into it */
+	}
+	.pv-phone .pv-name-in {
+		min-height: 2.75rem;
+	}
+	.pv-small {
+		padding: 0.25rem 0.6rem;
+		font-size: 0.85em;
+		opacity: 0.75;
+	}
+	.pv-sure {
+		opacity: 1;
+		border-color: oklch(0.65 0.2 20 / 0.6);
+	}
+	.pv-sample {
+		margin: 0.2rem 0 0;
+		padding: 0.45rem 0.6rem;
+		border-radius: 10px;
+		background: oklch(0 0 0 / 0.22);
+		font-size: 0.9375rem;
+		line-height: 1.5;
+	}
+	.pv-quiet,
+	.pv-range {
+		margin: 0;
+		padding: 0 0.2rem;
+		font-size: 0.74em;
+		line-height: 1.35;
+		opacity: 0.55;
+		overflow-wrap: anywhere;
+	}
+	.pv-label {
+		margin-top: 0.35rem;
+		padding: 0 0.2rem;
+		font-size: 0.78em;
+		letter-spacing: 0.02em;
+		opacity: 0.6;
+	}
+	.pv-step {
+		display: grid;
+		grid-template-columns: 1fr auto 3.4rem auto;
+		align-items: center;
+		gap: 0.3rem;
+	}
+	.pv-step-name {
+		padding-left: 0.2rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.pv-btn {
+		width: 2.75rem;
+		font-size: 1.15em;
+		line-height: 1;
+	}
+	.pv-phone .pv-btn {
+		width: 3.25rem;
+	}
+	.pv-btn:disabled {
+		opacity: 0.3;
+	}
+	.pv-val {
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+		color: var(--petal-white, #fff);
+	}
+	.pv-ink {
+		position: relative;
+		width: 2.25rem;
+		height: 2.25rem;
+		border-radius: 999px;
+		border: 2px solid var(--edge-soft, #2a2433);
+		background: var(--ink, #fff);
+		touch-action: manipulation;
+	}
+	.pv-phone .pv-ink {
+		width: 2.75rem;
+		height: 2.75rem;
+	}
+	.pv-ink.on {
+		border-color: oklch(0.8 0.16 var(--p-h-accent, 352));
+		box-shadow: 0 0 0 2px oklch(0.711 0.214 var(--p-h-accent, 352) / 0.35);
+	}
+	.pv-ink-any {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		background:
+			linear-gradient(var(--ink, #fff), var(--ink, #fff)) center / 40% 40% no-repeat,
+			conic-gradient(#ff9fd2, #d9b8ff, #a7d8ff, #b8ffd0, #fff3a7, #ff9fd2);
+		cursor: pointer;
+	}
+	.pv-ink-any input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		width: 100%;
+		height: 100%;
+		cursor: pointer;
+	}
+	.pv-voice {
+		width: 100%;
+		padding: 0.25rem 0.5rem;
+		font-size: 0.95em;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pv-look,
+		.pv-font,
+		.pv-name,
+		.pv-small,
+		.pv-btn,
+		.pv-voice {
+			transition: none;
+		}
+	}
+</style>

@@ -1,0 +1,184 @@
+/* ═══════════════════════════════════════════════════════════
+   🌸 petal · her look  ·  v0.1 (A-VIBES, lily dec 24)
+   the 0.14.3 update moved her look (titles bigger, greys dimmer,
+   her picture shrank). she fitted it live in the console; here it
+   is Petal's own, on tokens (tokens.css · her look), so upstream
+   can't move it again. the 💗 heart's vibes changes the look's
+   values, never these rules.
+   nothing here moves: no animation, nothing drawn while idle.
+   ═══════════════════════════════════════════════════════════ */
+
+/* her face, self-hosted beside Fraunces (OFL, its licence beside it in petal/fonts/), never fetched from a font
+   service · more faces: one file + one line in petal/fonts/fonts.json (the heart loads them itself) */
+@font-face {
+	font-family: 'Josefin Sans';
+	src: url('/static/petal/fonts/JosefinSans-Variable.ttf') format('truetype');
+	font-weight: 100 700;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Josefin Sans';
+	src: url('/static/petal/fonts/JosefinSans-Italic-Variable.ttf') format('truetype');
+	font-weight: 100 700;
+	font-style: italic;
+	font-display: swap;
+}
+
+/* ── 1 · her titles: the model names' size, in true white ─── */
+html.petal #sidebar-chat-item {
+	font-size: var(--petal-title-size);
+	color: var(--petal-white);
+}
+
+/* ── 2 · true white: Petal's reply (her own quotes, links and code keep their looks) ─── */
+html.petal [data-petal-say] .markdown-prose {
+	--tw-prose-body: var(--petal-white);
+	--tw-prose-invert-body: var(--petal-white);
+	--tw-prose-headings: var(--petal-white);
+	--tw-prose-invert-headings: var(--petal-white);
+	--tw-prose-bold: var(--petal-white);
+	--tw-prose-invert-bold: var(--petal-white);
+	--tw-prose-counters: var(--petal-white);
+	--tw-prose-invert-counters: var(--petal-white);
+	color: var(--petal-white);
+}
+
+/* ── 3 · her picture: round, her size, on every message ─────
+   out of her words' flow (ResponseMessage marks the row
+   [data-petal-say], her picture [data-petal-face], her words
+   [data-petal-words], her name line [data-petal-name-line]),
+   so her first letter starts right above where Lily's typing
+   starts in the field: the same inset from the same column
+   (--petal-say-inset, from the input's real padding).
+   tucked (the default): no room on the left (a narrow window,
+   her phone, a pick's two sides, a split): her picture sits on
+   her name line, before her name, where her words start, so
+   nothing is clipped and her words keep their place.
+   ──────────────────────────────────────────────────────────── */
+html.petal [data-petal-say] {
+	position: relative;
+}
+html.petal [data-petal-say] > [data-petal-face] {
+	display: flex; /* upstream hid it under a narrow chat: on every message now */
+	position: absolute;
+	top: 0;
+	inset-inline-start: var(--petal-say-inset);
+	margin: 0;
+	z-index: 1;
+}
+html.petal [data-petal-say] .assistant-message-profile-image {
+	width: var(--petal-pic);
+	height: var(--petal-pic);
+	/* round: the picture's own class carries --petal-pic-round (upstream's rounded-lg anywhere else) */
+}
+html.petal [data-petal-say] > [data-petal-words] {
+	padding-inline-start: var(--petal-say-inset);
+}
+html.petal [data-petal-say] > [data-petal-words] > [data-petal-name-line] {
+	min-height: var(--petal-pic);
+	padding-inline-start: calc(var(--petal-pic) + var(--petal-pic-gap));
+}
+
+/* the margin: a chat wide enough to hold her picture left of the column (her centred column, a reply alone in its
+   row): it steps out of her words into the margin. 63rem leaves room for her largest picture (40) at any scrollbar */
+@container (min-width: 63rem) {
+	html.petal:not([data-petal-wide]) .message-listitem > [data-petal-say] > [data-petal-face] {
+		top: 0.125rem;
+		inset-inline-start: calc(var(--petal-say-inset) - var(--petal-pic-gap) - var(--petal-pic));
+	}
+	html.petal:not([data-petal-wide]) .message-listitem > [data-petal-say] > [data-petal-words] > [data-petal-name-line] {
+		min-height: 0;
+		padding-inline-start: 0;
+	}
+}
+
+/* a reply away from the newest turn is painted inside its own box (upstream's content-visibility: auto): the margin is
+   let in, so her picture shows on every message, not only the last one (her console fitting met this) */
+html.petal .message-listitem {
+	overflow-clip-margin: 3.5rem;
+}
+
+/* her centred column and her field share one axis: the scrollbar on the right of the chat (0.45rem) would otherwise
+   shift the column half of it left of her field · her widescreen keeps both against the left edge */
+@container (min-width: 59rem) {
+	html.petal:not([data-petal-wide]) #messages-container {
+		scrollbar-gutter: stable both-edges;
+	}
+}
+
+/* ── 4 · her face: Petal's whole message (her name line too) and her field ─
+   the skin and the app set every element's face with !important;
+   here hers wins inside her message and her field · code keeps
+   its mono, math its own, her display quotes their own face,
+   an emoji its emoji (SamsungColorEmoji stays the fallback)
+   ──────────────────────────────────────────────────────────── */
+html.petal [data-petal-say],
+html.petal
+	[data-petal-say]
+	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']),
+html.petal :is(#chat-input, [id^='chat-tab-input-'], .petal-hush-glass),
+html.petal
+	:is(#chat-input, [id^='chat-tab-input-'], .petal-hush-glass)
+	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .ph-code, .ph-pq, .ph-pq *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
+	font-family: var(--petal-face), 'Inter', var(--font-emoji), sans-serif !important;
+}
+
+/* her weights: thin normal, strong bold (the contrast is part of her identity work) */
+html.petal [data-petal-say] [data-petal-name-line],
+html.petal [data-petal-say] [data-petal-name-line] *,
+html.petal [data-petal-say] .markdown-prose,
+html.petal [data-petal-say] .markdown-prose :where(p, li, ol, ul, dd, td, blockquote, a, em, i, del, s, sub, sup, small, mark, u) {
+	font-weight: var(--petal-w-normal);
+}
+html.petal [data-petal-say] .markdown-prose :where(strong, b, h1, h2, h3, h4, h5, h6, th, dt),
+html.petal [data-petal-say] .markdown-prose :where(strong, b) * {
+	font-weight: var(--petal-w-bold);
+}
+
+/* ── 8 · her field: the look's face at her words' size, line and weight (her bubbles wear the same three), her
+   typing in true white, bold at the look's bold · the whisper's ink and strength live in chat.css (her ink stays) ─ */
+html.petal .chat-user .markdown-prose {
+	font-size: var(--petal-her-size) !important;
+	line-height: var(--petal-her-line);
+	font-weight: var(--petal-her-weight);
+}
+html.petal .chat-user .markdown-prose :where(p, li) {
+	line-height: inherit;
+	font-weight: inherit;
+}
+html.petal :is(#chat-input, [id^='chat-tab-input-']) {
+	font-size: var(--petal-her-size);
+	line-height: var(--petal-her-line);
+	font-weight: var(--petal-her-weight);
+	color: var(--petal-white);
+	--tw-prose-body: var(--petal-white);
+	--tw-prose-invert-body: var(--petal-white);
+	--tw-prose-headings: var(--petal-white);
+	--tw-prose-invert-headings: var(--petal-white);
+	--tw-prose-bold: var(--petal-white);
+	--tw-prose-invert-bold: var(--petal-white);
+}
+html.petal :is(#chat-input, [id^='chat-tab-input-']) :where(p, li, blockquote) {
+	line-height: inherit;
+	font-weight: inherit;
+}
+html.petal :is(#chat-input, [id^='chat-tab-input-']) :where(strong, b, h1, h2, h3, h4, h5, h6) {
+	font-weight: var(--petal-w-bold);
+}
+
+/* ── the heart's vibes: a look's sample, each face's chip in its own face (PetalVibes.svelte) ─ */
+html.petal .petal-look-sample,
+html.petal .petal-look-sample * {
+	font-family: var(--petal-face), 'Inter', var(--font-emoji), sans-serif !important;
+}
+html.petal .petal-look-sample {
+	font-weight: var(--petal-w-normal);
+	color: var(--petal-white);
+}
+html.petal .petal-look-sample b {
+	font-weight: var(--petal-w-bold);
+}
+html.petal .petal-look-chip-face {
+	font-family: var(--chip-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important;
+}

@@ -975,23 +975,25 @@
 {#key message.id}
 	{@const id = message.id}
 	{@const role = message.role}
+	<!-- 💅🏻 A-VIBES · her look places her picture and her words (the skin's look.css): marks only, upstream's classes kept -->
 	<div
 		class=" flex w-full message-{id}"
 		id="message-{id}"
 		dir={$settings?.chatDirection === 'auto' ? undefined : $settings?.chatDirection}
 		style="scroll-margin-top: 3rem;"
+		data-petal-say={compactPreview ? undefined : ''}
 		use:petalSight={{ on: !message.done, seen: petalSeen }}
 	>
-		<div class={`shrink-0 ltr:mr-2 rtl:ml-2 hidden @lg:flex mt-0.5 `}>
+		<div class={`shrink-0 ltr:mr-2 rtl:ml-2 hidden @lg:flex mt-0.5 `} data-petal-face>
 			<ProfileImage
 				src={`${WEBUI_API_BASE_URL}/models/model/profile/image?id=${model?.id ?? message.model}&lang=${$i18n.language}&v=${model?.info?.updated_at}`}
-				className={'size-6 assistant-message-profile-image rounded-lg!'}
+				className={'size-6 assistant-message-profile-image rounded-[var(--petal-pic-round,var(--radius-lg))]!'}
 			/>
 		</div>
 
-		<div class="flex-auto w-0 ps-1 relative">
+		<div class="flex-auto w-0 ps-1 relative" data-petal-words>
 			{#if !compactPreview}
-				<div class="flex items-center gap-1.5 min-w-0">
+				<div class="flex items-center gap-1.5 min-w-0" data-petal-name-line>
 					<Name>
 						<Tooltip content={localizedModelName} placement="top-start">
 							<span
