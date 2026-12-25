@@ -1813,6 +1813,10 @@ function look(a: Ask) {
 	let edge = cur && !cur.estimated ? cur.start + cur.duration : Infinity;
 	for (const r of a.rows.values()) if (!r.stale && r.start > t && r.start < edge) edge = r.start;
 	for (const s of a.skips) if (!s.told && s.at > t && s.at < edge) edge = s.at;
+	// 🍒 A-MEND-b · where her 💗 ends the stream is an edge too (the other side's rows never come in): she ends right
+	// there, on her clock, never a breath of the other side's cue first
+	const cut = a.kind === 'stream' ? cutAt(a) : null;
+	if (cut !== null && cut - 0.05 > t && cut - 0.05 < edge) edge = cut - 0.05;
 	if (edge < Infinity && (edge - t) / rate < 0.3)
 		a.frame = raf(() => {
 			a.frame = 0;

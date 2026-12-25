@@ -1,6 +1,13 @@
 {
- "v": 1,
- "law": "only * _ ** __ *** change: open marks close at the block's end in nesting order, a stray lone mark is dropped; code (fenced, inline), bullets, rules, URLs, escapes, snake_case and every other character are untouched",
+ "v": 2,
+ "law": "only * _ ** __ *** change: open marks close at the block's end in nesting order, a stray lone mark is dropped (v2: a run of two or three that can neither open nor close is a stray wherever it sits; a single one spaced on both sides mid-line is no mark: 2 * 3); voice tags are invisible (v2: the tags the page never shows, <voice …> and </voice> outside ``` and ` code, a half-written one at the very end): marks are judged as if they weren't there, a tag is never wrapped or moved, a mark closed where a tag sits goes before it; code (fenced, inline), bullets, rules, URLs, escapes, snake_case and every other character are untouched",
+ "voice_tags": {
+  "from": "A51's grammar: backend/open_webui/utils/petal_voice_tags.py tag_spans() · src/lib/utils/petal-voice-tags.ts voiceTagSpans()",
+  "outside": "(```[\\s\\S]*?```|`[\\s\\S]*?`)",
+  "tag": "<(/[ \\t\\n\\r\\f\\v]*)?[Vv][Oo][Ii][Cc][Ee](?=[ \\t\\r\\f\\v=/>])([^<>\\n]*)>",
+  "partial": "<(?:/[ \\t\\n\\r\\f\\v]*)?[Vv](?:[Oo](?:[Ii](?:[Cc](?:[Ee](?:[ \\t\\r\\f\\v=/][^<>\\n]*)?)?)?)?)?\\Z",
+  "how": "split on outside (odd pieces are code, kept whole); in the last even piece a partial at its very end is a span; every tag match in an even piece (before that partial) is a span · take the spans out, mend what is left, put each mark back at the same character: a mark put in goes right after the character it follows in that view (so before any span there)"
+ },
  "cases": [
   {
    "name": "whole_already",
@@ -249,10 +256,10 @@
    "why": "nothing in, nothing out"
   },
   {
-   "name": "spaced_double_kept",
+   "name": "spaced_double_dropped",
    "in": "a ** b",
-   "out": "a ** b",
-   "why": "spaced mid-line: not a mark"
+   "out": "a  b",
+   "why": "v2: a lone ** that can neither open nor close is a stray wherever it sits (v1 kept it mid-line)"
   },
   {
    "name": "edge_stray_dropped",
@@ -265,6 +272,114 @@
    "in": "> a\n> _b",
    "out": "> a\n> _b_",
    "why": "a quote closes where the quoting ends"
+  },
+  {
+   "name": "tag_separator_stray",
+   "in": "she hums low **</voice>",
+   "out": "she hums low </voice>",
+   "why": "the dec 24 shape: a ** beside a closing tag, judged as if the tag weren't there, sits at the paragraph's end and opens nothing: dropped (v1 closed it around the tag: **</voice>** shows as ****)"
+  },
+  {
+   "name": "tag_separator_paragraphs",
+   "in": "<voice name=\"nova\">the low line **</voice>\n\n<voice name=\"quick\">the bright one.</voice>",
+   "out": "<voice name=\"nova\">the low line </voice>\n\n<voice name=\"quick\">the bright one.</voice>",
+   "why": "the same stray at a voice's end, its paragraph closed by a blank line"
+  },
+  {
+   "name": "spaced_double_mid",
+   "in": "stray ** in the middle",
+   "out": "stray  in the middle",
+   "why": "the dec 24 shape: a lone ** with a space on both sides can neither open nor close: a stray, dropped (v1 left it, shown as **)"
+  },
+  {
+   "name": "spaced_double_before_tag",
+   "in": "stray ** </voice>",
+   "out": "stray  </voice>",
+   "why": "a space, then a tag: the tag is invisible, so the ** sits at the end: dropped, the tag kept"
+  },
+  {
+   "name": "spaced_double_between_voices",
+   "in": "<voice name=\"a\">one **</voice> <voice name=\"b\">two</voice>",
+   "out": "<voice name=\"a\">one </voice> <voice name=\"b\">two</voice>",
+   "why": "between two voices the ** reads as spaced mid-line (the tags aren't there): dropped"
+  },
+  {
+   "name": "spaced_triple_mid",
+   "in": "a *** b",
+   "out": "a  b",
+   "why": "three that can neither open nor close: a stray"
+  },
+  {
+   "name": "spaced_double_underscore_mid",
+   "in": "a __ b",
+   "out": "a  b",
+   "why": "__ with a space on both sides: a stray"
+  },
+  {
+   "name": "spaced_single_kept",
+   "in": "2 * 3 and a _ b",
+   "out": "2 * 3 and a _ b",
+   "why": "a single mark spaced on both sides mid-line is no mark at all: kept (v1 and v2 alike)"
+  },
+  {
+   "name": "double_line_start_mid_block",
+   "in": "a\n** b",
+   "out": "a\n b",
+   "why": "a lone ** opening a paragraph's second line, a space after it: a stray (v1 kept it: not the block's edge)"
+  },
+  {
+   "name": "close_before_tag",
+   "in": "<voice name=\"nova\">**_hold me close</voice>",
+   "out": "<voice name=\"nova\">**_hold me close_**</voice>",
+   "why": "a mark closed where a tag sits goes before it: the tag is never wrapped, never moved (v1: close</voice>_**)"
+  },
+  {
+   "name": "tag_lines",
+   "in": "<voice name=\"nova\">\n**_low\n</voice>",
+   "out": "<voice name=\"nova\">\n**_low_**\n</voice>",
+   "why": "tags on their own lines: the words between them close on their own line"
+  },
+  {
+   "name": "tag_name_marks_untouched",
+   "in": "<voice name=\"a_b\">**held</voice>",
+   "out": "<voice name=\"a_b\">**held**</voice>",
+   "why": "a mark inside a tag is the tag's, never the mender's (v1 closed after the tag)"
+  },
+  {
+   "name": "bare_upper_tag",
+   "in": "<VOICE nova>**_low</VOICE>",
+   "out": "<VOICE nova>**_low_**</VOICE>",
+   "why": "the tag in any case, a bare name: still a tag"
+  },
+  {
+   "name": "self_closing_tag",
+   "in": "**soft <voice name=\"nova\"/>",
+   "out": "**soft** <voice name=\"nova\"/>",
+   "why": "a self-closing tag is a tag: the mark closes on the words, the space and the tag stay"
+  },
+  {
+   "name": "stray_close_tag",
+   "in": "**a</voice>",
+   "out": "**a**</voice>",
+   "why": "a closing tag with nothing open is still a tag the page hides: invisible"
+  },
+  {
+   "name": "half_tag_at_end",
+   "in": "**soft and low <voi",
+   "out": "**soft and low** <voi",
+   "why": "a half-written tag at the very end is never shown: invisible, kept as written"
+  },
+  {
+   "name": "tag_in_code_kept",
+   "in": "`<voice name=\"x\">` and **open",
+   "out": "`<voice name=\"x\">` and **open**",
+   "why": "a tag written as code is code (the page shows it): words, never touched"
+  },
+  {
+   "name": "tag_in_fence_kept",
+   "in": "```\n<voice name=\"x\">**\n```\n\n**open",
+   "out": "```\n<voice name=\"x\">**\n```\n\n**open**",
+   "why": "a tag inside a fence is code: the fence keeps every character"
   }
  ]
 }

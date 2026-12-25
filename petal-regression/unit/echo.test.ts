@@ -191,8 +191,8 @@ describe('✂️ the auto-✂️', () => {
 		const h: any = hist({ petal_persona: 'moth', petal_fusion: { at: 1 }, annotation: { rating: 1 }, files: [1] });
 		const plan = A.autoMendPlan(h, 'r', { rules, chatId: chat }) as { made: { content: string } };
 		const copy = A.mendCopy(h, 'r', plan.made, 'c1', 1700000000, () => 'unused');
-		expect(copy.petal_mend).toEqual({ of: 'r', v: 1 });
-		expect(h.messages.r.petal_mend).toEqual({ copy: 'c1', v: 1 });
+		expect(copy.petal_mend).toEqual({ of: 'r', v: 2, marks: 3 }); // ✂️ A-MEND-b · MEND_V 2, and how many it mended
+		expect(h.messages.r.petal_mend).toEqual({ copy: 'c1', v: 2 });
 		expect(h.currentId).toBe('c1');
 		expect(h.messages.u.childrenIds).toEqual(['r', 'c1']);
 		expect(copy.parentId).toBe('u');
@@ -205,6 +205,7 @@ describe('✂️ the auto-✂️', () => {
 		const c2 = A.mendCopy(hist() as any, 'r', { output: out }, 'c2', 1, () => 'read by the page');
 		expect(c2.content).toBe('read by the page');
 		expect(c2.output).toBe(out);
+		expect(c2.petal_mend).toEqual({ of: 'r', v: 2 }); // words past their marks: no count is claimed
 	});
 
 	it('is the builder her ✂️ uses too', () => {

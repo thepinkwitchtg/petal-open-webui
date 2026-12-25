@@ -25,6 +25,10 @@ import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; //
 //    nothing replays · a new send, her ⏹, another tab or scrolling away ends the reading
 //  · 🍒 A55 · her 💗 on a side she already heard to its end while the other speaks: the other stops, nothing replays
 //    ("heard to its end" is the voice thread's own record, per side and per pick: never a guess from time)
+//  · ✂️ A-MEND-b · a mended copy of a reply her voice already took (heard, playing, read as it was written) is never
+//    spoken again by itself · 🍒 her 💗 on the side she hears drops everything queued for the other side, its cue
+//    included: told to the rig once the stream's feed is in hand (a stream still opening), and the player ends right
+//    where the other side begins (petalStream's look reads that place as an edge)
 import { derived, get, writable } from 'svelte/store';
 import { config, settings } from '$lib/stores';
 import { AUDIO_API_BASE_URL } from '$lib/constants';
@@ -227,6 +231,37 @@ function claim(parentId: string, parentText?: string | null) {
 const mine = (id: string, parentId?: string | null, parentText?: string | null) =>
 	born.has(id) || (!!parentId && (asked.has(parentId) || claim(parentId, parentText)));
 
+// ✂️ A-MEND-b · a mended copy (her ✂️ or the auto-✂️) is its original's words with only their marks mended: whatever her
+// voice did with the original (heard it, is playing it, took it as it was written) holds for the copy, so the copy is
+// never spoken again by itself · a copy arrives whole and never speaks from grew: after-she-finishes asks for it only
+// when it took the original's place before her voice did (Chat mends a finished reply before its voice is decided)
+const mendOf = (id: string): string | null => {
+	const of = replyOf(id)?.mendOf?.();
+	return typeof of === 'string' && of ? of : null;
+};
+const tookIt = (id: string) => {
+	const ui = get(voiceUI);
+	return (
+		heard.includes(id) ||
+		handled.has(id) ||
+		heardTo.has(id) ||
+		readThrough.has(id) ||
+		writing?.id === id ||
+		(ui.state !== 'idle' && ui.message_id === id)
+	);
+};
+/** a copy of a reply her voice took: it inherits that (heard, handled) → true */
+function inherits(id: string): boolean {
+	const of = mendOf(id);
+	if (!of || !tookIt(of)) return false;
+	if (!handled.has(id)) {
+		handled.add(id);
+		markHeard(id);
+		why('a mended copy of a reply her voice took: never spoken again', id);
+	}
+	return true;
+}
+
 /** may this reply speak by itself? asked from this tab (its placeholder or its question), never heard by itself before */
 export const mayAuto = (id: string, parentId?: string | null) => mine(id, parentId) && !heard.includes(id);
 
@@ -314,6 +349,7 @@ export function grew(
 		if (streamed.has(id)) return finished && content.trim() ? streamWhole(id) : undefined; // 🌊 A41 · she spoke on her own
 		if (!born.has(id) && !(parentId && asked.has(parentId)) && !(later.size && parentId && claim(parentId, parentText?.())))
 			return; // the cheapest question first: most replies on a page were never asked here
+		if (mendOf(id)) return void inherits(id); // ✂️ A-MEND-b · a mended copy never speaks by itself from here
 		const pair = replyOf(id)?.pair?.();
 		if (pair) return pickGrew(id, content, finished, parentId, pair); // 🍒 A38 · an open pick reads both in turn
 		if (finished && content.trim() && !born.has(id)) return lateWhole(id, parentId);
@@ -413,6 +449,9 @@ async function open(w: Writing, ready: ReturnType<typeof wholeParts>) {
 			// 🍒 A55 · a heal opened a new stream for the same reading: the pick's record follows the one that plays now (her
 			// voice reaching the other side still marks the first heard to its end)
 			if (w.stream && ticket) w.stream = ticket;
+			// 🍒 A-MEND-b · her 💗 on this side came while its stream was still opening (no feed yet to tell the rig): told
+			// now, so nothing queued for the other side is read, its cue included
+			if (w.both && w.pick && w.pick.chosen === w.id) void cutPetalStream(petalToken(), f, w.id);
 		},
 		onSuperseded: () => {
 			superseded = true;
@@ -526,9 +565,10 @@ export function picked(id: string): boolean {
 		if (hearing === id) {
 			p.chosen = id;
 			handled.add(id);
-			// 🧵 A45 · one stream reads both sides: the rig reads nothing after the one she chose
+			// 🧵 A45 · one stream reads both sides: the rig reads nothing after the one she chose · 🍒 A-MEND-b · a stream
+			// still opening tells it once its feed is in hand (open's onFeed)
 			if (writing?.both && writing.feed) void cutPetalStream(petalToken(), writing.feed, id);
-			why('picked the one she hears', id);
+			why(writing?.both && !writing.feed ? 'picked the one she hears (told once its stream opens)' : 'picked the one she hears', id);
 			return true;
 		}
 		reading = null;
@@ -576,6 +616,7 @@ function lateWhole(id: string, parentId?: string | null) {
 /** Chat asks once a reply is finished (or picked): should it speak it now? (marks it heard when yes) */
 export function autoAfter(id: string, parentId?: string | null, parentText?: string | null): boolean {
 	if (handled.has(id)) return false; // the writing voice has it (or she stopped it)
+	if (inherits(id)) return (why('after: a mended copy of a reply her voice took', id), false); // ✂️ A-MEND-b
 	const mode = effectiveMode();
 	if (mode === 'off') return false;
 	if (!mine(id, parentId, parentText) || !mayAuto(id, parentId)) return (why('after: not hers here', id), false);

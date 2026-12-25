@@ -92,6 +92,29 @@ def runs(content: str) -> tuple[list[dict], dict]:
     return out, counts
 
 
+def tag_spans(content: str) -> list[tuple[int, int]]:
+    """✂️ A-MEND-b · where the tags sit that a finished reply never shows: [start, end) spans in order, the ones the
+    page's voiceShown takes out (outside code; a half-written tag at the very end too) · the page's voiceTagSpans
+    (positions in code points here, UTF-16 units there) · the mender (MEND_V 2) reads her words without them"""
+    out: list[tuple[int, int]] = []
+    if not content or "<" not in content:
+        return out
+    segs = _OUTSIDE.split(content)
+    base = 0
+    for s, seg in enumerate(segs):
+        if s % 2 == 0:
+            body, partial = seg, -1
+            if s == len(segs) - 1:
+                p = _PARTIAL.search(seg)
+                if p:
+                    partial, body = p.start(), seg[: p.start()]
+            out.extend((base + m.start(), base + m.end()) for m in _TAG.finditer(body))
+            if partial >= 0:
+                out.append((base + partial, base + len(seg)))
+        base += len(seg)
+    return out
+
+
 def tag_counts(content: str, finished: bool = True) -> dict:
     """a finished (or growing) reply's tag counts · a half-written tag left at the end of a finished reply is stray"""
     _, c = runs(content)

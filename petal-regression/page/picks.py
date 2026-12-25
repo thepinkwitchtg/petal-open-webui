@@ -1,8 +1,12 @@
 """🧪 page · picks read aloud never replay what she just heard (A55): every order of her 💗, desktop and phone · a
 stream that breaks in the left side and picks up under a new id: the record follows it (A54) · 🛰️ A59b · a pick in her
-prose read as it's written: the trail stays on each side's words (never laid again under other words, never back)"""
+prose read as it's written: the trail stays on each side's words (never laid again under other words, never back) ·
+🍒 A-MEND-b · her 💗 drops everything queued for the other side, its cue included: kept while her voice still opens (the
+rig told once the stream is in hand), and kept with her word slow to reach the rig (the player ends right where the
+other side begins, on her clock: never a breath of its cue)"""
 
 import asyncio
+import json
 import sys
 import time
 from pathlib import Path
@@ -168,6 +172,91 @@ async def her_prose_read_on_its_words(p):
     return f"{j['judged']} looks · {j['sentences']} sentences · glide {glide:.2f} · found again {await redrawn(p)}×"
 
 
+# ── 🍒 A-MEND-b · everything queued for the other side, its cue included ─────────────────────────────────────────
+OPEN = '**/api/v1/audio/petal-stream'
+FEED = '**/api/v1/audio/petal-stream/feed/**'
+REC = """(() => { window.__rec = []; const loop = () => { const th = window.petalVoice && window.petalVoice.thread;
+  if (th) window.__rec.push([th.state, th.message_id, th.clock ? th.clock.t : null]);
+  if (window.__rec.length < 30000) requestAnimationFrame(loop); }; requestAnimationFrame(loop); return true; })()"""
+EVENTS = """(ticket) => { window.__ev = []; const es = new EventSource('/api/v1/audio/petal-stream/' + encodeURIComponent(ticket) + '/events');
+  for (const k of ['saying', 'sentence', 'end', 'stop']) es.addEventListener(k, (e) => {
+    try { window.__ev.push([k, JSON.parse(e.data)]); } catch (x) {} if (k === 'end' || k === 'stop') es.close(); });
+  return true; }"""
+
+
+async def keep_left_as_it_opens(p):
+    """her 💗 on the left while its stream still opens (the open held back): once it opens, the rig is told nothing
+    follows the left · the right is never read, not even its cue"""
+    held, cuts = [], []
+
+    async def slow_open(route):
+        if route.request.method == 'POST':
+            held.append(time.monotonic())
+            await asyncio.sleep(3.5)
+        await route.continue_()
+
+    def told(req):
+        if '/petal-stream/feed/' in req.url and req.method == 'POST':
+            try:
+                cuts.append(json.loads(req.post_data or '{}'))
+            except ValueError:
+                pass
+
+    await p.p.route(OPEN, slow_open)
+    p.p.on('request', told)
+    try:
+        a, b = await open_pick(p)  # both sides written: her 💗 on both while her voice still opens
+        assert held, 'her voice opened before her 💗 could come: nothing held back'
+        await keep(p, a)
+        th = await p.js(THREAD)
+        assert th['state'] in ('loading', 'idle'), f'her voice was already playing: {th}'
+        seen = await watch(p, 12)
+    finally:
+        await p.p.unroute(OPEN, slow_open)
+        p.p.remove_listener('request', told)
+    assert any(c.get('cut_after') == a for c in cuts), f'the rig was never told: {cuts}'
+    assert not [s for s in seen if s[2] == b and s[1] in ('loading', 'playing')], f'the right was read: {short(seen)}'
+    assert [s for s in seen if s[2] == a and s[1] == 'playing'], f'the left never played: {short(seen)}'
+    assert seen[-1][1] in ('ended', 'idle'), short(seen)
+    why = (await p.auto())['why']
+    assert any('told once its stream opens' in w for w in why), why[-6:]
+    return short(seen)[-2:]
+
+
+async def keep_left_word_slow(p):
+    """her 💗 on the left mid-way, her word slow to reach the rig (held back 7 s): the rig goes on into the right's cue,
+    yet she ends on her clock right where the right begins, never a breath of its cue"""
+
+    async def slow_cut(route):
+        await asyncio.sleep(7.0)
+        await route.continue_()
+
+    await p.p.route(FEED, slow_cut)
+    try:
+        await p.js(REC)
+        a, b = await open_pick(p)
+        await at(p, a, 0)  # the left speaks: neither heard to its end yet
+        ticket = (await p.js(THREAD)).get('ticket')
+        assert ticket, 'a stream reads the pick'
+        await p.p.evaluate(EVENTS, ticket)  # her events door, read beside the page's own
+        await keep(p, a)
+        await p.until(f"(t => t.state === 'ended' || t.state === 'idle')({THREAD})", 60, what='her voice ends')
+        await p.until("window.__ev.some(([k, d]) => k === 'saying' && d.cue && d.message_id === " + json.dumps(b) + ")", 15,
+                      what="the right's cue in the stream (the rig went on, her word not there yet)")
+    finally:
+        await p.p.unroute(FEED, slow_cut)
+    ev = await p.js('window.__ev')
+    rec = await p.js('window.__rec')
+    cue = next(d for k, d in ev if k == 'saying' and d.get('cue') and d.get('message_id') == b)
+    heard = [t for st, mid, t in rec if st == 'playing' and t is not None]
+    last = max(heard) if heard else None
+    assert last is not None and last < cue['start'] + 0.02, f"a breath of the right's cue played: her clock {last} · its cue at {cue['start']}"
+    assert not [r for r in rec if r[1] == b and r[0] == 'playing'], 'the right was heard'
+    steps = await p.js('window.petalVoice.steps')
+    assert any('kept this reply' in (s.get('cause') or '') for s in steps), [s.get('cause') for s in steps][-5:]
+    return f"ended at {last:.3f} s · the right's cue at {cue['start']:.3f} s"
+
+
 SCENARIOS = [
     ("left heard, right playing → keep LEFT: stops, nothing replays", left_heard_keep_left),
     ("left heard, cue two → keep LEFT: stops, nothing replays", left_heard_cue_two_keep_left),
@@ -177,6 +266,8 @@ SCENARIOS = [
     ("both heard → keep LEFT: nothing replays", both_heard_keep_each),
     ("a heal mid-left → keep LEFT once the right plays: nothing replays", heal_mid_left_then_keep_left),
     ("her prose read as it's written: the trail stays on each side's words, never back", her_prose_read_on_its_words),
+    ("🍒 keep LEFT while her voice still opens: the right never read, not even its cue", keep_left_as_it_opens),
+    ("🍒 keep LEFT, her word slow to reach the rig: she ends where the right begins", keep_left_word_slow),
 ]
 
 knobs(pace={"petal": 30}, rtf={"petal": 0.2})

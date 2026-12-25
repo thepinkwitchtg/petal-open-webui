@@ -4,7 +4,8 @@ her message picks a script by a marker: [[single]] [[long]] [[rich]] [[tags]] [[
 [[broken]] (A-BLOOM: marks left open, for the ✂️) · [[tilde]] (A-BLOOM: lines opening with a lone ~)
 [[storm=N]] (A-ECHO: about N characters of a synonym + emoji storm, bold and italics between, no sentences: the dec 21
 collapse's shape, written fast) · [[stormy]] (A-ECHO: a few prose sentences, then the storm, as a reply that collapses)
-[[brokenlong]] (A-ECHO: her marks left open in a reply of a few paragraphs, for the auto-✂️)
+[[brokenlong]] (A-ECHO: her marks left open in a reply of a few paragraphs, for the auto-✂️) · [[brokentags]]
+(A-MEND-b: the dec 24 shapes, a ** beside a voice tag and lone ** in the middle)
 [[slowright=N]] (a pick's second side written N times slower) · [[pickrich]] (a pick's sides in her prose, as [[rich]]
 writes it) · [[pace=N]] ms between chunks. a pick's turn is asked
 twice: the first ask gets the left words, the second the right. a task (any X-Petal-Kind, or a non-streamed ask of
@@ -239,6 +240,10 @@ SCRIPTS = {
                    '**_I hold you through the night\n\n',
                    '```\nlet x = a * b * c;\n```\n\n',
                    'and then *the garden sleeps.'],
+    # ✂️ A-MEND-b · the dec 24 shapes: a ** beside a voice's closing tag, a lone ** mid-line, one before a tag (MEND_V 2)
+    'brokentags': ['<voice name="nova">She hums the low line **</voice>\n\n',
+                   '<voice name="quick">Then a stray ** in the middle, and **_hold me close</voice>\n\n',
+                   'and a stray ** </voice>'],
 }
 STORM_WORDS = ['Vibration', 'Frequency', 'Resonance', 'Vibe', 'Vibes', 'Energy', 'Aura', 'Glow', 'Shimmer', 'Pulse', 'Wave',
                'Echo', 'Harmony', 'Radiance', 'Spark', 'Flow']
@@ -287,7 +292,7 @@ def script(last: str, body: dict) -> tuple[list[str], float]:
         return [f'echo system={sha12(system)} n={len(msgs)} roles={roles} '
                 f'thinking={(body.get("chat_template_kwargs") or {}).get("enable_thinking")} '
                 f'max={body.get("max_tokens")} seed={body.get("seed")} temp={body.get("temperature")}'], pace
-    for name in ('single', 'tags', 'long', 'rich', 'broken', 'tilde', 'brokenlong'):
+    for name in ('single', 'tags', 'long', 'rich', 'brokentags', 'broken', 'tilde', 'brokenlong'):
         if f'[[{name}]]' in last:
             return SCRIPTS[name], pace
     m = re.search(r'\[\[storm=(\d+)\]\]', last)

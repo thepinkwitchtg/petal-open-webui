@@ -1,7 +1,7 @@
 """🧪 page · A-ECHO (dec 22) · broken stars never echo · a stuck reply never hangs · picks bare · whose voice, in her skin
 
   ✂️ mended at once        a reply whose marks were left open is mended into a copy as it finishes (the copy her ✂️
-                           makes: {of, v: 1} · {copy, v: 1}), selected, saved, the original one tap away (‹), and her
+                           makes: {of, v: 2, marks} · {copy, v: 2}), selected, saved, the original one tap away (‹), and her
                            next message answers the copy
   ✂️ a chat she turns off  the 💗's ✂️ row turns this chat off: its replies stay as they came
   ✂️ opened later          a chat that opens on a broken reply (it finished while the page was away) mends it
@@ -140,7 +140,7 @@ async def mended_at_once(p):
     orig, copy = await until(lambda: mend_pair(cid), 'the copy, saved')
     msgs = messages(cid)
     o, c = msgs[orig], msgs[copy]
-    assert c['petal_mend'] == {'of': orig, 'v': 1} and o['petal_mend'] == {'copy': copy, 'v': 1}, (o['petal_mend'], c['petal_mend'])
+    assert c['petal_mend'] == {'of': orig, 'v': 2, 'marks': 3} and o['petal_mend'] == {'copy': copy, 'v': 2}, (o['petal_mend'], c['petal_mend'])  # ✂️ A-MEND-b · MEND_V 2
     assert c['content'] != o['content'] and bare(c['content']) == bare(o['content']), 'marks only'
     assert '**_I hold you through the night_**' in c['content'] and 'the garden sleeps.*' in c['content'], c['content']
     assert 'let x = a * b * c;' in c['content'], 'code untouched'

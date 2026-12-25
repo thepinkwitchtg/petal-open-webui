@@ -6,7 +6,7 @@
                        row keeps no verdict (rating null, petal_cleared {was: 1}), "👍🏻 undone" said · a double tap is
                        one tap (it stays lit) · the other thumb flips as before
   ✂️ the mend          a reply whose marks were left open wears the ✂️ on its row: one tap, a copy beside it with only
-                       its marks mended, selected, stamped petal_mend {of, v: 1} (the original {copy}) · no ✂️ after
+                       its marks mended, selected, stamped petal_mend {of, v: 2, marks} (the original {copy}) · no ✂️ after
   the tilde wave       a line Petal opens with a lone ~ shows its marks (italic, bold, code); ~~double~~ still strikes
   🚩 what went wrong   her 🚩 asks first (😈 intrusion · ✂️ cut short · both · other): Escape lets it go, a choice files
                        it, the gate is told the kinds and her diary page wears them
@@ -152,14 +152,14 @@ async def _the_mend(p):
             raise TimeoutError(f'the copy was never saved: {sorted(msgs)}')
         time.sleep(0.2)
     o, c = msgs[rid], msgs[copy]
-    assert c['petal_mend'] == {'of': rid, 'v': 1} and o.get('petal_mend') == {'copy': copy, 'v': 1}, (o.get('petal_mend'), c['petal_mend'])
+    assert c['petal_mend'] == {'of': rid, 'v': 2, 'marks': 3} and o.get('petal_mend') == {'copy': copy, 'v': 2}, (o.get('petal_mend'), c['petal_mend'])  # ✂️ A-MEND-b
     assert o['content'] == BROKEN and c['content'] == MENDED, (o['content'], c['content'])
     assert c['parentId'] == o['parentId'] and copy in msgs[o['parentId']]['childrenIds'], 'beside the original'
     assert not c.get('annotation') and not o.get('annotation'), 'no thumbs land'
     em = await p.until(f"[...document.querySelectorAll('#message-{copy} em')].map((e) => e.textContent).join('|') || null", 10, what='her words, closed')
     assert 'the garden sleeps.' in em, em
     assert not await p.js(f"!!document.querySelector('#message-{copy} [data-row-act=\"mend\"]')"), 'no ✂️ on the mend'
-    return f'copy {copy[:8]} · {{of, v: 1}} · original {{copy}} · {em}'
+    return f'copy {copy[:8]} · {{of, v: 2, marks: 3}} · original {{copy}} · {em}'
 
 
 # ── the tilde wave ─────────────────────────────────────────────────────────

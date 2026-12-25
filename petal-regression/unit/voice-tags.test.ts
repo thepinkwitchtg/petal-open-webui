@@ -10,7 +10,8 @@ import {
 	voiceKey,
 	voiceRuns,
 	voiceShown,
-	voiceTagCounts
+	voiceTagCounts,
+	voiceTagSpans
 } from '$lib/utils/petal-voice-tags';
 
 const utils = fileURLToPath(new URL('../../backend/open_webui/utils', import.meta.url));
@@ -43,7 +44,8 @@ function python(contents: string[]) {
 		'out = []',
 		'for c in json.load(sys.stdin):',
 		'    runs, counts = t.runs(c)',
-		"    out.append({'runs': runs, 'counts': counts, 'done': t.tag_counts(c, True), 'growing': t.tag_counts(c, False)})",
+		"    spans = [c[a:b] for a, b in t.tag_spans(c)]",
+		"    out.append({'runs': runs, 'counts': counts, 'done': t.tag_counts(c, True), 'growing': t.tag_counts(c, False), 'spans': spans})",
 		'print(json.dumps(out))'
 	].join('\n');
 	const raw = execFileSync('python3', ['-I', '-c', src], { input: JSON.stringify(contents) }).toString();
@@ -52,6 +54,7 @@ function python(contents: string[]) {
 		counts: Record<string, number>;
 		done: Record<string, number>;
 		growing: Record<string, number>;
+		spans: string[];
 	}[];
 }
 
@@ -98,6 +101,33 @@ describe('voice tags · the python twin reads the same', () => {
 			expect(page.counts).toEqual(twin[i].counts);
 			expect(voiceTagCounts(content, true)).toEqual(twin[i].done);
 			expect(voiceTagCounts(content, false)).toEqual(twin[i].growing);
+			// ✂️ A-MEND-b · the tags the page never shows, the same ones on both sides (by what they hold: python counts
+			// code points, the page UTF-16 units)
+			expect(voiceTagSpans(content).map(([a, b]) => content.slice(a, b))).toEqual(twin[i].spans);
 		});
+	});
+});
+
+describe('voice tags · ✂️ A-MEND-b · the spans the mender steps over', () => {
+	const without = (c: string) => {
+		let out = '';
+		let at = 0;
+		for (const [a, b] of voiceTagSpans(c)) {
+			out += c.slice(at, a);
+			at = b;
+		}
+		return out + c.slice(at);
+	};
+	it('are exactly what the page never shows, in order', () => {
+		for (const c of [...CORPUS, 'a **</voice>', '`<voice>` **x <voi', 'x <voice nova>y</voice> z <VOICE', '<<voice name="a">>'])
+			expect(without(c)).toBe(voiceShown(c, true));
+		const spans = voiceTagSpans('Hi. <voice name="nova">Deep.</voice> Back.');
+		expect(spans).toEqual([
+			[4, 23],
+			[28, 36]
+		]);
+		expect(voiceTagSpans('no tags')).toEqual([]);
+		expect(voiceTagSpans('Hi <voi')).toEqual([[3, 7]]); // a half-written one at the very end
+		expect(voiceTagSpans('`<voice name="x">` code')).toEqual([]); // a tag written as code is code
 	});
 });

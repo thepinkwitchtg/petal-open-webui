@@ -961,6 +961,14 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
                     events.publish("skip", idx=pcm.idx if pcm.ix is None else pcm.ix, text=pcm.text,
                                    at=voice_events.clock(sent), why=str(pcm.why)[:80], **mine)
                 continue
+            if saying and not filler and saying["start"] is not None:
+                keep = getattr(parts, "keep", None)
+                if keep is not None and saying["m"].message_id and saying["m"].message_id not in keep:
+                    # 🍒 A-MEND-b · her 💗 landed while a take of the other side was already flowing into her stream
+                    # (its cue, as a rule): not one more sample of it · the page ends where that take began (its
+                    # `saying` told where), so nothing queued for the other side reaches her, its cue included
+                    completed = True
+                    break
             if saying and not filler and saying["start"] is None:
                 keep = getattr(parts, "keep", None)
                 if keep is not None and saying["m"].message_id and saying["m"].message_id not in keep:

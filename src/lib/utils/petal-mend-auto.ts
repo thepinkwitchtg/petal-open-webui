@@ -13,8 +13,11 @@
 //    past ~120k characters (one collapsed reply must never hold the page)
 //  · temporary and shared chats keep their replies as they came (nothing can be saved beside them)
 
+//  · ✂️ A-MEND-b · the copy's stamp also says how many marks it mended (`marks`, petal-mend's mendDiff): the ✂️ by its
+//    name tells it, even once the original is gone · copies made now carry v: 2 (MEND_V 2)
+
 import { isSavedChatId } from '$lib/utils/chatId';
-import { marksOnly, mendReply, stampOf, wordsOf, MEND_V } from '$lib/utils/petal-mend';
+import { marksOnly, mendDiff, mendReply, stampOf, wordsOf, MEND_V } from '$lib/utils/petal-mend';
 
 export type MendRules = { auto: boolean; off: string[] };
 export const MEND_DEFAULTS: MendRules = { auto: true, off: [] };
@@ -58,6 +61,7 @@ export function mendCopy(
 ): Msg {
 	const message = history.messages[messageId];
 	const parentId = message.parentId ?? null;
+	const told = mendDiff(wordsOf(message), wordsOf(made), 0); // only its count: what it changed is read again when asked
 	const copy: Msg = {
 		...message,
 		id: copyId,
@@ -69,7 +73,7 @@ export function mendCopy(
 		content: made.output !== undefined ? textOf(made.output) : made.content,
 		...(made.output !== undefined ? { output: made.output } : {}),
 		timestamp: now,
-		petal_mend: { of: messageId, v: MEND_V },
+		petal_mend: { of: messageId, v: MEND_V, ...(told.whole ? { marks: told.marks } : {}) },
 		petal_pick: undefined,
 		petal_pick_end: undefined,
 		petal_fusion: undefined,

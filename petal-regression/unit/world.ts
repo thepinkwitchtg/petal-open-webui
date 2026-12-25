@@ -15,7 +15,11 @@ type Active = { ticket: string; message_id: string; opts: any; seq: number };
 export const world: { hearing: string | null; active: Active | null; n: number } = { hearing: null, active: null, n: 0 };
 
 const replies = new Map<string, any>();
-export function reply(id: string, text: string, opts: { pair?: [string, string] | null; finished?: boolean } = {}) {
+export function reply(
+	id: string,
+	text: string,
+	opts: { pair?: [string, string] | null; finished?: boolean; mendOf?: string | null } = {}
+) {
 	const r = {
 		id,
 		text,
@@ -26,7 +30,8 @@ export function reply(id: string, text: string, opts: { pair?: [string, string] 
 		pair: () => r.pairIds,
 		pick: () => !!r.pairIds,
 		meta: () => ({ chat_id: 'c1', model: 'm' }),
-		voice: () => 'v'
+		voice: () => 'v',
+		mendOf: () => opts.mendOf ?? null // ✂️ A-MEND-b · a mended copy names the reply it mends
 	};
 	replies.set(id, r);
 	return r;
@@ -35,18 +40,35 @@ export const replyOf = (id: string) => replies.get(id);
 
 const thread = (patch: Record<string, unknown>) => voiceThread.update((t) => ({ ...t, ...patch }));
 
+/** 🍒 A-MEND-b · hold.feed: a stream still opening (the stores say loading at once, the feed comes with `opens()`) */
+export const hold = { feed: false };
+let held: (() => void) | null = null;
 export function playPetalStream(opts: any): Promise<boolean> {
 	world.n += 1;
-	const ticket = `tk${world.n}`;
+	const n = world.n;
+	const ticket = `tk${n}`;
 	calls.play.push({ ...opts, ticket });
 	const mid = opts.meta?.message_id ?? null;
-	world.active = { ticket, message_id: mid, opts, seq: world.n };
-	opts.onFeed?.(`feed${world.n}`, ticket); // like openStream: the feed (and its id) before the stores say it plays
+	world.active = { ticket, message_id: mid, opts, seq: n };
+	const feed = () => opts.onFeed?.(`feed${n}`, ticket);
+	if (!hold.feed) feed(); // like openStream: the feed (and its id) before the stores say it plays
 	world.hearing = mid;
-	thread({ state: 'loading', message_id: mid, kind: 'stream', seq: world.n, why: null });
+	thread({ state: 'loading', message_id: mid, kind: 'stream', seq: n, why: null });
 	voiceUI.set({ state: 'loading', message_id: mid, kind: 'stream' });
 	voiceNow.set({ state: 'loading', message_id: mid, chat_id: 'c1', id: ticket, ended: null });
-	return Promise.resolve(true);
+	if (!hold.feed) return Promise.resolve(true);
+	return new Promise((done) => {
+		held = () => {
+			feed();
+			done(true);
+		};
+	});
+}
+/** 🍒 A-MEND-b · the stream that was opening is open now: its feed in hand */
+export function opens() {
+	const h = held;
+	held = null;
+	h?.();
 }
 
 /** her player's clock reaches `mid`'s words (its cue included): the thread names it as the reply she hears */

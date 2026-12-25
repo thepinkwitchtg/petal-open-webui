@@ -40,7 +40,8 @@
 	import PetalReplay from './PetalReplay.svelte'; // 🔁 A62 · replay this reply on the names she picks
 	import PetalRowMore from './PetalRowMore.svelte'; // 🎀 ROW-TIDY · the ⋯ at the row's end
 	import { placeOf, rowPlaces, SPILL } from '$lib/utils/petal-row';
-	import { mendable, mendReply, marksOnly, stampOf as mendStampOf, wordsOf } from '$lib/utils/petal-mend'; // ✂️ A-MEND
+	import { mendable, mendDiff, mendReply, marksOnly, stampOf as mendStampOf, wordsOf, type MendDiff } from '$lib/utils/petal-mend'; // ✂️ A-MEND
+	import PetalMendDiff from './PetalMendDiff.svelte'; // ✂️ A-MEND-b · what a mend changed, one tap from its ✂️
 	import { runawayLine, runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · the collapse guard
 	import { firstStrong } from '$lib/utils/petal-dir';
 	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
@@ -495,14 +496,38 @@
 				toast.error(`✂️ ${$i18n.t('this mend would touch more than the marks · left as it is')}`);
 				return;
 			}
+			// ✂️ A-MEND-b · the copy's own ✂️ by its name says it now (a mark, not a toast)
 			await editMessage(message.id, { ...made, mend: true });
-			toast.success(`✂️ ${$i18n.t('mended~ the copy sits beside the original')}`);
 		} catch (e) {
 			toast.error(`✂️ ${e}`);
 		} finally {
 			mending = false;
 		}
 	};
+
+	// ✂️ A-MEND-b · a mended reply (her ✂️ or the auto-✂️) wears a quiet ✂️ by its name with how many marks were mended,
+	// and one tap shows what was there and what changed (her words as the page shows them, read once per wording, the
+	// count from its stamp once the original is gone) · a mark, not a toast: still, it never moves or redraws while
+	// she's idle · never in a shared view (her mends are hers, as the wore mark)
+	$: mendOfId = mendStamp.of ? String(mendStamp.of) : null;
+	$: mendFirst = mendOfId ? (history?.messages?.[mendOfId] ?? null) : null;
+	let mendRead: unknown[] | null = null;
+	let mendTold: MendDiff | null = null;
+	$: if (mendOfId && !readOnly) {
+		const key = [mendOfId, message.content, message.output, mendFirst?.content, mendFirst?.output];
+		if (!mendRead || key.some((k, n) => k !== mendRead?.[n])) {
+			mendRead = key;
+			mendTold = mendFirst ? mendDiff(wordsOf(mendFirst), wordsOf(message)) : null;
+		}
+	}
+	$: mendCount = mendTold?.whole ? mendTold.marks : typeof mendStamp.marks === 'number' ? mendStamp.marks : null;
+	$: mendTip =
+		mendCount === null
+			? $i18n.t('✂️ mended · tap to see what changed')
+			: mendCount === 1
+				? $i18n.t('✂️ 1 mark mended · tap to see what changed')
+				: $i18n.t('✂️ {{n}} marks mended · tap to see what changed', { n: mendCount });
+	let mendOpen = false;
 
 	// 🚩 flag the voice: plants this reply's stream as an incident on the rig · A-VOICE-REPORT: the 🚩 asks first what
 	// went wrong (😈 intrusion · ✂️ cut short · both · other) and the incident carries it (`kinds`, + the take)
@@ -589,7 +614,8 @@
 				playbackRate: $settings.audio?.tts?.playbackRate ?? 1
 			}),
 			pick: () => !!(message as { petal_pick?: unknown } | undefined)?.petal_pick,
-			pair: () => (pickOpen ? pickPairOf(message) : null)
+			pair: () => (pickOpen ? pickPairOf(message) : null),
+			mendOf: () => (message?.id === id && mendStampOf(message).of ? String(mendStampOf(message).of) : null) // ✂️ A-MEND-b
 		});
 	}
 	$: if (message?.done && message?.id) replyDone(message.id);
@@ -1026,11 +1052,29 @@
 							>
 						</Tooltip>
 					{/if}
+					<!-- ✂️ A-MEND-b · a mended reply's quiet ✂️ and how many marks were mended · one tap: what changed -->
+					{#if mendOfId && !readOnly}
+						<button
+							type="button"
+							class="petal-mend-mark"
+							data-petal-mend-mark={mendCount ?? ''}
+							aria-expanded={mendOpen}
+							aria-label={mendTip}
+							title={mendTip}
+							on:click|stopPropagation={() => (mendOpen = !mendOpen)}
+							><span class="pmm-ico" aria-hidden="true">✂️</span>{#if mendCount !== null}<span class="pmm-n"
+									>{mendCount}</span
+								>{/if}</button
+						>
+					{/if}
 					<!-- 🔈 petal (A19b): the speaker by her name, when it's her chosen voice control -->
 					{#if speakerByName}
 						<PetalPlayButton id={message.id} />
 					{/if}
 				</div>
+				{#if mendOpen && mendOfId && !readOnly}
+					<PetalMendDiff told={mendTold} gone={!mendFirst} count={mendCount} />
+				{/if}
 			{/if}
 
 			{#if isInternalMessage(parentMessage)}
@@ -2507,6 +2551,38 @@
 		fill: var(--candy, #f472b6);
 		stroke: none;
 		opacity: 0.8;
+	}
+	/* ✂️ A-MEND-b · a mended reply's ✂️ by her name: quiet by its size, never by a dimmed ink (her eyes), a tap's room
+	   on the phone · still: no transition, nothing moves */
+	.petal-mend-mark {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.15rem;
+		padding: 0.1rem 0.3rem;
+		margin: -0.1rem 0;
+		border-radius: 0.5rem;
+		font-size: 0.7rem;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		color: var(--petal-say-ink, currentColor);
+		background: none;
+		user-select: none;
+		cursor: pointer;
+	}
+	.petal-mend-mark .pmm-ico {
+		font-size: 0.72rem;
+	}
+	.petal-mend-mark[aria-expanded='true'] {
+		background: color-mix(in srgb, var(--candy, #f472b6) 14%, transparent);
+	}
+	@media (pointer: coarse) {
+		.petal-mend-mark {
+			min-height: 1.75rem; /* her thumb's room, its margin giving the line back: the name line keeps its height */
+			min-width: 1.75rem;
+			margin: -0.35rem 0;
+			justify-content: center;
+			font-size: 0.78rem;
+		}
 	}
 	/* 🧵 A54 · her voice tries a line again: one still line in the chat's quiet tones, under the reply's buttons (it
 	   leaves the moment her voice reaches the line, or she stops it) */

@@ -134,6 +134,36 @@ export function voicedParts<P extends Part>(content: string, cut: (text: string)
 	return out;
 }
 
+/** ✂️ A-MEND-b · where the tags sit that a finished reply never shows: [start, end) spans in order, the very ones
+ *  voiceShown(content) takes out (outside code; a half-written tag at the very end too) · the mender reads her words
+ *  without them (MEND_V 2) and never touches a character inside them */
+export function voiceTagSpans(content: string): [number, number][] {
+	const out: [number, number][] = [];
+	if (!content || content.indexOf('<') < 0) return out;
+	const segs = content.split(OUTSIDE);
+	let base = 0;
+	for (let s = 0; s < segs.length; s++) {
+		const seg = segs[s];
+		if (s % 2 === 0) {
+			let body = seg;
+			let partial = -1;
+			if (s === segs.length - 1) {
+				const p = PARTIAL.exec(seg);
+				if (p) {
+					partial = p.index;
+					body = seg.slice(0, p.index);
+				}
+			}
+			TAG.lastIndex = 0;
+			for (let m = TAG.exec(body); m; m = TAG.exec(body)) out.push([base + m.index, base + m.index + m[0].length]);
+			TAG.lastIndex = 0;
+			if (partial >= 0) out.push([base + partial, base + seg.length]);
+		}
+		base += seg.length;
+	}
+	return out;
+}
+
 /** 🎙️ the reply as the page shows it: tags never render (the passage reads as normal text), and a half-written tag
  *  never flashes while she writes · code keeps every character */
 export function voiceShown(content: string, done = true): string {

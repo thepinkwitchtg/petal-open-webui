@@ -96,6 +96,7 @@ export type VoiceReply = {
 	meta?: () => { chat_id?: string; model?: string; title?: string; artwork?: string; playbackRate?: number };
 	pick?: () => boolean; // 🍒 one of a pair: her voice waits for the pick (contract 11.6)
 	pair?: () => [string, string] | null; // 🍒 A38 · shown inside an open pick: both replies, in the order they show
+	mendOf?: () => string | null; // ✂️ A-MEND-b · a mended copy: the reply it mends (her voice treats the two as one)
 };
 // 🪟 A49 · every copy of a reply on the page registers (two chat screens can draw the same one): the voice reads the
 // copy she can see (two in sight, a split view: the one in the chat her voice speaks for, else the newest), and with
