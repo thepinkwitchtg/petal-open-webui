@@ -1,9 +1,27 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.29 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.30 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
-   needs the server's hush block ≥ 0.26 (routers/tasks.py: her words from Petal Hush, the guard (off first),
-   the quote flag, her markdown as marks, the facts by slot, her thumb answered live and her voice's pace; the
-   server's startup check reads this line and names an older block)
+   needs the server's hush block ≥ 0.27 (routers/tasks.py: her words from Petal Hush, the guard (off first),
+   the quote flag, her markdown as marks, the facts by slot, her thumb answered live, her voice's pace and the
+   size her dials were fitted at; the server's startup check reads this line and names an older block)
+
+   v0.30 · a whisper she can read (A-VIBES-c, lily dec 24: the glass followed a long whisper down as it typed, so its
+          start moved away before she had read it):
+          · the glass never follows a whisper down. while a whisper types itself (live, or at her pace) the glass
+            stays at its start: the rest arrives below, out of sight, until she scrolls herself (her wheel, her thumb,
+            PageDown / PageUp in her empty field). once she has scrolled, the glass stays exactly where she put it
+            while more arrives, and when the same line is drawn again (her field made anew, the quote door arriving
+            late) · a new whisper begins at its top · the ink stays (her newest letters fade in wherever they land);
+            nothing moves at rest
+          · the pool's dials fitted to her field: max_chars / max_chars_phone were fitted at 15 px (the pool's
+            fit_px), and her field is bigger now (18 on a computer, 20 on a phone, whatever she sets in 💗 vibes): a
+            row holds max × fit_px ÷ her field's size characters (72 → 60 at 18, 44 → 33 at 20), so a pool line
+            fits its rows as it did at 15, and one the grown field can't hold at her size stays quiet · read from
+            her field each time a pool line is chosen, so a size she changes is followed at once · live whispers
+            are never cut (the server keeps what it kept) · petalHush.fit() says the numbers · a pool line chosen
+            before her field or her look reached the page is chosen again once they have (before it was seen)
+          · the glass lives in her skin: under another theme it never draws (its words showed plain under her field
+            there, and its rows moved the chat above it as they came and went); the dial still holds her line
 
    v0.29 · her look (A-VIBES, lily dec 24): her field wears the look's face at her words' size (her sent bubbles' own),
           the whisper in the look's ink and strength (white at 0.7, the skin's chat.css): a look worn, or its face
@@ -247,8 +265,9 @@
 	/* lines + dials — filled from the pool */
 	let mine = [];
 	let petal = [];
+	let replyAll = []; // v0.30 · her reply lines as the pool sent them (replyLines: the ones that fit her field now)
 	let replyLines = [];
-	let pool = []; // mine + petal, the open-mode fallback
+	let pool = []; // mine + petal, the open-mode fallback (v0.30: the ones that fit her field at its size now)
 	let sources = null;
 	let poolInfo = { loaded: false, from: null };
 	let live = true;
@@ -271,6 +290,7 @@
 	let presenceFade = 60; // seconds for a mouse/key stir to fade by ~2/3 (computer)
 	let pinOn = true; // the whisper you answered rides with your message
 	let maxChars = matchMedia('(pointer: coarse)').matches ? 44 : 72; // filled from the pool's dials
+	let fitPx = 15; // v0.30 · the size those dials were fitted at (the pool's fit_px · an older server sends none: 15)
 	let readBase = 2; // seconds — a beat after her reply, even a short one
 	let readCps = 22; // characters you read per second (≈ 240 words a minute)
 	let readMax = 120; // seconds — the longest she'll wait before whispering
@@ -501,6 +521,41 @@
 	const KINDS = ['b', 'i', 'code'];
 	let growRows = 6; // the rows her field grows to (the pool's grow_rows / grow_rows_phone) · v0.22: 6, then the glass scrolls
 	let keepRows = matchMedia('(pointer: coarse)').matches ? 40 : 24; // v0.22 · the rows of her line the server keeps (the pool's keep_rows / keep_rows_phone)
+	/* v0.30 · her dials fitted to her field: max_chars was fitted at fitPx (15: her field before A-VIBES-b), so at her
+	   field's own size on this device a row holds max × fitPx ÷ size characters (never under 8) · her size is read
+	   from the field she can see (her look's, through the skin); before her field is there (the page still waking,
+	   a pool line chosen first), from the size the skin gives it on this device (--petal-field-size, her look's when
+	   she set one); else the dials' own size · a pool line her grown field can't hold at that size stays quiet, as
+	   one past the rows did at 15 · live lines are never cut here */
+	const pxOf = (v, base) => {
+		const m = /^\s*(\d+(?:\.\d+)?)\s*(px|rem|em)?\s*$/.exec(String(v ?? ''));
+		if (!m) return NaN;
+		return m[2] === 'rem' || m[2] === 'em' ? parseFloat(m[1]) * base : parseFloat(m[1]);
+	};
+	const fieldPx = () => {
+		const f = field();
+		const p = f?.querySelector('p') ?? f;
+		let px = p ? parseFloat(getComputedStyle(p).fontSize) : NaN;
+		if (!(px > 0)) {
+			const rs = getComputedStyle(document.documentElement);
+			px = pxOf(rs.getPropertyValue('--petal-field-size'), parseFloat(rs.fontSize) || 16);
+		}
+		return Number.isFinite(px) && px > 0 ? px : fitPx;
+	};
+	const rowChars = (px = fieldPx()) => Math.max(8, Math.floor((maxChars * fitPx) / px + 1e-9));
+	let fittedAt = 0; // the row (in characters) the pool's lines were last fitted to
+	let lookWorn = false; // her look has reached this page (its first petal:look)
+	const NOTHING_FITS = 'nothing (no pool line fits the field)';
+	const fitPool = () => {
+		const row = rowChars();
+		if (row === fittedAt) return;
+		fittedAt = row;
+		const fits = (l) => graphemes(l).length <= row * growRows; // v0.20 · a pool line the grown field can't hold stays quiet
+		pool = [...new Set([...mine, ...petal])].filter(fits);
+		replyLines = replyAll.filter(fits);
+	};
+	const poolNow = () => (fitPool(), pool);
+	const replyNow = () => (fitPool(), replyLines);
 	const looks = new Map(); // a line's look as the server sent it: words → { quote, marks } (this page session)
 	const remember = (text, look) => {
 		if (!text) return;
@@ -603,14 +658,15 @@
 	let glass = null; // { el, field, words: [Element], text, quote, marks, ro, pq, pqMo, pqOn } · the glass by the field she can see
 	let glassLine = null; // { text, marks, quote, done } · what the glass holds
 	/* v0.23 · where she reads her line, kept apart from the glass itself: the same line drawn again (her field made anew
-	   as the page wakes, the quote door arriving after her quote was written) keeps it, so a line she watched being
-	   written stays at her newest words instead of jumping back to its top · a new line resets it */
-	let reading = { text: '', follow: true };
-	const readingOf = (text, done) => {
+	   as the page wakes, the quote door arriving after her quote was written) keeps it · v0.30: her place is where she
+	   scrolled it (its px from the line's start), never her newest words: the glass never follows a whisper down, and a
+	   new line begins at its top (0) */
+	let reading = { text: '', top: 0 };
+	const readingOf = (text) => {
 		const same = !!reading.text && !!text && (text.startsWith(reading.text) || reading.text.startsWith(text));
 		if (same) reading.text = text;
-		else reading = { text, follow: !done }; // a new line: a live one follows her newest words, a whole one reads from its top
-		return reading.follow;
+		else reading = { text, top: 0 }; // a new line: at its start, live or whole
+		return reading.top;
 	};
 	let glassFrame = 0;
 	const glassUp = () => 'pHushGlass' in root.dataset;
@@ -670,7 +726,7 @@
 	const pqSeenSoon = () => {
 		if (!pqFrame) pqFrame = requestAnimationFrame(pqSeen);
 	};
-	const glassQuote = (g, door, text, marks, done, follow = !done) => {
+	const glassQuote = (g, door, text, marks, done, top = 0) => {
 		const line = { runs: runsOf(text, marks, 0, text.length), raw: text, done };
 		const fresh = !(g.pq && g.text && text.startsWith(g.text)); // v0.22 · a new quote, not more of the same one
 		try {
@@ -691,17 +747,17 @@
 			return false;
 		}
 		if (fresh) {
-			// v0.22 · as a plain line: a new quote begins at its top, a live one follows her newest words · v0.23: the
-			// same quote drawn again (the door arriving after it was written) keeps where she was reading it
-			g.follow = follow;
-			g.el.scrollTop = 0;
-			g.autoTop = 0;
+			// v0.22 · as a plain line: a new quote begins at its top · v0.23: the same quote drawn again (the door
+			// arriving after it was written) keeps where she was reading it · v0.30: never her newest words, only
+			// where she put it herself (its start until she scrolls)
+			g.el.scrollTop = top;
 		}
 		g.text = text;
 		g.quote = true;
 		g.marks = marks;
 		root.dataset.pHushGlass = 'quote';
 		glassPlace();
+		if (fresh && top && g.el.scrollTop !== top) g.el.scrollTop = top; // her place, once its height is set
 		pqSeen();
 		return true;
 	};
@@ -730,10 +786,11 @@
 		el.setAttribute('aria-hidden', 'true');
 		el.dataset.petalHushGlass = '';
 		host.appendChild(el);
-		glass = { el, field: f, host, frame, words: [], text: '', quote: null, marks: [], ro: null, pq: null, pqMo: null, pqOn: undefined, follow: true };
+		glass = { el, field: f, host, frame, words: [], text: '', quote: null, marks: [], ro: null, pq: null, pqMo: null, pqOn: undefined };
 		/* v0.22 · a whisper longer than the rows her field grows to scrolls in the glass (lily, dec 11: "I want to be able
 		   to read whatever she says in those moments"): her wheel or her thumb reads it, a tap still writes (it gives her
-		   the field), and while Petal writes the newest words stay in view unless she scrolled up to read */
+		   the field) · v0.30: while Petal writes, the glass stays where it is (her line's start, or where she put it):
+		   only her own scroll moves it */
 		const g0 = glass;
 		el.addEventListener('scroll', () => glassEdges(g0, true), { passive: true });
 		el.addEventListener('click', () => {
@@ -779,23 +836,19 @@
 	};
 	const glassClear = () => {
 		glassLine = null;
-		reading = { text: '', follow: true }; // v0.23 · the next line is a new one
+		reading = { text: '', top: 0 }; // v0.23 · the next line is a new one
 		return glassRest();
 	};
-	/* v0.22 · the glass's edges while it scrolls: a soft fade where more of her words wait (below, above), and whether
-	   it follows her newest words: only her own scroll decides that (up: it stops, back to the bottom: it follows
-	   again), never the glass's own scroll to her newest words (its event lands a frame later, when more of them may
-	   already be there) · read on a scroll or a placing, never a clock */
+	/* v0.22 · the glass's edges while it scrolls: a soft fade where more of her words wait (below, above) · v0.30: and
+	   where she put it, kept for this line (the glass itself only ever sets a new line at its start, or puts back
+	   her own place when the same line is drawn again) · read on a scroll or a placing, never a clock */
 	const glassEdges = (g, byScroll = false) => {
 		const el = g?.el;
 		if (!el) return;
 		const scrolls = 'phScroll' in el.dataset;
 		const above = scrolls && el.scrollTop > 1;
 		const below = scrolls && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-		if (byScroll && scrolls && Math.abs(el.scrollTop - (g.autoTop ?? -1)) > 1) {
-			g.follow = !below; // hers
-			if (g.text && g.text === reading.text) reading.follow = g.follow; // v0.23 · kept if the line is drawn again
-		}
+		if (byScroll && g.text && g.text === reading.text) reading.top = el.scrollTop; // kept if the line is drawn again
 		if (above !== ('phAbove' in el.dataset)) {
 			if (above) el.dataset.phAbove = '';
 			else delete el.dataset.phAbove;
@@ -811,6 +864,7 @@
 		const g = glass;
 		const f = g?.field;
 		if (!g) return;
+		if (!root.classList.contains('petal')) return void glassRest(); // v0.30 · her skin let go: the glass rests
 		if (!f.isConnected) {
 			// the page made her field anew (OWUI does, as it wakes): the glass follows her line to the new one
 			glassDrop();
@@ -840,10 +894,8 @@
 			if (scrolls) g.el.dataset.phScroll = '';
 			else delete g.el.dataset.phScroll;
 		}
-		if (scrolls && g.follow) {
-			g.el.scrollTop = full; // while she writes: her newest words in view
-			g.autoTop = g.el.scrollTop;
-		}
+		// v0.30 · never a scroll here: while she writes, the rest of her line arrives below, out of sight, and the
+		// glass stays at its start (or where she put it) until she scrolls herself
 		glassEdges(g);
 		const fc = getComputedStyle(f);
 		const px = (v) => parseFloat(v) || 0;
@@ -865,10 +917,33 @@
 	};
 	/* v0.29 · her look (A-VIBES): her field wears the look's face, and a look worn (or its face arriving) can change her
 	   row without changing the field's size: the glass is placed again, once · an event, never a clock */
-	window.addEventListener('petal:look', () => glassSoon());
+	window.addEventListener('petal:look', () => {
+		glassSoon();
+		// v0.30 · her look's first arrival on this page (the page waking): a pool line chosen before it, at the skin's
+		// own size, is chosen again for her field at its size (her later taps only shape the next choice)
+		if (lookWorn) return;
+		lookWorn = true;
+		poolRefit();
+	});
 	try {
 		document.fonts?.addEventListener?.('loadingdone', () => glassSoon());
 	} catch (_) {}
+	/* v0.30 · her keys read a long whisper too: PageDown / PageUp in her empty field move the glass by its rows, less
+	   one (a row of her words stays in sight, never skipped unseen) · only while the glass shows and scrolls in the
+	   field she's in; every other key, and every key while she writes, stays the field's · a key, never a clock */
+	document.addEventListener(
+		'keydown',
+		(e) => {
+			if ((e.key !== 'PageDown' && e.key !== 'PageUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+			const g = glass;
+			if (!g || !glassUp() || !('phScroll' in g.el.dataset) || fieldOf(e.target) !== g.field || !g.field.querySelector('p.is-editor-empty')) return;
+			const lh = parseFloat(g.el.style.lineHeight) || parseFloat(getComputedStyle(g.el).lineHeight) || 24;
+			const step = Math.max(lh, g.el.clientHeight - lh);
+			e.preventDefault();
+			g.el.scrollTop += e.key === 'PageDown' ? step : -step; // at once (the scroll event keeps her place)
+		},
+		true
+	);
 	/* her field can't be measured yet (laid out without a width, as the page wakes) */
 	const unmeasured = (f) => {
 		const p = f?.querySelector('p.is-editor-empty');
@@ -884,7 +959,9 @@
 			glassSeekRaf = 0;
 			if (!glassLine?.text) return;
 			const f = field();
-			if (f?.isConnected && !unmeasured(f)) return void glassDraw(glassLine);
+			// v0.30 · her field can be measured now: a pool line chosen before it could (the page still waking) is
+			// chosen again if her grown field can't hold it at its size, before it was ever seen
+			if (f?.isConnected && !unmeasured(f)) return void (poolRefit() || glassDraw(glassLine));
 			if (performance.now() < until) glassSeekRaf = requestAnimationFrame(tick);
 		};
 		glassSeekRaf = requestAnimationFrame(tick);
@@ -900,7 +977,10 @@
 		const quote = line.quote === true;
 		const done = line.done !== false; // v0.21 · a live line isn't whole yet (its quote's light waits)
 		glassLine = { text, marks: given, quote, done }; // kept as the server sent them: a redraw converts them once again
-		const follow = readingOf(text, done); // v0.23 · the same line drawn again keeps where she reads it
+		const top = readingOf(text); // v0.23 · the same line drawn again keeps where she reads it (v0.30: where she put it)
+		// v0.30 · the glass lives in her skin: under another theme it never draws (its words showed plain under the
+		// field there, and its rows moved the chat above it as they came and went) · the dial holds her line still
+		if (!root.classList.contains('petal')) return glassRest();
 		const f = field();
 		if (!f || unmeasured(f)) {
 			// no field yet (or one without its width): the dial holds her words, the glass takes them the frame her
@@ -913,7 +993,7 @@
 		const g = glassFor(f);
 		if (!g) return glassRest();
 		const door = quote ? quoteDoor() : null;
-		if (door && glassQuote(g, door, text, marks, done, follow)) return true; // v0.21 · her reply quotes' own honeyfeed
+		if (door && glassQuote(g, door, text, marks, done, top)) return true; // v0.21 · her reply quotes' own honeyfeed
 		if (g.pq) {
 			// a quote the door drew gives way to a plain line (or a style that changed): drawn again whole below
 			pqDrop(g);
@@ -937,17 +1017,17 @@
 			}
 			g.el.replaceChildren(...layers.map(([layer]) => layer));
 			g.words = layers.map(([, words]) => words);
-			// v0.22 · a new line begins at its top; a live one follows her newest words until she scrolls up to read
-			// v0.23 · …and the same line drawn again keeps where she was reading it (her newest words, or her own place)
-			g.follow = follow;
-			g.el.scrollTop = 0;
-			g.autoTop = 0;
+			// v0.22 · a new line begins at its top · v0.23: the same line drawn again keeps where she was reading it ·
+			// v0.30: live or whole, the glass never follows her newest words down: a new line at its start, the same
+			// line where she put it herself
+			g.el.scrollTop = top;
 		}
 		g.text = text;
 		g.quote = quote;
 		g.marks = marks;
 		root.dataset.pHushGlass = quote ? 'quote' : marks.length ? 'marks' : 'rows';
 		glassPlace();
+		if (!grows && top && g.el.scrollTop !== top) g.el.scrollTop = top; // her place, once its height is set
 		return true;
 	};
 	const inkWidth = (text) => {
@@ -1519,16 +1599,41 @@
 	const showPool = (why = null) => {
 		const queue = freshQueue();
 		const fromQueue = queue.shift()?.line;
-		const line = fromQueue ?? pick(pool, load(K.recent, [])[0]);
+		const line = fromQueue ?? pick(poolNow(), load(K.recent, [])[0]); // v0.30 · the lines that fit her field at its size now
 		save(K.queue, queue);
 		if (line) {
 			paint(line, fromQueue ? 'queue (petal, written earlier)' : 'pool', 'open', 0, Date.now(), { why });
 			lingerArm(null, 0);
 		} else {
 			inkStop();
-			story = { from: 'nothing (no pool line fits the field)', live: false, why }; // v0.17 · the field rests empty, said why
+			story = { from: NOTHING_FITS, live: false, why }; // v0.17 · the field rests empty, said why
 			note('nothing to paint', { pool: pool.length, queue: queue.length });
 		}
+	};
+
+	/* v0.30 · a pool line chosen before her field could be measured (the glass first finding her field) or before her
+	   look reached the page (its first petal:look), chosen again for her field at its size: only a line from her pool,
+	   and only for another that fits · an open line that found nothing to fit then, given one now · true when it chose */
+	const poolRefit = () => {
+		const from = shown.from ?? '';
+		if (!shown.line && story?.from === NOTHING_FITS && !chatIdOf() && !flowing) {
+			if (!poolNow().length) return false;
+			showPool(story.why ?? null);
+			note('a pool line found for her field', { now: shown.line?.length ?? 0, px: fieldPx() });
+			return true;
+		}
+		if (!shown.line || !/pool/.test(from)) return false;
+		const reply = /reply pool/.test(from);
+		const list = reply ? replyNow() : poolNow();
+		if (!list.length || list.includes(shown.line)) return false;
+		const was = shown.line.length;
+		if (reply) paint(pick(list, shown.line), from, 'reply', 0, Date.now(), { why: story?.why ?? null });
+		else {
+			const line = pick(list, shown.line);
+			paint(line, from, shown.mode ?? 'open', 0, Date.now(), { why: story?.why ?? null });
+		}
+		note('a pool line chosen again for her field', { was, now: shown.line?.length ?? 0, px: fieldPx() });
+		return true;
 	};
 
 	let openFlow = null; // v0.17 · the flow of the open ask in flight
@@ -1702,7 +1807,7 @@
 			paint(cached, 'reply (petal, earlier in this chat)', 'reply', 0, Date.now(), { why: 'the line she wrote here earlier (this page session), kept' });
 			lingerArm(chatId, 0);
 		}
-		else if (replyLines.length) paint(pick(replyLines, shown.line), 'reply pool', 'reply', 0, Date.now(), { why: 'a line of your reply pool until she speaks here' });
+		else if (replyNow().length) paint(pick(replyLines, shown.line), 'reply pool', 'reply', 0, Date.now(), { why: 'a line of your reply pool until she speaks here' });
 		else paint(restLine, 'rest (until she speaks here)', 'rest', 0, Date.now(), { why: 'the rest line until she speaks here' });
 		clearTimeout(openTimer);
 		if (!replyLive || !replyOnOpen) return;
@@ -1723,7 +1828,7 @@
 		lingerStop('you sent a message');
 		readStop('you sent a message');
 		anchor = { at: Date.now(), kind: 'send' }; // until she's done and hush hears when
-		if (replyLines.length) paint(pick(replyLines, shown.line), 'reply pool (while she writes)', 'reply', 0, Date.now(), { why: 'a line of your reply pool while she writes her reply' });
+		if (replyNow().length) paint(pick(replyLines, shown.line), 'reply pool (while she writes)', 'reply', 0, Date.now(), { why: 'a line of your reply pool while she writes her reply' });
 		else paint(restLine, 'rest (while she writes)', 'rest', 0, Date.now(), { why: 'the rest line while she writes her reply' });
 		askReply(chatId, messageId, 'after your message');
 	};
@@ -2347,8 +2452,8 @@
 			page: chatId ? `chat ${short(chatId)} (reply mode)` : 'new chat (open mode)',
 			shown: shown.line ? `${shown.line.length} chars · ${shown.from}` : shown.from ?? '(nothing yet)',
 			'pool from': poolInfo.from,
-			'lines mine/petal/reply': `${mine.length}/${petal.length}/${replyLines.length}`,
-			'fits the field': `${phone ? 'phone' : 'computer'} · ≤${maxChars} chars a row · grows to ${growRows} rows, then scrolls · keeps ${keepRows} rows · pool lines that fit: ${pool.length}`,
+			'lines mine/petal/reply': `${mine.length}/${petal.length}/${replyAll.length}`,
+			'fits the field': `${phone ? 'phone' : 'computer'} · her field ${Math.round(fieldPx() * 100) / 100}px · ≤${rowChars()} chars a row (her dials: ${maxChars} at ${fitPx}px) · grows to ${growRows} rows, then scrolls · keeps ${keepRows} rows · pool lines that fit: ${poolNow().length}`,
 			glass: glassUp() // v0.20 · numbers only
 				? `${root.dataset.pHushGlass} · ${glassLine?.text.length ?? 0} chars · ${glassLine?.marks.length ?? 0} marks · ${dialRule()?.style.getPropertyValue('--p-hush-h') || 'auto'}`
 				: 'resting (the placeholder holds the line)',
@@ -2697,6 +2802,27 @@
 			arrived: flowing ? flowing.target.length : null, // v0.24 · what has arrived of her live line (the head types toward it)
 			pace: flowing ? (flowing.pace === Infinity ? 'at once' : Math.round(flowing.pace)) : null // v0.24 · chars a second
 		}),
+		/** v0.30 · her dials fitted to her field, numbers only: this device, her field's size here, the dials as the pool
+		 *  sent them and the size they were fitted at, a row's characters now, the rows her field grows to and what they
+		 *  hold, how many of her pool lines (and reply lines) fit it now, of how many */
+		fit() {
+			fitPool();
+			const px = fieldPx();
+			const row = rowChars(px);
+			return {
+				device: phone ? 'phone' : 'computer',
+				field_px: Math.round(px * 100) / 100,
+				max_chars: maxChars,
+				fit_px: fitPx,
+				row_chars: row,
+				grow_rows: growRows,
+				holds: row * growRows,
+				pool: pool.length,
+				pool_of: new Set([...mine, ...petal]).size,
+				reply: replyLines.length,
+				reply_of: replyAll.length
+			};
+		},
 		/** v0.21 · what the glass holds: rows · marks · quote, and how a quote is drawn (honeyfeed: her reply quotes'
 		 *  own, through the door · gilded: v0.20's copy) · v0.22: whether it scrolls · numbers and words of the page only */
 		glass() {
@@ -2708,11 +2834,13 @@
 				seen: g?.pq ? g.pqOn === true : null,
 				done: glassLine?.done ?? null,
 				chars: glassLine?.text?.length ?? 0,
-				// v0.22 · a long whisper: does it scroll, are more of her words above or below, does it follow her newest
+				// v0.22 · a long whisper: does it scroll, are more of her words above or below · v0.30: where the glass is
+				// (px from her line's start: 0 until she scrolls, the glass never follows her newest words down)
 				scrolls: !!g && 'phScroll' in g.el.dataset,
 				above: !!g && 'phAbove' in g.el.dataset,
 				below: !!g && 'phBelow' in g.el.dataset,
-				follow: g ? g.follow !== false : null
+				top: g ? Math.round(g.el.scrollTop) : null,
+				kept: reading.text && glassLine?.text === reading.text ? Math.round(reading.top) : null
 			};
 		},
 		status() {
@@ -2853,6 +2981,7 @@
 			presenceFade = num(data.presence_fade, presenceFade, 10, 3600);
 			pinOn = data.pin !== false;
 			maxChars = num(phone ? data.max_chars_phone : data.max_chars, maxChars, 8, 200);
+			fitPx = num(data.fit_px, fitPx, 8, 40); // v0.30 · the size her dials were fitted at (an older server: 15)
 			growRows = Math.round(num(phone ? data.grow_rows_phone : data.grow_rows, growRows, 1, 12)); // v0.20
 			keepRows = Math.round(num(phone ? data.keep_rows_phone : data.keep_rows, keepRows, 1, 64)); // v0.22
 			readBase = num(data.reply_read_base, readBase, 0, 60);
@@ -2872,13 +3001,12 @@
 			pulsePause = num(data.pulse_pause, pulsePause, 1, 600);
 			mine = lines(data.mine);
 			petal = lines(data.petal);
-			replyLines = lines(data.reply_lines);
-			const fits = (l) => graphemes(l).length <= maxChars * growRows; // v0.20 · a pool line the grown field can't hold stays quiet
-			pool = [...new Set([...mine, ...petal])].filter(fits);
-			replyLines = replyLines.filter(fits);
+			replyAll = lines(data.reply_lines);
+			fittedAt = 0; // v0.30 · fitted to her field at its size (again each time a line is chosen: a size she changes is followed)
+			fitPool();
 			sources = data.sources ?? null;
 		}
-		note('pool', { from: poolInfo.from, mine: mine.length, petal: petal.length, reply: replyLines.length, live, cap });
+		note('pool', { from: poolInfo.from, mine: mine.length, petal: petal.length, reply: replyAll.length, live, cap });
 		if (sources?.exposed?.length) tellOnce('exposed', 'lens files still sit in a public folder —', sources.exposed.join(', '), '· petalHush.status() for more');
 		enter();
 	};

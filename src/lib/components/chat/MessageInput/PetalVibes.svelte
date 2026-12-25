@@ -8,6 +8,9 @@
 	// A-VIBES-b · sizes: this device's first (field · Petal · me), the other device's one tap away, steppers by 1 px
 	// (13–24), each with its own live sample line · her field its own face and weight · the inks of Petal's words and
 	// hers, one tap each or any colour, a dark one refused so her words stay readable
+	// A-VIBES-c · a font row inside Petal and inside me (her bubbles) too, each starting as the look's, like her field's:
+	// every part names the face it wears right where she looks at it (its head and its sample line), and the look's
+	// own face row says it is the one they follow
 	import { getContext, onMount, tick } from 'svelte';
 	import type { Writable } from 'svelte/store';
 
@@ -19,6 +22,7 @@
 		contrastOf,
 		currentLook,
 		deviceOf,
+		faceOf,
 		fieldFaceOf,
 		fontOf,
 		INK_MIN_CONTRAST,
@@ -77,9 +81,18 @@
 	$: fieldMissing = !fontOf(fonts, fieldFace) || $fontState[fieldFace] === 'missing';
 	const sized = (p: Parameters<typeof patchSizes>[2]) => setVibes(patchSizes(v, showing, p, fonts));
 	const faceVar = (name: string) => `'${String(name).replace(/'/g, '')}'`;
+	$: sayFace = faceOf(look, ds, 'say');
+	$: herFace = faceOf(look, ds, 'her');
+	$: sayMissing = !fontOf(fonts, sayFace) || $fontState[sayFace] === 'missing';
+	$: herMissing = !fontOf(fonts, herFace) || $fontState[herFace] === 'missing';
 	$: fieldSample = `--s-face: ${faceVar(fieldMissing ? 'Inter' : fieldFace)}; --s-size: ${ds.field.size / 16}rem; --s-weight: ${ds.field.weight}; --s-ink: #fff`;
-	$: saySample = `--s-face: ${faceVar(missing ? 'Inter' : look.font)}; --s-size: ${ds.say.size / 16}rem; --s-weight: ${look.normal}; --s-ink: ${look.inks.say}`;
-	$: herSample = `--s-face: ${faceVar(missing ? 'Inter' : look.font)}; --s-size: ${ds.her.size / 16}rem; --s-weight: 400; --s-ink: ${look.inks.her}`;
+	$: saySample = `--s-face: ${faceVar(sayMissing ? 'Inter' : sayFace)}; --s-size: ${ds.say.size / 16}rem; --s-weight: ${look.normal}; --s-ink: ${look.inks.say}`;
+	$: herSample = `--s-face: ${faceVar(herMissing ? 'Inter' : herFace)}; --s-size: ${ds.her.size / 16}rem; --s-weight: 400; --s-ink: ${look.inks.her}`;
+	// each part's face, named where she looks at it: the face itself, drawn in it (one not here falls back to Inter in
+	// the skin's stack), and whether it is the look's
+	const chipFace = (name: string) => `--chip-face: ${faceVar(name)}`;
+	// a font chip's own attribute per part (data-petal-say-font · data-petal-her-font, as her field's data-petal-field-font)
+	const fontAttr = (part: 'say' | 'her', name: string) => ({ [`data-petal-${part}-font`]: name });
 
 	// ── the inks of Petal's words and hers: one too dark to read on her ground is refused ──
 	let inkRefused: { which: keyof Inks; ink: string; ratio: number } | null = null;
@@ -242,7 +255,12 @@
 			}}>{deviceName(other(showing), other(showing) === thisDevice)} ›</button>
 	</div>
 	<div class="pv-part" data-petal-size-part="field" data-device={showing}>
-		<div class="pv-part-name">{$i18n.t('her field')}</div>
+		<div class="pv-part-head">
+			<span class="pv-part-name">{$i18n.t('her field')}</span>
+			<span class="pv-part-face petal-look-chip-face" style={chipFace(fieldFace)} data-petal-part-face="field"
+				>{fieldFace}{ds.field.font ? '' : ` · ${$i18n.t("the look's")}`}</span
+			>
+		</div>
 		<p class="pv-sample-line petal-size-sample" style={fieldSample} data-petal-size-sample="field">{$i18n.t('what she types')} 🌸 <b>{$i18n.t('and holds')}</b></p>
 		{#if fieldMissing}
 			<p class="pv-quiet">{fieldFace} {$i18n.t("isn't here yet · Inter for now")}</p>
@@ -280,12 +298,37 @@
 		{/each}
 	</div>
 	{#each [
-		{ key: 'say', who: $i18n.t('Petal'), sample: saySample, text: $i18n.t('the garden wakes'), value: ds.say.size, ink: look.inks.say },
-		{ key: 'her', who: $i18n.t('me'), sample: herSample, text: $i18n.t('what she sent'), value: ds.her.size, ink: look.inks.her }
+		{ key: 'say', who: $i18n.t('Petal'), sample: saySample, text: $i18n.t('the garden wakes'), value: ds.say.size, ink: look.inks.say, face: sayFace, own: ds.say.font, missing: sayMissing },
+		{ key: 'her', who: $i18n.t('me'), sample: herSample, text: $i18n.t('what she sent'), value: ds.her.size, ink: look.inks.her, face: herFace, own: ds.her.font, missing: herMissing }
 	] as w (w.key)}
 		<div class="pv-part" data-petal-size-part={w.key} data-device={showing}>
-			<div class="pv-part-name">{w.who}</div>
+			<div class="pv-part-head">
+				<span class="pv-part-name">{w.who}</span>
+				<span class="pv-part-face petal-look-chip-face" style={chipFace(w.face)} data-petal-part-face={w.key}
+					>{w.face}{w.own ? '' : ` · ${$i18n.t("the look's")}`}</span
+				>
+			</div>
 			<p class="pv-sample-line petal-size-sample" style={w.sample} data-petal-size-sample={w.key}>{w.text} 🌸 <b>{$i18n.t('and holds')}</b></p>
+			{#if w.missing}
+				<p class="pv-quiet">{w.face} {$i18n.t("isn't here yet · Inter for now")}</p>
+			{/if}
+			<div class="pv-fonts" data-petal-part-fonts={w.key}>
+				<button type="button" class="pv-font" class:on={!w.own} aria-pressed={!w.own} data-petal-heart-go
+					{...fontAttr(w.key === 'say' ? 'say' : 'her', '')}
+					on:click={() => sized(w.key === 'say' ? { say: { font: null } } : { her: { font: null } })}>{$i18n.t("the look's")}</button>
+				{#each fonts as f (f.name)}
+					<button
+						type="button"
+						class="pv-font petal-look-chip-face"
+						class:on={w.own === f.name}
+						aria-pressed={w.own === f.name}
+						style="--chip-face: '{f.name.replace(/'/g, '')}'"
+						data-petal-heart-go
+						{...fontAttr(w.key === 'say' ? 'say' : 'her', f.name)}
+						on:click={() => sized(w.key === 'say' ? { say: { font: f.name } } : { her: { font: f.name } })}>{f.name}</button
+					>
+				{/each}
+			</div>
 			<div class="pv-step" data-petal-look-step={w.key}>
 				<span class="pv-step-name">{$i18n.t('size')}</span>
 				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down={w.key} disabled={w.value <= SIZE_MIN}
@@ -323,7 +366,7 @@
 		</div>
 	{/each}
 
-	<div class="pv-label">{$i18n.t('face')}</div>
+	<div class="pv-label" data-petal-look-face-label>{$i18n.t("the look's face")}</div>
 	<div class="pv-fonts">
 		{#each fonts as f (f.name)}
 			<button
@@ -338,6 +381,9 @@
 			>
 		{/each}
 	</div>
+	<p class="pv-quiet" data-petal-look-face-note>
+		{$i18n.t('her field, Petal and me wear it, unless they wear a face of their own (their rows above)')}
+	</p>
 	{#if $manifestDropped.length}
 		<p class="pv-quiet" data-petal-fonts-dropped>{$i18n.t('fonts.json skipped')}: {$manifestDropped.join(' · ')}</p>
 	{/if}
@@ -546,10 +592,27 @@
 		border-radius: 12px;
 		background: oklch(0 0 0 / 0.14);
 	}
-	.pv-part-name {
+	.pv-part-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem;
 		padding: 0 0.1rem;
+		min-width: 0;
+	}
+	.pv-part-name {
+		flex: none;
 		font-size: 0.8em;
 		opacity: 0.7;
+	}
+	.pv-part-face {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.8em;
+		opacity: 0.85;
+		color: var(--petal-white, #fff);
 	}
 	.pv-sample-line {
 		margin: 0;

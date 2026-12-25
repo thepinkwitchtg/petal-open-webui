@@ -19,6 +19,9 @@
 //    field its own face, size and weight · Petal's replies and her bubbles their own sizes · 13–24 px by 1, lines
 //    at 1.625 of each size · the inks of Petal's replies and of her bubbles (true white first), never one too dark to
 //    read on her ground · a v1 look reads whole and gains the defaults
+//  · A-VIBES-c (lily dec 24: she took her field's font row for the look's): Petal's replies and her bubbles each have
+//    a face of their own too, per device, like her field: null is the look's (where every one of them starts), so a
+//    look saved before reads whole, each part still in the look's face · v stays 2 (the new fields are additive)
 //
 // this file holds the pure pieces (tested in petal-regression/unit/vibes.test.ts) · petal-vibes-live.ts wears them
 
@@ -36,8 +39,16 @@ export type FontEntry = {
 };
 export type Whisper = { ink: string; strength: number };
 export type Device = 'pc' | 'phone';
-/** her field: its face (null: the look's own), its size and weight · Petal's replies and her bubbles: their sizes */
-export type DeviceSizes = { field: { font: string | null; size: number; weight: number }; say: { size: number }; her: { size: number } };
+/** her field: its face (null: the look's own), its size and weight · Petal's replies and her bubbles: their faces
+ *  (null: the look's own, A-VIBES-c) and sizes */
+export type DeviceSizes = {
+	field: { font: string | null; size: number; weight: number };
+	say: { font: string | null; size: number };
+	her: { font: string | null; size: number };
+};
+/** the parts of her chat a device sizes: her field, Petal's replies, her bubbles */
+export type Part = 'field' | 'say' | 'her';
+export const PARTS: Part[] = ['field', 'say', 'her'];
 export type Sizes = Record<Device, DeviceSizes>;
 export type Inks = { say: string; her: string };
 export type Look = {
@@ -103,8 +114,8 @@ export const SHIPPED_FONTS: FontEntry[] = [
 
 /** her sizes on first boot (tokens.css carries the same numbers) · her field bigger than her bubbles: her eye */
 export const DEFAULT_SIZES: Sizes = {
-	pc: { field: { font: null, size: 18, weight: 400 }, say: { size: 15 }, her: { size: 15 } },
-	phone: { field: { font: null, size: 20, weight: 400 }, say: { size: 16 }, her: { size: 16 } }
+	pc: { field: { font: null, size: 18, weight: 400 }, say: { font: null, size: 15 }, her: { font: null, size: 15 } },
+	phone: { field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 16 }, her: { font: null, size: 16 } }
 };
 export const DEFAULT_INKS: Inks = { say: '#ffffff', her: '#ffffff' };
 const freshSizes = (): Sizes => JSON.parse(JSON.stringify(DEFAULT_SIZES));
@@ -259,6 +270,8 @@ export const deviceOf = (coarse: boolean): Device => (coarse ? 'phone' : 'pc');
 
 /** her field's face: its own, or the look's when it follows the look */
 export const fieldFaceOf = (look: Pick<Look, 'font'>, d: Pick<DeviceSizes, 'field'>): string => d.field.font ?? look.font;
+/** any part's face on a device (her field, Petal's replies, her bubbles): its own, or the look's when it follows it */
+export const faceOf = (look: Pick<Look, 'font'>, d: Partial<DeviceSizes>, part: Part): string => d[part]?.font ?? look.font;
 
 /** her sizes as she saved them, made whole (each device, each part): a v1 look gains the defaults */
 export function sanitizeSizes(raw: unknown, fonts: FontEntry[], lookFont: string): Sizes {
@@ -272,8 +285,8 @@ export function sanitizeSizes(raw: unknown, fonts: FontEntry[], lookFont: string
 		const range = rangeOf(fonts, font ?? lookFont);
 		out[d] = {
 			field: { font, size: clampSize(num(f.size) ?? def.field.size, def.field.size), weight: clampWeight(num(f.weight) ?? def.field.weight, range) },
-			say: { size: clampSize(num(dv.say?.size) ?? def.say.size, def.say.size) },
-			her: { size: clampSize(num(dv.her?.size) ?? def.her.size, def.her.size) }
+			say: { font: str(dv.say?.font, 80), size: clampSize(num(dv.say?.size) ?? def.say.size, def.say.size) },
+			her: { font: str(dv.her?.font, 80), size: clampSize(num(dv.her?.size) ?? def.her.size, def.her.size) }
 		};
 	}
 	return out;
@@ -389,7 +402,8 @@ export function patchLook(v: Vibes, patch: Partial<Omit<Look, 'id' | 'whisper'>>
 	return { ...v, looks: v.looks.map((l) => (l.id === cur.id ? look : l)) };
 }
 
-/** her sizes on one device changed (her field's face, size, weight · Petal's size · hers), kept inside their ranges */
+/** her sizes on one device changed (her field's face, size, weight · Petal's face and size · hers), kept inside their
+ *  ranges · a face of null follows the look's again */
 export function patchSizes(
 	v: Vibes,
 	d: Device,
@@ -446,23 +460,36 @@ export function lookVars(look: Look, fonts: FontEntry[]): Record<string, string>
 }
 
 const rem = (px: number) => `${px / 16}rem`;
-/** each device's sizes, as the skin reads them (tokens.css picks this device's by her pointer) · a field that follows
- *  the look writes no face of its own ('' = not set: the look's face) */
+/** each device's sizes, as the skin reads them (tokens.css picks this device's by her pointer) · a part that follows
+ *  the look writes no face of its own ('' = not set: the look's face) · her field, Petal's replies, her bubbles */
 export function sizeVars(look: Look, fonts: FontEntry[]): Record<string, string> {
 	const out: Record<string, string> = {};
 	const sizes = look.sizes ?? DEFAULT_SIZES;
+	const own = (font: string | null | undefined) =>
+		font ? `"${(fontOf(fonts, font)?.name ?? FALLBACK_FONT).replace(/["\\]/g, '')}"` : '';
 	for (const d of DEVICES) {
 		const ds = sizes[d] ?? DEFAULT_SIZES[d];
 		const face = fieldFaceOf(look, ds);
-		const here = fontOf(fonts, face);
-		out[`--petal-look-${d}-field-face`] = ds.field.font ? `"${(here?.name ?? FALLBACK_FONT).replace(/["\\]/g, '')}"` : '';
+		out[`--petal-look-${d}-field-face`] = own(ds.field.font);
 		out[`--petal-look-${d}-field-size`] = rem(clampSize(ds.field.size));
 		out[`--petal-look-${d}-field-weight`] = String(clampWeight(ds.field.weight, rangeOf(fonts, face)));
+		out[`--petal-look-${d}-say-face`] = own(ds.say?.font);
 		out[`--petal-look-${d}-say-size`] = rem(clampSize(ds.say.size));
+		out[`--petal-look-${d}-her-face`] = own(ds.her?.font);
 		out[`--petal-look-${d}-her-size`] = rem(clampSize(ds.her.size));
 	}
 	return out;
 }
+
+/** every face a look wears: its own, and each device's own faces (her field, Petal's replies, her bubbles) */
+export const facesOf = (look: Look): string[] => {
+	const out = new Set([look.font]);
+	for (const d of DEVICES) for (const part of PARTS) {
+		const f = look.sizes?.[d]?.[part]?.font;
+		if (f) out.add(f);
+	}
+	return [...out];
+};
 
 /** a look's one line in the heart: its name, its face and weights */
 export const lookLine = (look: Look, d?: Device): string =>

@@ -7,7 +7,8 @@
 //    skin's stack) and the heart says so quietly
 //  · her widescreen is mirrored on <html> (data-petal-wide): the skin's picture margin needs her centred column
 //  · a look worn says so once (window `petal:look`), so hush places its glass again in the new face (or size: her
-//    field's own face and size per device, A-VIBES-b)
+//    field's own face and size per device, A-VIBES-b) · Petal's replies and her bubbles wear their own faces too
+//    when she chose them (A-VIBES-c), each loaded once like the look's
 //  · the heart's writes land on this page at once (a live preview) and reach her account a breath later (one save
 //    for a run of taps), so the phone follows the PC
 //  · nothing here runs at rest: it answers her settings, the list arriving, a face loading
@@ -19,6 +20,7 @@ import { config, settings } from '$lib/stores';
 import { petalToken } from '$lib/utils/petal-auth';
 import {
 	currentLook,
+	facesOf,
 	fontOf,
 	fontUrl,
 	lookVars,
@@ -43,7 +45,7 @@ export const LOOK_VARS = [
 	'--petal-look-say-ink',
 	'--petal-look-her-ink',
 	...(['pc', 'phone'] as const).flatMap((d) =>
-		['field-face', 'field-size', 'field-weight', 'say-size', 'her-size'].map((k) => `--petal-look-${d}-${k}`)
+		['field-face', 'field-size', 'field-weight', 'say-face', 'say-size', 'her-face', 'her-size'].map((k) => `--petal-look-${d}-${k}`)
 	)
 ];
 
@@ -137,9 +139,8 @@ export function wear(s: unknown): void {
 		if (v) root.style.setProperty(k, v);
 		else root.style.removeProperty(k); // not set: the skin's own (a field that follows the look's face)
 	}
-	// every face this look wears (its own, and each device's field face), loaded once
-	const faces = new Set([look.font, ...(['pc', 'phone'] as const).map((d) => look.sizes?.[d]?.field.font).filter(Boolean) as string[]]);
-	for (const name of faces) {
+	// every face this look wears (its own, and each device's own faces: her field, Petal's replies, her bubbles), loaded once
+	for (const name of facesOf(look)) {
 		const f = fontOf(fonts, name);
 		if (f) void ensureFont(f).then(() => window.dispatchEvent(new CustomEvent('petal:look', { detail: { id: look.id } })));
 		else fontState.update((st) => ({ ...st, [name]: 'missing' }));

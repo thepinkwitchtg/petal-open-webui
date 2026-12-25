@@ -160,7 +160,8 @@ async def this_device_first(p):
     ui = await account(p, lambda u: (look0(u).get('sizes') or {}).get(od, {}).get('field', {}).get('size') == o['field'] + 1,
                        'both devices in her account')
     sz = look0(ui)['sizes']
-    assert sz[d] == {'field': {'font': None, 'size': z['field'] + 1, 'weight': 400}, 'say': {'size': z['say'] + 1}, 'her': {'size': z['her'] - 1}}, sz
+    assert sz[d] == {'field': {'font': None, 'size': z['field'] + 1, 'weight': 400}, 'say': {'font': None, 'size': z['say'] + 1},
+                     'her': {'font': None, 'size': z['her'] - 1}}, sz  # A-VIBES-c · Petal's and her bubbles' faces: the look's
     assert sz[od]['field']['size'] == o['field'] + 1 and sz[od]['say']['size'] == o['say'], sz
     assert (ui.get('petalVibes') or {}).get('v') == 2, 'saved as v2'
     try:
@@ -197,7 +198,7 @@ async def field_own_face(p):
 
 # ── hush's glass with her field at 24 ──
 async def glass_at_24(p):
-    big = {'field': {'font': None, 'size': 24, 'weight': 400}, 'say': {'size': 15}, 'her': {'size': 15}}
+    big = {'field': {'font': None, 'size': 24, 'weight': 400}, 'say': {'font': None, 'size': 15}, 'her': {'font': None, 'size': 15}}
     look = {'id': 'petal', 'name': 'Petal', 'font': 'Josefin Sans', 'normal': 300, 'bold': 700, 'pic': 32,
             'whisper': {'ink': '#ffffff', 'strength': 0.7}, 'voice': None, 'sizes': {'pc': big, 'phone': big},
             'inks': {'say': '#ffffff', 'her': '#ffffff'}}
@@ -290,7 +291,8 @@ async def v1_reads_whole(p):
         prod = look0(ui)
         for k in ('name', 'font', 'normal', 'bold', 'pic', 'whisper', 'voice'):
             assert prod[k] == v1['looks'][1][k], f'{k}: {prod[k]!r} vs {v1["looks"][1][k]!r}'
-        assert prod['sizes']['phone'] == {'field': {'font': None, 'size': 20, 'weight': 400}, 'say': {'size': 16}, 'her': {'size': 16}}
+        assert prod['sizes']['phone'] == {'field': {'font': None, 'size': 20, 'weight': 400}, 'say': {'font': None, 'size': 16},
+                                          'her': {'font': None, 'size': 16}}
         assert prod['inks'] == {'say': '#ffffff', 'her': '#ffffff'}
         assert [x['id'] for x in ui['petalVibes']['looks']] == ['petal', 'prod'], 'both looks kept'
         return f"v1 production days worn ({got['face']} {got['w']} · picture {got['pic']} · field {got['field']}) · a tap → v2, nothing lost"

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · tokens  ·  v0.5
+   🌸 petal · tokens  ·  v0.6
    the whole theme hangs off five numbers.
    everything below is derived — turn a dial, the room turns.
 
@@ -10,6 +10,9 @@
           face, size and weight, Petal's replies and her bubbles
           their own sizes, a phone's after a computer's, and the
           inks of her words and Petal's.
+   v0.6 · Petal's replies and her bubbles each their own face
+          per device too (A-VIBES-c), the look's until she
+          chooses one, like her field's.
 
    v0.2 · the type ramp got its own chroma dial and defaults
           near-neutral. tinted body text reads beautifully on
@@ -106,6 +109,8 @@ html.petal {
 	--petal-her-weight: 400; /* her bubbles' weight (font-normal) · bold stays at --petal-w-bold */
 	--petal-her-size: var(--petal-look-pc-her-size, 0.9375rem); /* her bubbles: 15 */
 	--petal-say-size: var(--petal-look-pc-say-size, 0.9375rem); /* Petal's replies: 15 (her name line follows) */
+	--petal-say-face: var(--petal-look-pc-say-face, var(--petal-face)); /* Petal's whole message: the look's face, or its own */
+	--petal-her-face: var(--petal-look-pc-her-face, var(--petal-face)); /* her bubbles: the look's face, or their own */
 	--petal-field-face: var(--petal-look-pc-field-face, var(--petal-face)); /* her field: the look's face, or its own */
 	--petal-field-size: var(--petal-look-pc-field-size, 1.125rem); /* her field: 18 (fitted live, dec 24) */
 	--petal-field-weight: var(--petal-look-pc-field-weight, 400);
@@ -201,6 +206,8 @@ html.petal {
 	html.petal {
 		--petal-her-size: var(--petal-look-phone-her-size, 1rem);
 		--petal-say-size: var(--petal-look-phone-say-size, 1rem);
+		--petal-say-face: var(--petal-look-phone-say-face, var(--petal-face));
+		--petal-her-face: var(--petal-look-phone-her-face, var(--petal-face));
 		--petal-field-face: var(--petal-look-phone-field-face, var(--petal-face));
 		--petal-field-size: var(--petal-look-phone-field-size, 1.25rem);
 		--petal-field-weight: var(--petal-look-phone-field-weight, 400);

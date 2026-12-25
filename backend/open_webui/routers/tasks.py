@@ -684,6 +684,14 @@ async def get_task_chats(
 #         character (a hangul block ×3, never under 0.8 s) · offset_s: hush.json `speak_offset_s` (1.5 s) · read at
 #         most once a minute, numbers only · the page (hush.js v0.28) holds every whisper at least that long
 #
+# v0.27 · her dials' own size (A-VIBES-c, lily dec 24: her field grew to 18 px on a computer and 20 on a phone, and her
+#         one-row dials max_chars 72 · max_chars_phone 44 were fitted at 15 px): the pool tells the page `fit_px`, the
+#         size those dials were fitted at (hush.json fit_px, 15 by default, 8–40), and the page fits them to her
+#         field's own size on each device (a row holds max × fit_px ÷ her size characters), so a pool line fits its
+#         rows as it did at 15 · nothing else moves here: her prompts, the guard and the rows kept of a live line read
+#         the dials as she set them, so a live whisper is never cut any sooner (it scrolls in the glass instead) ·
+#         the page (hush.js v0.30) needs ≥ 0.27
+#
 ##################################
 
 # 0.14 · upstream's tasks router now holds folder tasks (the old one became system_model): what the hush block took
@@ -1271,6 +1279,21 @@ def _petal_hush_rows(form_data):
         return default
 
 
+def _petal_hush_fit_px():
+    """🌸 v0.27 · the size her one-row dials (max_chars · max_chars_phone) were fitted at, in px (hush.json fit_px: 15,
+    her field before A-VIBES-b): the page fits them to her field's own size on each device · never read here for a
+    live line (her prompts, the guard and the rows kept read the dials as she set them)"""
+    cfg, _ = _petal_hush_config()
+    try:
+        px = float(cfg.get('fit_px', 15))
+    except (TypeError, ValueError):
+        return 15
+    if px != px:  # NaN
+        return 15
+    px = min(40.0, max(8.0, px))
+    return int(px) if px == int(px) else round(px, 2)
+
+
 def _petal_hush_keep_rows(form_data):
     """🌸 A57 · how many rows of her line are kept before it's let go at a word (hush.json: keep_rows 24 ·
     keep_rows_phone 40, the phone's rows being shorter: about 1,700 characters and 340 words either way): the glass
@@ -1745,6 +1768,7 @@ async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
         'presence_fade': cfg.get('presence_fade', 60),
         'max_chars': _petal_hush_limits({})[1],
         'max_chars_phone': _petal_hush_limits({'device': 'phone'})[1],
+        'fit_px': _petal_hush_fit_px(),  # 🌸 v0.27 · the size those two were fitted at: the page fits them to her field
         'grow_rows': _petal_hush_rows({}),  # 🌸 A53 · the rows her field grows to (A57: then her glass scrolls)
         'grow_rows_phone': _petal_hush_rows({'device': 'phone'}),
         'keep_rows': _petal_hush_keep_rows({}),  # 🌸 A57 · the rows of her line kept (then it's let go at a word)

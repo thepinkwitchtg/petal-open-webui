@@ -29,6 +29,8 @@ S.true('hush pool · carries its knobs', all(k in (pool.json or {}) for k in ('l
 S.eq('hush pool · her field grows to 6 rows, then the glass scrolls (A57)', ((pool.json or {}).get('grow_rows'), (pool.json or {}).get('grow_rows_phone')), (6, 6))
 S.eq('hush pool · the rows of her line kept (A57: about 1,700 characters on either device)',
      ((pool.json or {}).get('keep_rows'), (pool.json or {}).get('keep_rows_phone')), (24, 40))
+S.eq("hush pool · her one-row dials and the size they were fitted at (A-VIBES-c: the page fits them to her field)",
+     ((pool.json or {}).get('max_chars'), (pool.json or {}).get('max_chars_phone'), (pool.json or {}).get('fit_px')), (72, 44, 15))
 
 mark = A.model_mark()
 st, lines, h = A.lines('POST', '/api/v1/tasks/petal_hush/completions', {'mode': 'open', 'stream': True})

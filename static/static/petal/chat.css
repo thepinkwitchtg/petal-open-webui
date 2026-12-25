@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · chat  ·  v0.9
+   🌸 petal · chat  ·  v0.12
    pinning the mockup's signature moves onto real elements.
    grows as we look at more of the interface together.
    v0.4 (A47) · her words arrive legible: the per-word fade is a
@@ -20,6 +20,9 @@
    still writes, a soft fade where more of her words wait.
    v0.11 (A-VIBES) · the whisper wears her look: an ink and a
    strength (tokens.css, white at 0.7), bold at the look's bold.
+   v0.12 (A-VIBES-c) · hush's glass never follows a whisper down:
+   it stays at the line's start (or where she put it), and the
+   browser never shifts it on its own either (no scroll anchoring).
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -257,14 +260,17 @@ html.petal .petal-hush-glass .ph-layer {
 	min-width: 0;
 }
 /* A57 (hush v0.22) · past the rows her field grows to (hush sets the glass's max-height to them), the glass scrolls:
-   her wheel or her thumb reads the rest of a long whisper, a tap still writes (hush hands her the field), and while
-   Petal writes her newest words stay in view unless she scrolled up to read. a soft fade where more of her words
-   wait (still, never a pulse). a glass that holds its line whole stays click-through, as before */
+   her wheel or her thumb reads the rest of a long whisper, a tap still writes (hush hands her the field) · A-VIBES-c
+   (hush v0.30): while Petal writes, the glass stays at the line's start, the rest arriving below out of sight, until
+   she scrolls herself; then it stays where she put it (no anchoring of the browser's own moves it either). a soft
+   fade where more of her words wait (still, never a pulse). a glass that holds its line whole stays click-through,
+   as before */
 html.petal .petal-hush-glass {
 	overflow: hidden;
 }
 html.petal .petal-hush-glass[data-ph-scroll] {
 	overflow-y: auto;
+	overflow-anchor: none;
 	overscroll-behavior: contain;
 	pointer-events: auto;
 	touch-action: pan-y;

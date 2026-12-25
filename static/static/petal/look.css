@@ -1,8 +1,11 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · her look  ·  v0.2 (A-VIBES, lily dec 24)
+   🌸 petal · her look  ·  v0.3 (A-VIBES, lily dec 24)
    v0.2 · A-VIBES-b: her sizes per device (her field its own face,
    size and weight · Petal's replies and her bubbles their own
    sizes, lined at 1.625) · the inks of Petal's words and hers
+   v0.3 · A-VIBES-c: Petal's whole message and her bubbles each
+   wear their own face on this device (the look's until she
+   chooses one in vibes, like her field)
    the 0.14.3 update moved her look (titles bigger, greys dimmer,
    her picture shrank). she fitted it live in the console; here it
    is Petal's own, on tokens (tokens.css · her look), so upstream
@@ -116,22 +119,26 @@ html.petal .message-listitem {
 	}
 }
 
-/* ── 4 · her face: Petal's whole message (her name line too) and her field ─
+/* ── 4 · her faces: Petal's whole message (her name line too), her bubbles, her field ─
    the skin and the app set every element's face with !important;
-   here hers wins inside her message and her field · code keeps
-   its mono, math its own, her display quotes their own face,
-   an emoji its emoji (SamsungColorEmoji stays the fallback)
+   here hers wins inside her message, her bubbles and her field ·
+   each wears its own face on this device (the look's until she
+   chooses another in vibes) · code keeps its mono, math its own,
+   her display quotes their own face, an emoji its emoji
+   (SamsungColorEmoji stays the fallback)
    ──────────────────────────────────────────────────────────── */
 html.petal [data-petal-say],
 html.petal
 	[data-petal-say]
-	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']),
+	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
+	font-family: var(--petal-say-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important; /* Petal: the look's face, or her own */
+}
 html.petal .chat-user .markdown-prose,
 html.petal
 	.chat-user
 	.markdown-prose
 	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
-	font-family: var(--petal-face), 'Inter', var(--font-emoji), sans-serif !important; /* her bubbles: the look's face */
+	font-family: var(--petal-her-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important; /* her bubbles: the look's face, or their own */
 }
 /* her field, its whisper and the glass: the field's own face on this device (the look's, unless she chose another) */
 html.petal :is(#chat-input, [id^='chat-tab-input-'], .petal-hush-glass),
@@ -153,8 +160,8 @@ html.petal [data-petal-say] .markdown-prose :where(strong, b) * {
 	font-weight: var(--petal-w-bold);
 }
 
-/* ── 8 · her bubbles: the look's face at their own size on this device, lined at 1.625, in her ink, bold at the
-   look's bold ─ */
+/* ── 8 · her bubbles: their face (the look's, or their own) at their own size on this device, lined at 1.625, in
+   her ink, bold at the look's bold ─ */
 html.petal .chat-user .markdown-prose {
 	--tw-prose-body: var(--petal-her-ink);
 	--tw-prose-invert-body: var(--petal-her-ink);
