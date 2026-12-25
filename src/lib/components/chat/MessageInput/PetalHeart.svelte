@@ -11,7 +11,8 @@
 	// to it (the modes, the voice's three ways). 📌 keeps one or two of them on the bar beside the heart (her
 	// choice, per device · utils/petal-heart.ts). a tiny dot on the heart when a non-default mode or a pick is on.
 	// 🤍 A-ECHO · picks without heartstrings: a row under the 🍒 (her setting, on by default), and her 💗 filter's row
-	// says "picks bare" while it holds · ✂️ mend at once: this chat's own off switch (shown while her setting is on)
+	// says "picks bare" while it holds · ✂️ mend at once: this chat's own off switch (shown while her setting is on) ·
+	// ✂️ A-MEND-c · "show mends in the chat": mends wait in each reply's ⋯; this brings back the quiet ✂️ by their names
 	// 🛰️ A57 · while her voice speaks, "send the trail" is a row here (A55's chip moved in, unpinned: the bar holds
 	// only what she pinned) · it turns pink once the recorder caught an odd move, and the heart's dot says so while
 	// the row sits unpinned
@@ -38,7 +39,7 @@
 	import { placeOf, resetPlaces, ROW_ACTS, rowPlaces, tallyOf, togglePlace } from '$lib/utils/petal-row'; // 🎀 ROW-TIDY
 	import { keepMode, leadOf, modeOf, modes, modeTick } from '$lib/utils/petal-mode';
 	import { askPick, pickAsked, pickAskWhy, rulesOf as pickRulesOf } from '$lib/utils/petal-pick';
-	import { autoMendOn, mendRulesOf, withChat } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO
+	import { autoMendOn, mendRulesOf, withChat, withShow } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO · A-MEND-c
 	import {
 		lastOf,
 		loadLoungeKnobs,
@@ -315,6 +316,13 @@
 	const setMendHere = async (on: boolean) => {
 		if (!chatId) return;
 		const rules = withChat(mendRulesOf($settings), chatId, on);
+		settings.set({ ...$settings, petalMend: rules } as unknown as typeof $settings);
+		await updateUserSettings(petalToken(), { ui: { petalMend: rules } }).catch(() => null);
+	};
+	// ✂️ A-MEND-c · her switch: the quiet ✂️ by every mended reply's name (off: each mend waits in its reply's ⋯)
+	$: mendShow = mendAll.show;
+	const setMendShow = async (on: boolean) => {
+		const rules = withShow(mendRulesOf($settings), on);
 		settings.set({ ...$settings, petalMend: rules } as unknown as typeof $settings);
 		await updateUserSettings(petalToken(), { ui: { petalMend: rules } }).catch(() => null);
 	};
@@ -647,6 +655,22 @@
 					<span class="phh-pin-gap" aria-hidden="true"></span>
 				</div>
 			{/if}
+
+			<!-- ✂️ A-MEND-c · show mends in the chat: off, each mend waits in its reply's ⋯ (her setting, every chat) -->
+			<div class="phh-row" data-petal-heart-row="mend-show">
+				<button type="button" class="phh-go" data-petal-heart-go data-petal-mend-show aria-pressed={mendShow}
+					on:click={() => setMendShow(!mendShow)}>
+					<span class="phh-ico" aria-hidden="true">✂️</span>
+					<span class="phh-main">
+						<span class="phh-name">{$i18n.t('show mends in the chat')}</span>
+						<span class="phh-sub" data-petal-mend-show-line
+							>{mendShow ? $i18n.t('a quiet ✂️ by each mended reply’s name') : $i18n.t('kept in each reply’s ⋯')}</span
+						>
+					</span>
+					<span class="phh-switch" class:on={mendShow} aria-hidden="true"></span>
+				</button>
+				<span class="phh-pin-gap" aria-hidden="true"></span>
+			</div>
 
 			<!-- 🎀 ROW-TIDY · which actions live on a reply's row, which wait in its ⋯ (this device) -->
 			<div class="phh-row" data-petal-heart-row="row">

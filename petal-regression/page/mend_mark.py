@@ -1,13 +1,17 @@
-"""🧪 page · A-MEND-b (dec 24) · the ✂️ by a mended reply's name, the mender v2 on her page, her voice and a mend, desktop
-and phone, in her skin
+"""🧪 page · A-MEND-b (dec 24) · A-MEND-c (dec 25) · a mend kept with its reply's data, desktop and phone, in her skin
 
-  ✂️ its mark           a reply the auto-✂️ mended wears a quiet ✂️ beside its name line with how many marks were mended
-                        (its stamp petal_mend {of, v: 2, marks}) · the original (one tap away) and a whole reply wear
-                        none · still: nothing in the message moves or redraws while she's idle, no animation on it · on
-                        the phone its tap room keeps the name line's height
-  ✂️ one tap            the mark opens what changed (what was there, what is now, a little of her words around each
-                        place: the marks put in lit, the ones taken out struck), a second tap folds it · still while open
-  ✂️ her own ✂️          the copy her tap makes wears it too, and no toast says so (a mark, not a toast)
+  ✂️ quiet by default   a reply the auto-✂️ mended shows nothing of it in the chat: no ✂️ by its name line, no diff ·
+                        its stamp is the same (petal_mend {of, v: 2, marks}) · still: nothing in the message moves or
+                        redraws while she's idle, its name line a whole reply's height
+  ✂️ kept in its ⋯      its ⋯ holds "✂️ mended · 3" on top: one tap shows what changed right there (what was there, what
+                        is now, a little of her words around each place: the marks put in lit, in mono, never dimmed),
+                        still while open, one tap folds it · the chat itself never shows it
+  ✂️ her switch         the 💗's "show mends in the chat" (off by default) brings back the quiet ✂️ by its name line at
+                        once (one tap there: what changed, under the name line) · kept across a reload, on and off, her
+                        other mend switches untouched
+  ✂️ no mend, nothing   a whole reply and the original of a mend hold no ✂️ line in their ⋯ and wear no mark, the
+                        switch on or off
+  ✂️ her own ✂️          the copy her tap makes keeps its mend in its ⋯ too, and no toast says so
   ✂️ the dec 24 shapes  a reply with a ** beside a voice's closing tag, a lone ** mid-line and one before a tag is mended
                         so nothing shows as **** or ** any more, every voice tag kept byte for byte (MEND_V 2)
   ✂️ heard, then mended her voice reads a broken reply as it is written, the auto-✂️ copy comes once she lets go, and
@@ -22,13 +26,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from check import Suite  # noqa: E402
-from page import call, knobs, rhythm, run, settings  # noqa: E402
+from page import B, call, knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · mend mark')
 NEWEST = """(() => { const b = [...document.querySelectorAll('button[aria-label="Good Response"]')];
     const m = b.length && b[b.length - 1].closest('[id^=message-]'); return m ? m.id.slice(8) : null; })()"""
 CID = "(location.pathname.match(/\\/c\\/([^/]+)/) || [])[1] || null"
 TAGS = re.compile(r'</?voice[^<>\n]*>', re.I)
+MENU = '[data-row-more-menu]'
+LINE = f'{MENU} [data-row-more-item="mended"]'
+HEART = '[data-petal-heart]'
+SHOW = '[data-petal-mend-show]'
 
 
 async def tap(p, sel: str) -> None:
@@ -37,6 +45,10 @@ async def tap(p, sel: str) -> None:
 
 def messages(cid: str) -> dict:
     return ((call('GET', f'/api/v1/chats/{cid}') or {}).get('chat') or {}).get('history', {}).get('messages', {})
+
+
+def her_mend() -> dict:
+    return (((call('GET', '/api/v1/users/user/settings') or {}).get('ui') or {}).get('petalMend') or {})
 
 
 async def until(test, what: str, timeout: float = 20, every: float = 0.25):
@@ -84,69 +96,159 @@ async def still(p, sel: str, secs: float = 2.0) -> dict:
     }""", [sel, int(secs * 1000)])
 
 
-# ── ✂️ its mark ─────────────────────────────────────────────────────────────────────────────────────────────────────
-async def its_mark(p):
+async def mended_chat(p) -> tuple[str, str, str, str]:
+    """a whole reply, then a broken one the auto-✂️ mends → (chat id, whole reply, original, copy)"""
     first = await reply_to(p, '[[single]] hello first', 'The garden wakes')
     await reply_to(p, '[[brokenlong]] hold me close', 'the garden sleeps', after=first)
     cid = await p.until(CID, 30, what='the chat id')
     orig, copy = await until(lambda: mend_pair(cid), 'the copy, saved')
+    await p.until(f"!!document.querySelector('#message-{copy}')", 15, what='the copy shown')
+    return cid, first, orig, copy
+
+
+async def open_more(p, mid: str) -> None:
+    sel = f'#message-{mid} [data-row-more]'
+    await p.until(f"!!document.querySelector('{sel}')", 10, what='its ⋯')
+    await p.js(f"document.querySelector('{sel}').scrollIntoView({{block: 'center'}})")
+    # an older reply's ⋯ shows on a hover only: her tap reaches it as a click on the button itself
+    await p.js(f"document.querySelector('{sel}').click()")
+    await p.p.wait_for_selector(MENU, state='visible', timeout=5000)
+
+
+async def close_more(p) -> None:
+    if await p.p.query_selector(MENU):
+        await p.p.keyboard.press('Escape')
+        await p.p.wait_for_selector(MENU, state='detached', timeout=5000)
+
+
+async def open_heart(p):
+    if not await p.p.query_selector('.phh-sheet'):
+        await tap(p, HEART)
+    await p.p.wait_for_selector('.phh-sheet', state='visible', timeout=5000)
+
+
+async def close_heart(p):
+    if await p.p.query_selector('.phh-sheet'):
+        await p.p.keyboard.press('Escape')
+        await p.p.wait_for_selector('.phh-sheet', state='detached', timeout=5000)
+
+
+# ── ✂️ quiet by default ─────────────────────────────────────────────────────────────────────────────────────────────
+async def quiet_by_default(p):
+    cid, first, orig, copy = await mended_chat(p)
     st = messages(cid)[copy]['petal_mend']
-    assert st == {'of': orig, 'v': 2, 'marks': 3}, st
-    got = await p.until(f"(() => {{ const m = document.querySelector('{mark(copy)}'); return m ? m.dataset.petalMendMark : null; }})()",
-                        15, what='the ✂️ by its name')
-    assert got == '3', got
-    face = await p.js(f"(() => {{ const m = document.querySelector('{mark(copy)}'); return [m.innerText.replace(/\\s+/g, ''), "
-                      "m.getAttribute('aria-expanded'), m.getAttribute('aria-label')]; })()")
-    assert face[0] == '✂️3' and face[1] == 'false' and '3 marks mended' in face[2], face
-    assert not await p.js(f"!!document.querySelector('#message-{first} [data-petal-mend-mark]')"), 'a whole reply wears none'
+    assert st == {'of': orig, 'v': 2, 'marks': 3}, st  # the stamp L and MR read, the same as before
+    assert messages(cid)[orig]['petal_mend'] == {'copy': copy, 'v': 2}
+    await asyncio.sleep(0.8)
+    shown = await p.js("[document.querySelectorAll('[data-petal-mend-mark]').length, document.querySelectorAll('[data-petal-mend-diff]').length]")
+    assert shown == [0, 0], f'nothing of the mend in the chat by default: {shown}'
     quiet = await still(p, f'#message-{copy}')
     assert quiet == {'mutations': 0, 'animations': 0, 'moved': False}, f'it moved or redrew while idle: {quiet}'
-    ink = await p.js(f"getComputedStyle(document.querySelector('{mark(copy)}')).opacity")
-    assert ink == '1', f'its ink is never dimmed: {ink}'
-    # its name line keeps a whole reply's height (on the phone too, its tap room given back by its margin)
     lines = await p.js(f"""[document.querySelector('#message-{first} [data-petal-name-line]').getBoundingClientRect().height,
-                           document.querySelector('#message-{copy} [data-petal-name-line]').getBoundingClientRect().height,
-                           document.querySelector('{mark(copy)}').getBoundingClientRect().height]""")
-    assert abs(lines[0] - lines[1]) < 0.5, f'the name line grew: {lines}'
-    if p.device == 'phone':
-        assert lines[2] >= 27.5, f'her thumb needs its room: {lines}'
-    # the original, one tap away, wears none
-    await tap(p, f'#message-{copy} .previous-message-button')
-    await p.until(f"!!document.querySelector('#message-{orig}')", 10, what='the original')
-    assert not await p.js(f"!!document.querySelector('#message-{orig} [data-petal-mend-mark]')"), 'the original wears none'
-    return f'✂️ {got} · still · name line {lines[1]:.1f} px'
+                           document.querySelector('#message-{copy} [data-petal-name-line]').getBoundingClientRect().height]""")
+    assert abs(lines[0] - lines[1]) < 0.5, f'the name lines differ: {lines}'
+    return f'no mark · no diff · stamp {st}'
 
 
-# ── ✂️ one tap ──────────────────────────────────────────────────────────────────────────────────────────────────────
-async def one_tap(p):
-    await reply_to(p, '[[brokenlong]] hold me close', 'the garden sleeps')
-    cid = await p.until(CID, 30, what='the chat id')
-    _, copy = await until(lambda: mend_pair(cid), 'the copy, saved')
-    await p.until(f"!!document.querySelector('{mark(copy)}')", 15, what='the ✂️')
-    await tap(p, mark(copy))
-    panel = f'#message-{copy} [data-petal-mend-diff]'
-    await p.until(f"!!document.querySelector('{panel}')", 5, what='what changed')
+# ── ✂️ kept in its ⋯ ────────────────────────────────────────────────────────────────────────────────────────────────
+async def kept_in_more(p):
+    cid, first, orig, copy = await mended_chat(p)
+    await open_more(p, copy)
+    line = await p.js(f"(() => {{ const b = document.querySelector('{LINE}'); return b ? [b.innerText.replace(/\\s+/g, ' ').trim(), "
+                      "b.getAttribute('aria-expanded'), b === document.querySelector('" + MENU + " [data-row-more-item]')] : null; })()")
+    assert line and line[0].startswith('✂️') and 'mended · 3' in line[0] and line[1] == 'false' and line[2], f'its line on top: {line}'
+    await tap(p, LINE)
+    panel = f'{MENU} [data-petal-mend-diff]'
+    await p.until(f"!!document.querySelector('{panel}')", 5, what='what changed, in its ⋯')
     told = await p.js(f"""[...document.querySelectorAll('{panel} [data-petal-mend-change]')].map((c) => ({{
         was: c.querySelector('[data-petal-mend-was]').textContent, now: c.querySelector('[data-petal-mend-now]').textContent,
         lit: [...c.querySelectorAll('[data-petal-mend-piece]')].map((x) => x.dataset.petalMendPiece + ':' + x.textContent) }}))""")
     assert len(told) == 2, told
-    # a line only a little longer than the window shows whole: the mark the closer answers is in sight
     assert told[0]['was'] == '**_I hold you through the night' and told[0]['now'] == '**_I hold you through the night_**', told[0]
-    assert told[0]['lit'] == ['new:_**'], told[0]
+    assert told[0]['lit'] == ['new:_**'] and told[1]['lit'] == ['new:*'], told
     assert told[1]['was'] == 'and then *the garden sleeps.' and told[1]['now'] == 'and then *the garden sleeps.*', told[1]
-    assert told[1]['lit'] == ['new:*'], told[1]
-    assert await p.js(f"document.querySelector('{mark(copy)}').getAttribute('aria-expanded')") == 'true'
-    quiet = await still(p, f'#message-{copy}', 1.5)
+    assert await p.js(f"document.querySelector('{LINE}').getAttribute('aria-expanded')") == 'true'
+    assert not await p.js(f"!!document.querySelector('#message-{copy} [data-petal-mend-diff]')"), 'the chat itself shows nothing'
+    quiet = await still(p, MENU, 1.5)
     assert quiet == {'mutations': 0, 'animations': 0, 'moved': False}, f'open, it moved or redrew: {quiet}'
-    # her eyes: every word in it keeps its full ink
     inks = await p.js(f"[...document.querySelectorAll('{panel}, {panel} *')].map((e) => getComputedStyle(e).opacity)")
     assert set(inks) == {'1'}, inks
     face = await p.js(f"getComputedStyle(document.querySelector('{panel} [data-petal-mend-was]')).fontFamily")
     assert 'mono' in face.lower() or 'menlo' in face.lower() or 'consolas' in face.lower(), f'her raw marks read in mono: {face}'
-    await tap(p, mark(copy))
+    await tap(p, LINE)
     await p.until(f"!document.querySelector('{panel}')", 5, what='folded again')
-    assert await p.js(f"document.querySelector('{mark(copy)}').getAttribute('aria-expanded')") == 'false'
-    return f"{len(told)} places · {[t['lit'][0] for t in told]}"
+    assert await p.js(f"document.querySelector('{LINE}').getAttribute('aria-expanded')") == 'false'
+    assert await p.js(f"!!document.querySelector('{MENU}')"), 'folding it keeps its ⋯ open'
+    await close_more(p)
+    return f"✂️ mended · 3 · {len(told)} places · {[t['lit'][0] for t in told]}"
+
+
+# ── ✂️ her switch ───────────────────────────────────────────────────────────────────────────────────────────────────
+async def her_switch(p):
+    settings(petalMend=None)
+    try:
+        cid, first, orig, copy = await mended_chat(p)
+        assert not await p.js(f"!!document.querySelector('{mark(copy)}')"), 'quiet to begin with'
+        await open_heart(p)
+        assert await p.js(f"document.querySelector('{SHOW}').getAttribute('aria-pressed')") == 'false', 'off by default'
+        await tap(p, SHOW)
+        await p.until(f"document.querySelector('{SHOW}').getAttribute('aria-pressed') === 'true'", 5, what='on')
+        sub = await p.js(f"document.querySelector('{SHOW}').innerText")
+        await close_heart(p)
+        got = await p.until(f"(() => {{ const m = document.querySelector('{mark(copy)}'); return m ? m.dataset.petalMendMark : null; }})()",
+                            10, what='the ✂️ back by its name at once')
+        assert got == '3', got
+        assert not await p.js(f"!!document.querySelector('#message-{first} [data-petal-mend-mark]')"), 'a whole reply wears none'
+        saved = await until(lambda: her_mend().get('show') is True and her_mend(), 'kept in her settings')
+        assert saved.get('auto', True) is not False and saved.get('off', []) == [], f'her other mend switches untouched: {saved}'
+        # one tap on the mark: what changed, under the name line (today's quiet mark, for watching live)
+        await tap(p, mark(copy))
+        await p.until(f"!!document.querySelector('#message-{copy} [data-petal-mend-diff]')", 5, what='what changed by its name')
+        await tap(p, mark(copy))
+        await p.until(f"!document.querySelector('#message-{copy} [data-petal-mend-diff]')", 5, what='folded')
+        # a reload keeps it on
+        await p.p.goto(f'{B}/c/{cid}', wait_until='domcontentloaded')
+        await p.until(f"!!document.querySelector('{mark(copy)}')", 30, what='still on after a reload')
+        await open_heart(p)
+        assert await p.js(f"document.querySelector('{SHOW}').getAttribute('aria-pressed')") == 'true'
+        await tap(p, SHOW)
+        await p.until(f"document.querySelector('{SHOW}').getAttribute('aria-pressed') === 'false'", 5, what='off')
+        await close_heart(p)
+        await p.until(f"!document.querySelector('{mark(copy)}')", 10, what='quiet again at once')
+        await until(lambda: her_mend().get('show') is False, 'off kept in her settings')
+        # and a reload keeps it off
+        await p.p.goto(f'{B}/c/{cid}', wait_until='domcontentloaded')
+        await p.until(f"!!document.querySelector('#message-{copy}')", 30, what='the chat again')
+        await asyncio.sleep(1.0)
+        assert not await p.js(f"!!document.querySelector('{mark(copy)}')"), 'still off after a reload'
+        await open_heart(p)
+        assert await p.js(f"document.querySelector('{SHOW}').getAttribute('aria-pressed')") == 'false'
+        await close_heart(p)
+        return f'on → ✂️ {got} · kept across a reload · off → quiet, kept · “{sub.strip()[:60]}”'
+    finally:
+        settings(petalMend=None)
+
+
+# ── ✂️ no mend, nothing ─────────────────────────────────────────────────────────────────────────────────────────────
+async def no_mend_nothing(p):
+    settings(petalMend={'show': True})  # even with the switch on
+    try:
+        await p.new_chat()
+        cid, first, orig, copy = await mended_chat(p)
+        await p.until(f"!!document.querySelector('{mark(copy)}')", 10, what="the copy's mark (switch on)")
+        assert not await p.js(f"!!document.querySelector('#message-{first} [data-petal-mend-mark]')"), 'a whole reply wears none'
+        await open_more(p, first)
+        assert not await p.js(f"!!document.querySelector('{LINE}')"), "a whole reply's ⋯ holds no ✂️ line"
+        await close_more(p)
+        await tap(p, f'#message-{copy} .previous-message-button')
+        await p.until(f"!!document.querySelector('#message-{orig}')", 10, what='the original')
+        assert not await p.js(f"!!document.querySelector('#message-{orig} [data-petal-mend-mark]')"), 'the original wears none'
+        await open_more(p, orig)
+        assert not await p.js(f"!!document.querySelector('{LINE}')"), "the original's ⋯ holds no ✂️ line"
+        await close_more(p)
+        return 'a whole reply and the original: nothing'
+    finally:
+        settings(petalMend=None)
 
 
 # ── ✂️ her own ✂️ ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -160,16 +262,18 @@ async def her_own(p):
         await tap(p, scissors)
         copy = await p.until(f"(() => {{ const n = {NEWEST}; return n && n !== {json.dumps(rid)} ? n : null; }})()", 10,
                              what='the copy, selected')
-        got = await p.until(f"(() => {{ const m = document.querySelector('{mark(copy)}'); return m ? m.dataset.petalMendMark : null; }})()",
-                            15, what='the ✂️ by its name')
-        assert got == '3', got
         await asyncio.sleep(0.6)
         toasts = await p.js("[...document.querySelectorAll('[data-sonner-toast]')].map((t) => t.innerText)")
-        assert not [t for t in toasts if 'mended' in t], f'a mark, not a toast: {toasts}'
+        assert not [t for t in toasts if 'mended' in t], f'no toast: {toasts}'
+        assert not await p.js(f"!!document.querySelector('{mark(copy)}')"), 'quiet by default'
+        await open_more(p, copy)
+        line = await p.js(f"document.querySelector('{LINE}')?.innerText.replace(/\\s+/g, ' ').trim() ?? null")
+        assert line and 'mended · 3' in line, line
+        await close_more(p)
         cid = await p.until(CID, 30, what='the chat id')
         st = await until(lambda: (messages(cid).get(copy) or {}).get('petal_mend'), 'the copy, saved')
         assert st == {'of': rid, 'v': 2, 'marks': 3}, st
-        return f'✂️ {got} · no toast'
+        return f'{line} · no toast'
     finally:
         settings(petalMend=None)
 
@@ -194,9 +298,11 @@ async def dec24_shapes(p):
     assert '*' not in shown and 'voice' not in shown, f'nothing shows as ** or **** any more: {shown!r}'
     held = await p.js(f"[...document.querySelectorAll('#message-{copy} strong em, #message-{copy} em strong')].map((e) => e.textContent)")
     assert 'hold me close' in held, held
-    got = await p.js(f"document.querySelector('{mark(copy)}').dataset.petalMendMark")
-    assert got == '5', got
-    return f'tags kept · {got} marks · {shown[:60]!r}'
+    await open_more(p, copy)
+    line = await p.js(f"document.querySelector('{LINE}')?.innerText.replace(/\\s+/g, ' ').trim() ?? null")
+    assert line and 'mended · 5' in line, line
+    await close_more(p)
+    return f'tags kept · {line} · {shown[:60]!r}'
 
 
 # ── ✂️ heard, then mended ───────────────────────────────────────────────────────────────────────────────────────────
@@ -234,9 +340,11 @@ async def heard_then_mended(p):
 
 
 SCENARIOS = [
-    ('✂️ the copy wears its ✂️ and its count, still', its_mark),
-    ('✂️ one tap shows what changed, a second folds it', one_tap),
-    ('✂️ her own ✂️ wears it too, no toast', her_own),
+    ('✂️ quiet by default: no mark, no diff in the chat', quiet_by_default),
+    ('✂️ kept in its ⋯: one tap shows what changed, one tap folds it', kept_in_more),
+    ('✂️ her 💗 switch brings the mark back, kept across a reload', her_switch),
+    ('✂️ no mend, nothing: a whole reply and the original', no_mend_nothing),
+    ('✂️ her own ✂️ keeps its mend in its ⋯, no toast', her_own),
     ('✂️ the dec 24 shapes mend whole (MEND_V 2)', dec24_shapes),
 ]
 VOICE = [
@@ -245,6 +353,7 @@ VOICE = [
 
 knobs()
 rhythm(False)
+settings(petalMend=None)
 try:
     run(S, SCENARIOS, storage={'theme': 'petal', 'petal-autoplay': 'off'})
     run(S, VOICE, storage={'theme': 'petal'})

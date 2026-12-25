@@ -15,12 +15,15 @@
 
 //  · ✂️ A-MEND-b · the copy's stamp also says how many marks it mended (`marks`, petal-mend's mendDiff): the ✂️ by its
 //    name tells it, even once the original is gone · copies made now carry v: 2 (MEND_V 2)
+//  · ✂️ A-MEND-c · a mend is kept like the rest of a reply's data: its line waits in the reply's ⋯ ("✂️ mended · N",
+//    one tap shows what changed) · her 💗 switch `petalMend.show` (off by default) brings back the quiet ✂️ by its name
+//    line for watching mends live · stamps, pairs and counts are the same either way
 
 import { isSavedChatId } from '$lib/utils/chatId';
 import { marksOnly, mendDiff, mendReply, stampOf, wordsOf, MEND_V } from '$lib/utils/petal-mend';
 
-export type MendRules = { auto: boolean; off: string[] };
-export const MEND_DEFAULTS: MendRules = { auto: true, off: [] };
+export type MendRules = { auto: boolean; off: string[]; show: boolean };
+export const MEND_DEFAULTS: MendRules = { auto: true, off: [], show: false };
 export const MEND_KEEP = 400; // the oldest chats' switches fall away past this many
 export const MEND_MAX = 120000; // characters (content + output): past this a reply is never read
 
@@ -30,8 +33,11 @@ export function mendRulesOf(settings: unknown): MendRules {
 	const off = Array.isArray(s.off)
 		? [...new Set(s.off.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80))]
 		: [];
-	return { auto: s.auto !== false, off: off.slice(-MEND_KEEP) };
+	return { auto: s.auto !== false, off: off.slice(-MEND_KEEP), show: s.show === true };
 }
+
+/** her rules with the ✂️ by a mended reply's name shown or kept in its ⋯ (A-MEND-c) */
+export const withShow = (rules: MendRules, show: boolean): MendRules => ({ ...rules, show });
 
 /** does this chat mend at once? (her setting on, this chat not switched off) */
 export const autoMendOn = (rules: MendRules, chatId: string | null | undefined): boolean =>

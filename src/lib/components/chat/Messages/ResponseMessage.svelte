@@ -42,6 +42,7 @@
 	import { placeOf, rowPlaces, SPILL } from '$lib/utils/petal-row';
 	import { mendable, mendDiff, mendReply, marksOnly, stampOf as mendStampOf, wordsOf, type MendDiff } from '$lib/utils/petal-mend'; // ✂️ A-MEND
 	import PetalMendDiff from './PetalMendDiff.svelte'; // ✂️ A-MEND-b · what a mend changed, one tap from its ✂️
+	import { mendRulesOf } from '$lib/utils/petal-mend-auto'; // ✂️ A-MEND-c · her switch: mends shown in the chat, or kept in ⋯
 	import { runawayLine, runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · the collapse guard
 	import { firstStrong } from '$lib/utils/petal-dir';
 	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
@@ -379,7 +380,7 @@
 	// action, a sibling comes, a mark changes or the window turns
 	$: rowFitKey =
 		message.done && isLastMessage
-			? `${JSON.stringify($rowPlaces)}|${siblings.length}|${!!(mark?.orbit || mark?.climax)}|${rowAside}|${moreCount > 0}`
+			? `${JSON.stringify($rowPlaces)}|${siblings.length}|${!!(mark?.orbit || mark?.climax)}|${rowAside}|${moreCount > 0 || mendKept}`
 			: '';
 	$: if (rowFitKey && buttonsContainerElement) void tick().then(fitRow);
 	const onRowResize = () => {
@@ -509,11 +510,16 @@
 	// and one tap shows what was there and what changed (her words as the page shows them, read once per wording, the
 	// count from its stamp once the original is gone) · a mark, not a toast: still, it never moves or redraws while
 	// she's idle · never in a shared view (her mends are hers, as the wore mark)
+	// ✂️ A-MEND-c · kept like the rest of a reply's data: by default no mark and no diff in the chat, its line waits in
+	// the reply's ⋯ ("✂️ mended · N", one tap shows what changed there) · her 💗 switch "show mends in the chat"
+	// (petalMend.show, off by default) brings the quiet ✂️ back by its name · what changed is read only when shown
 	$: mendOfId = mendStamp.of ? String(mendStamp.of) : null;
 	$: mendFirst = mendOfId ? (history?.messages?.[mendOfId] ?? null) : null;
+	$: mendShowHere = mendRulesOf($settings).show;
+	$: mendKept = !!mendOfId && !readOnly && !compactPreview; // its line in ⋯
 	let mendRead: unknown[] | null = null;
 	let mendTold: MendDiff | null = null;
-	$: if (mendOfId && !readOnly) {
+	$: if (mendOfId && !readOnly && (mendShowHere || moreOpen)) {
 		const key = [mendOfId, message.content, message.output, mendFirst?.content, mendFirst?.output];
 		if (!mendRead || key.some((k, n) => k !== mendRead?.[n])) {
 			mendRead = key;
@@ -1053,7 +1059,7 @@
 						</Tooltip>
 					{/if}
 					<!-- ✂️ A-MEND-b · a mended reply's quiet ✂️ and how many marks were mended · one tap: what changed -->
-					{#if mendOfId && !readOnly}
+					{#if mendOfId && !readOnly && mendShowHere}
 						<button
 							type="button"
 							class="petal-mend-mark"
@@ -1072,7 +1078,7 @@
 						<PetalPlayButton id={message.id} />
 					{/if}
 				</div>
-				{#if mendOpen && mendOfId && !readOnly}
+				{#if mendOpen && mendOfId && !readOnly && mendShowHere}
 					<PetalMendDiff told={mendTold} gone={!mendFirst} count={mendCount} />
 				{/if}
 			{/if}
@@ -2304,8 +2310,9 @@
 									{/if}
 								{/if}
 
-								<!-- 🎀 ROW-TIDY · the ⋯ at the row's end: what she keeps off the row waits in it (hers, from 💗 · per device) -->
-								{#if moreCount}
+								<!-- 🎀 ROW-TIDY · the ⋯ at the row's end: what she keeps off the row waits in it (hers, from 💗 · per device) ·
+								     ✂️ A-MEND-c · a mended reply's mend waits there too -->
+								{#if moreCount || mendKept}
 									<Tooltip content={$i18n.t('more')} placement="bottom">
 										<button
 											bind:this={moreBtn}
@@ -2327,7 +2334,12 @@
 										</button>
 									</Tooltip>
 									{#if moreOpen}
-										<PetalRowMore row={buttonsContainerElement} anchor={moreBtn} on:close={() => (moreOpen = false)} />
+										<PetalRowMore
+											row={buttonsContainerElement}
+											anchor={moreBtn}
+											mended={mendKept ? { count: mendCount, told: mendTold, gone: !mendFirst } : null}
+											on:close={() => (moreOpen = false)}
+										/>
 									{/if}
 								{/if}
 

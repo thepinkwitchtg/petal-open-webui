@@ -3,16 +3,32 @@
 	// the row would (it stays in the page, hidden, so its keys keep working too) · on the phone a sheet at the bottom
 	// of her screen, within her thumb's reach (44 px a row); on the desktop a small panel by the ⋯ · a tap outside, Esc
 	// or a chosen action closes it · ↑ ↓ move between its rows · nothing runs while it's closed, nothing moves at rest
+	// ✂️ A-MEND-c · a mended reply keeps its mend here, with the rest of its data: "✂️ mended · N" on top, one tap shows
+	// what changed right inside this menu (PetalMendDiff), one tap folds it (the chat itself shows nothing)
 	import { createEventDispatcher, getContext, onDestroy, onMount, tick } from 'svelte';
 	import type { Writable } from 'svelte/store';
 	import { heartAsk, phoneLike } from '$lib/utils/petal-heart';
 	import { ROW_ACTS } from '$lib/utils/petal-row';
+	import type { MendDiff } from '$lib/utils/petal-mend';
+	import PetalMendDiff from './PetalMendDiff.svelte';
 
 	const i18n: Writable<any> = getContext('i18n');
 	const dispatch = createEventDispatcher<{ close: void }>();
 
 	export let row: HTMLElement | null = null; // the reply's action row
 	export let anchor: HTMLElement | null = null; // its ⋯
+	/** ✂️ A-MEND-c · this reply is a mend: how many marks it mended, what changed, whether its first words are gone */
+	export let mended: { count: number | null; told: MendDiff | null; gone: boolean } | null = null;
+	let mendOpen = false;
+	$: mendLine =
+		mended?.count === null || mended?.count === undefined
+			? $i18n.t('mended')
+			: $i18n.t('mended · {{n}}', { n: mended.count });
+	const toggleMend = async () => {
+		mendOpen = !mendOpen;
+		await tick();
+		placeIt(); // a little wider and taller while it shows what changed (the desktop's panel)
+	};
 
 	type Entry = { key: string; act: string; emoji: string; name: string; toggle: boolean; pressed: boolean; disabled: boolean; button: HTMLButtonElement };
 
@@ -58,7 +74,7 @@
 			return;
 		}
 		const r = anchor.getBoundingClientRect();
-		const w = 248;
+		const w = Math.min(mendOpen ? 360 : 248, window.innerWidth - 16);
 		const h = menu?.offsetHeight ?? 0;
 		const vw = window.innerWidth;
 		const vh = window.innerHeight;
@@ -140,6 +156,26 @@
 	style={place}
 >
 	{#if phone}<span class="prm-handle" aria-hidden="true"></span>{/if}
+	{#if mended}
+		<!-- ✂️ A-MEND-c · this reply's mend, kept with its data -->
+		<button
+			type="button"
+			role="menuitem"
+			class="prm-item prm-mend"
+			data-row-more-item="mended"
+			aria-expanded={mendOpen}
+			on:click={toggleMend}
+		>
+			<span class="prm-ico" aria-hidden="true">✂️</span>
+			<span class="prm-name">{mendLine}</span>
+			<span class="prm-fold" aria-hidden="true">{mendOpen ? '▾' : '▸'}</span>
+		</button>
+		{#if mendOpen}
+			<div class="prm-diff" data-row-more-mend>
+				<PetalMendDiff told={mended.told} gone={mended.gone} count={mended.count} />
+			</div>
+		{/if}
+	{/if}
 	{#each entries as e (e.key)}
 		<button
 			type="button"
@@ -154,7 +190,7 @@
 			<span class="prm-name">{e.name}</span>
 		</button>
 	{/each}
-	{#if !entries.length}
+	{#if !entries.length && !mended}
 		<div class="prm-empty">{$i18n.t('nothing waits here on this reply')}</div>
 	{/if}
 	<button type="button" role="menuitem" class="prm-item prm-foot" data-row-more-item="arrange" on:click={arrange}>
@@ -250,6 +286,14 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.prm-fold {
+		margin-left: auto;
+		padding-left: 0.4rem;
+		font-size: 0.75em;
+	}
+	.prm-diff {
+		padding: 0 0.25rem;
 	}
 	.prm-empty {
 		padding: 0.4rem 0.6rem;

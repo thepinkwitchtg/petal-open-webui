@@ -141,7 +141,7 @@ describe('✂️ the auto-✂️', () => {
 	const rules = A.mendRulesOf({});
 
 	it('is on by default, each chat its own off switch (newest last, the oldest fall away)', () => {
-		expect(rules).toEqual({ auto: true, off: [] });
+		expect(rules).toEqual({ auto: true, off: [], show: false });
 		expect(A.mendRulesOf({ petalMend: { auto: false } }).auto).toBe(false);
 		expect(A.autoMendOn(rules, chat)).toBe(true);
 		const off = A.withChat(rules, chat, false);
@@ -153,6 +153,17 @@ describe('✂️ the auto-✂️', () => {
 		expect(many.off.length).toBe(A.MEND_KEEP);
 		expect(many.off[0]).toBe('c-5');
 		expect(A.mendRulesOf({ petalMend: { off: ['a', 'a', 7, '', 'b'] } }).off).toEqual(['a', 'b']);
+	});
+
+	it('keeps mends out of the chat unless she shows them (A-MEND-c), and every switch keeps the others', () => {
+		expect(A.MEND_DEFAULTS.show).toBe(false);
+		expect(A.mendRulesOf({ petalMend: { show: true } }).show).toBe(true);
+		for (const odd of ['yes', 1, null, {}]) expect(A.mendRulesOf({ petalMend: { show: odd } }).show).toBe(false);
+		const shown = A.withShow(A.withChat(rules, chat, false), true);
+		expect(shown).toEqual({ auto: true, off: [chat], show: true });
+		expect(A.withChat(shown, chat, true)).toEqual({ auto: true, off: [], show: true }); // this chat's switch keeps it
+		expect(A.mendRulesOf({ petalMend: { ...shown, auto: false } })).toEqual({ auto: false, off: [chat], show: true });
+		expect(A.withShow(shown, false).show).toBe(false);
 	});
 
 	it('mends a broken finished leaf, proven marks-only', () => {
