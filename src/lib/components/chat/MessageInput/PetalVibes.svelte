@@ -11,6 +11,11 @@
 	// A-VIBES-c · a font row inside Petal and inside me (her bubbles) too, each starting as the look's, like her field's:
 	// every part names the face it wears right where she looks at it (its head and its sample line), and the look's
 	// own face row says it is the one they follow
+	// A-VIBES-d · a weight inside Petal and inside me too, the same big steppers as her field's, each with a "the look's"
+	// chip: pressed, the part follows the look's normal (one step of it moves them all) · a step gives the part its own
+	// number, inside its face's range · Petal starts as the look's, her bubbles at their old 400 · bold stays the look's
+	// 🪭 and her long messages: past N lines (8 at first, 4–40) a sent message of hers folds to its first 3, or off · for
+	// every look and both devices (ui.petalFold, apart from her looks) · a chat's ⋯ can say otherwise
 	import { getContext, onMount, tick } from 'svelte';
 	import type { Writable } from 'svelte/store';
 
@@ -24,6 +29,7 @@
 		deviceOf,
 		faceOf,
 		fieldFaceOf,
+		followsNormal,
 		fontOf,
 		INK_MIN_CONTRAST,
 		inkOf,
@@ -44,6 +50,7 @@
 		stepWeight,
 		STRENGTH_MIN,
 		vibesOf,
+		weightOf,
 		whisperCap,
 		WHISPER_INKS,
 		WORD_INKS,
@@ -52,6 +59,7 @@
 		type Look
 	} from '$lib/utils/petal-vibes';
 	import { carryVoice, ensureFont, fontState, loadManifest, manifestDropped, setVibes, vibeFonts, wearLook } from '$lib/utils/petal-vibes-live';
+	import { FOLD_SHOW, foldRulesOf, LINES_MAX, LINES_MIN, setFold, stepLines, withFoldLines, withFoldOn } from '$lib/utils/petal-fold';
 
 	export let phone = false;
 	export let onSize: () => void = () => {};
@@ -86,8 +94,25 @@
 	$: sayMissing = !fontOf(fonts, sayFace) || $fontState[sayFace] === 'missing';
 	$: herMissing = !fontOf(fonts, herFace) || $fontState[herFace] === 'missing';
 	$: fieldSample = `--s-face: ${faceVar(fieldMissing ? 'Inter' : fieldFace)}; --s-size: ${ds.field.size / 16}rem; --s-weight: ${ds.field.weight}; --s-ink: #fff`;
-	$: saySample = `--s-face: ${faceVar(sayMissing ? 'Inter' : sayFace)}; --s-size: ${ds.say.size / 16}rem; --s-weight: ${look.normal}; --s-ink: ${look.inks.say}`;
-	$: herSample = `--s-face: ${faceVar(herMissing ? 'Inter' : herFace)}; --s-size: ${ds.her.size / 16}rem; --s-weight: 400; --s-ink: ${look.inks.her}`;
+	// Petal's and her bubbles' weights: their own, or the look's normal, inside each part's face's range (A-VIBES-d)
+	$: sayRange = rangeOf(fonts, sayFace);
+	$: herRange = rangeOf(fonts, herFace);
+	$: sayWeight = weightOf(look, ds, 'say', fonts);
+	$: herWeight = weightOf(look, ds, 'her', fonts);
+	$: sayFollows = followsNormal(ds, 'say');
+	$: herFollows = followsNormal(ds, 'her');
+	$: saySample = `--s-face: ${faceVar(sayMissing ? 'Inter' : sayFace)}; --s-size: ${ds.say.size / 16}rem; --s-weight: ${sayWeight}; --s-ink: ${look.inks.say}`;
+	$: herSample = `--s-face: ${faceVar(herMissing ? 'Inter' : herFace)}; --s-size: ${ds.her.size / 16}rem; --s-weight: ${herWeight}; --s-ink: ${look.inks.her}`;
+	// a step from the look's normal gives the part its own number · the chip lets it follow the look's normal again
+	const weighed = (part: 'say' | 'her', dir: 1 | -1) => {
+		const next = stepWeight(part === 'say' ? sayWeight : herWeight, dir, part === 'say' ? sayRange : herRange);
+		sized(part === 'say' ? { say: { weight: next } } : { her: { weight: next } });
+	};
+	const followLook = (part: 'say' | 'her') => {
+		if (!followsNormal(ds, part)) sized(part === 'say' ? { say: { weight: null } } : { her: { weight: null } });
+	};
+	// 🪭 her long messages: a threshold, or off (a step folds again)
+	$: fold = foldRulesOf($settings);
 	// each part's face, named where she looks at it: the face itself, drawn in it (one not here falls back to Inter in
 	// the skin's stack), and whether it is the look's
 	const chipFace = (name: string) => `--chip-face: ${faceVar(name)}`;
@@ -298,8 +323,10 @@
 		{/each}
 	</div>
 	{#each [
-		{ key: 'say', who: $i18n.t('Petal'), sample: saySample, text: $i18n.t('the garden wakes'), value: ds.say.size, ink: look.inks.say, face: sayFace, own: ds.say.font, missing: sayMissing },
-		{ key: 'her', who: $i18n.t('me'), sample: herSample, text: $i18n.t('what she sent'), value: ds.her.size, ink: look.inks.her, face: herFace, own: ds.her.font, missing: herMissing }
+		{ key: 'say', who: $i18n.t('Petal'), sample: saySample, text: $i18n.t('the garden wakes'), value: ds.say.size, ink: look.inks.say, face: sayFace, own: ds.say.font, missing: sayMissing,
+			weight: sayWeight, range: sayRange, follows: sayFollows },
+		{ key: 'her', who: $i18n.t('me'), sample: herSample, text: $i18n.t('what she sent'), value: ds.her.size, ink: look.inks.her, face: herFace, own: ds.her.font, missing: herMissing,
+			weight: herWeight, range: herRange, follows: herFollows }
 	] as w (w.key)}
 		<div class="pv-part" data-petal-size-part={w.key} data-device={showing}>
 			<div class="pv-part-head">
@@ -339,6 +366,17 @@
 					aria-label={`${w.who} ${$i18n.t('size')} +`}
 					on:click={() => sized(w.key === 'say' ? { say: { size: stepSize(w.value, 1) } } : { her: { size: stepSize(w.value, 1) } })}>+</button>
 			</div>
+			<div class="pv-step pv-step-weight" data-petal-look-step={`${w.key}-weight`}>
+				<span class="pv-step-name">{$i18n.t('weight')}</span>
+				<button type="button" class="pv-font pv-follow" class:on={w.follows} aria-pressed={w.follows} data-petal-heart-go
+					data-petal-weight-follow={w.key} aria-label={`${w.who} ${$i18n.t('weight')}: ${$i18n.t("the look's")}`}
+					title={$i18n.t("the look's normal")} on:click={() => followLook(w.key === 'say' ? 'say' : 'her')}>{$i18n.t("the look's")}</button>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down={`${w.key}-weight`} disabled={w.weight <= w.range[0]}
+					aria-label={`${w.who} ${$i18n.t('weight')} −`} on:click={() => weighed(w.key === 'say' ? 'say' : 'her', -1)}>−</button>
+				<span class="pv-val" data-petal-step-value={`${w.key}-weight`} aria-live="polite">{w.weight}</span>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-up={`${w.key}-weight`} disabled={w.weight >= w.range[1]}
+					aria-label={`${w.who} ${$i18n.t('weight')} +`} on:click={() => weighed(w.key === 'say' ? 'say' : 'her', 1)}>+</button>
+			</div>
 			<div class="pv-inks" data-petal-inks={w.key}>
 				{#each WORD_INKS as ink (ink)}
 					<button
@@ -365,6 +403,25 @@
 			{/if}
 		</div>
 	{/each}
+
+	<div class="pv-label" data-petal-fold-head>{$i18n.t('her long messages')}</div>
+	<div class="pv-step pv-step-weight" data-petal-look-step="fold">
+		<span class="pv-step-name">{$i18n.t('fold after')}</span>
+		<button type="button" class="pv-font pv-follow" class:on={!fold.on} aria-pressed={!fold.on} data-petal-heart-go
+			data-petal-fold-off aria-label={`${$i18n.t('fold her long messages')}: ${$i18n.t('off')}`}
+			on:click={() => setFold(withFoldOn(fold, !fold.on))}>{$i18n.t('off')}</button>
+		<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down="fold" disabled={fold.lines <= LINES_MIN}
+			aria-label={`${$i18n.t('fold after')} −`} on:click={() => setFold(withFoldLines(fold, stepLines(fold.lines, -1)))}>−</button>
+		<span class="pv-val" data-petal-step-value="fold" aria-live="polite">{fold.lines}</span>
+		<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-up="fold" disabled={fold.lines >= LINES_MAX}
+			aria-label={`${$i18n.t('fold after')} +`} on:click={() => setFold(withFoldLines(fold, stepLines(fold.lines, 1)))}>+</button>
+	</div>
+	<p class="pv-quiet" data-petal-fold-note>
+		{fold.on
+			? `${$i18n.t('past')} ${fold.lines} ${$i18n.t('lines, a message of hers shows its first')} ${FOLD_SHOW} · ${$i18n.t('one tap opens it')}`
+			: $i18n.t('her messages show whole')}
+		· {$i18n.t("every look, both devices · a chat's ⋯ can say otherwise")}
+	</p>
 
 	<div class="pv-label" data-petal-look-face-label>{$i18n.t("the look's face")}</div>
 	<div class="pv-fonts">
@@ -629,6 +686,18 @@
 		grid-template-columns: 1fr auto 3.4rem auto;
 		align-items: center;
 		gap: 0.3rem;
+	}
+	.pv-step-weight {
+		grid-template-columns: 1fr auto auto 3.4rem auto; /* the look's chip before her steppers */
+	}
+	.pv-follow {
+		padding: 0.25rem 0.45rem;
+		font-size: 0.85em; /* a computer's sheet is narrow: her row's name stays whole beside it */
+		white-space: nowrap;
+	}
+	.pv-phone .pv-follow {
+		padding: 0.25rem 0.75rem;
+		font-size: 1em;
 	}
 	.pv-step-name {
 		padding-left: 0.2rem;

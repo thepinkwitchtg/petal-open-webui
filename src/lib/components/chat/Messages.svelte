@@ -11,6 +11,7 @@
 	import { copyToClipboard, extractCurlyBraceWords, getDeepestChildId } from '$lib/utils';
 	import { getOutputText } from './Messages/structuredOutput';
 	import { mendCopy } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO · one copy builder for her ✂️ and the auto-✂️
+	import { openFold } from '$lib/utils/petal-fold'; // 🪭 A-VIBES-d · a jump or an edit opens her long message
 	import { thumbMarks } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23)
 	import { sight as petalSight } from '$lib/utils/petal-sight'; // 🔋 A48 · "Loading…" pulses only where she can see it
 	import equal from 'fast-deep-equal';
@@ -195,6 +196,7 @@
 	};
 
 	export const scrollToMessage = async (id: string) => {
+		openFold(id); // 🪭 A-VIBES-d · a jump to a long message of hers (search, the diary) opens it
 		messagesCount = null;
 		buildMessages();
 		await tick();
@@ -401,6 +403,7 @@
 				// New user message
 				let userPrompt = content;
 				let userMessageId = uuidv4();
+				openFold(userMessageId); // 🪭 A-VIBES-d · the message she just edited opens on its own
 
 				let userMessage = {
 					id: userMessageId,

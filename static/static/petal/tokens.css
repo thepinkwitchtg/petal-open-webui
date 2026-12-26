@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · tokens  ·  v0.6
+   🌸 petal · tokens  ·  v0.7
    the whole theme hangs off five numbers.
    everything below is derived — turn a dial, the room turns.
 
@@ -13,6 +13,9 @@
    v0.6 · Petal's replies and her bubbles each their own face
           per device too (A-VIBES-c), the look's until she
           chooses one, like her field's.
+   v0.7 · Petal's replies and her bubbles each their own weight
+          per device (A-VIBES-d): Petal the look's normal, her
+          bubbles their old 400, until she steps them in vibes.
 
    v0.2 · the type ramp got its own chroma dial and defaults
           near-neutral. tinted body text reads beautifully on
@@ -106,7 +109,8 @@ html.petal {
 	   eye while she typed), both lined at 1.625 of their size · the sizes below are a computer's; a phone's (a coarse
 	   pointer, as hush and the keyboard decide) follow this block · vibes writes each device's as --petal-look-<pc|phone>-… */
 	--petal-her-line: 1.625; /* every size's line (leading-relaxed): her bubbles, her field, Petal's replies */
-	--petal-her-weight: 400; /* her bubbles' weight (font-normal) · bold stays at --petal-w-bold */
+	--petal-her-weight: var(--petal-look-pc-her-weight, 400); /* her bubbles' weight: 400 (font-normal) until she sets her own · bold stays at --petal-w-bold */
+	--petal-say-weight: var(--petal-look-pc-say-weight, var(--petal-w-normal)); /* Petal's replies: the look's normal, or their own · bold the look's */
 	--petal-her-size: var(--petal-look-pc-her-size, 0.9375rem); /* her bubbles: 15 */
 	--petal-say-size: var(--petal-look-pc-say-size, 0.9375rem); /* Petal's replies: 15 (her name line follows) */
 	--petal-say-face: var(--petal-look-pc-say-face, var(--petal-face)); /* Petal's whole message: the look's face, or its own */
@@ -208,6 +212,8 @@ html.petal {
 		--petal-say-size: var(--petal-look-phone-say-size, 1rem);
 		--petal-say-face: var(--petal-look-phone-say-face, var(--petal-face));
 		--petal-her-face: var(--petal-look-phone-her-face, var(--petal-face));
+		--petal-say-weight: var(--petal-look-phone-say-weight, var(--petal-w-normal));
+		--petal-her-weight: var(--petal-look-phone-her-weight, 400);
 		--petal-field-face: var(--petal-look-phone-field-face, var(--petal-face));
 		--petal-field-size: var(--petal-look-phone-field-size, 1.25rem);
 		--petal-field-weight: var(--petal-look-phone-field-weight, 400);

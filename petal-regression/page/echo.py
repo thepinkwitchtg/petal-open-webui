@@ -442,7 +442,10 @@ async def heart_says_bare(p):
         await p.new_chat()
         await open_heart(p)
         line = f'[data-petal-heart-row="filter:{standins.HEART_ID}"] [data-petal-heart-filter-line]'
-        got = await p.until(f"document.querySelector('{line}')?.textContent ?? null", 10, what='her 💗 row')
+        # the row fills in as its states arrive (this chat's filter, her pick rules): read it once it holds both, never
+        # its first half (A-VIBES-d: caught on the phone at "off in this chat · picks bare" and at "on in this chat")
+        got = await p.until(f"""(t => t && t.includes('on in this chat') && t.includes('picks bare') ? t : null)(
+            document.querySelector('{line}')?.textContent ?? null)""", 10, what='her 💗 row, on in this chat · picks bare')
         assert 'on in this chat' in got and 'picks bare' in got, got
         await tap(p, '[data-petal-picks-bare]')
         await p.until(f"!(document.querySelector('{line}')?.textContent ?? '').includes('picks bare')", 10, what='bare no more')

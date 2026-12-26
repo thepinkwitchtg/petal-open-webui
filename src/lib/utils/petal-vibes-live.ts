@@ -9,6 +9,8 @@
 //  · a look worn says so once (window `petal:look`), so hush places its glass again in the new face (or size: her
 //    field's own face and size per device, A-VIBES-b) · Petal's replies and her bubbles wear their own faces too
 //    when she chose them (A-VIBES-c), each loaded once like the look's
+//  · and their own weights (A-VIBES-d): every part writes the weight it is drawn at (one that follows the look writes
+//    the look's normal, inside its own face's range)
 //  · the heart's writes land on this page at once (a live preview) and reach her account a breath later (one save
 //    for a run of taps), so the phone follows the PC
 //  · nothing here runs at rest: it answers her settings, the list arriving, a face loading
@@ -45,7 +47,9 @@ export const LOOK_VARS = [
 	'--petal-look-say-ink',
 	'--petal-look-her-ink',
 	...(['pc', 'phone'] as const).flatMap((d) =>
-		['field-face', 'field-size', 'field-weight', 'say-face', 'say-size', 'her-face', 'her-size'].map((k) => `--petal-look-${d}-${k}`)
+		['field-face', 'field-size', 'field-weight', 'say-face', 'say-size', 'say-weight', 'her-face', 'her-size', 'her-weight'].map(
+			(k) => `--petal-look-${d}-${k}`
+		)
 	)
 ];
 

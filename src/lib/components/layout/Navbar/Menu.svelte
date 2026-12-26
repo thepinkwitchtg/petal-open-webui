@@ -2,6 +2,7 @@
 	import { getAccessToken } from '$lib/stores/session';
 	import { toast } from 'svelte-sonner';
 	import { getContext, setContext, tick } from 'svelte';
+	import type { Writable } from 'svelte/store';
 
 	import fileSaver from 'file-saver';
 	const { saveAs } = fileSaver;
@@ -41,6 +42,7 @@
 	import EditPencilIcon from '$lib/components/layout/Sidebar/icons/EditPencil.svelte';
 	import MoveIcon from '$lib/components/layout/Sidebar/icons/Move.svelte';
 	import { titlesSheet } from '$lib/utils/petal-titles'; // 📜 A53 · the chat's titles (one sheet, app-wide)
+	import { chatFoldOf, foldRulesOf, setFold, withChatFold, type ChatFold } from '$lib/utils/petal-fold'; // 🪭 A-VIBES-d
 
 	const i18n = getContext('i18n');
 	setContext('exporting', true);
@@ -66,6 +68,24 @@
 	$: ownFolders = ($folders as FolderDetails[])
 		.filter((folder) => folder.user_id === $user?.id)
 		.sort((a, b) => b.updated_at - a.updated_at);
+
+	// 🪭 A-VIBES-d · her long messages in this chat: its own word (on · off), or as the heart says (💗 vibes)
+	const foldI18n = getContext('i18n') as Writable<{ t: (s: string) => string }>; // typed, for these rows
+	$: foldRules = foldRulesOf($settings);
+	$: foldMode = (chat?.id ? chatFoldOf(foldRules, chat.id) : null) ?? 'heart';
+	$: foldChoices = [
+		{ key: 'on', label: $foldI18n.t('on'), aria: $foldI18n.t('fold my long messages here: on') },
+		{ key: 'off', label: $foldI18n.t('off'), aria: $foldI18n.t('fold my long messages here: off') },
+		{
+			key: 'heart',
+			label: $foldI18n.t('as the heart says'),
+			aria: `${$foldI18n.t('as the heart says')} (${foldRules.on ? `${$foldI18n.t('on')}, ${$foldI18n.t('past')} ${foldRules.lines} ${$foldI18n.t('lines')}` : $foldI18n.t('off')})`
+		}
+	];
+	const foldHere = (key: string) => {
+		dropdown.close();
+		if (chat?.id) setFold(withChatFold(foldRulesOf($settings), chat.id, key === 'heart' ? null : (key as ChatFold)), true);
+	};
 
 	let showFullMessages = false;
 	let show = false;
@@ -312,6 +332,38 @@
 					<span class="size-3.5 flex items-center justify-center text-[0.75rem] leading-none" aria-hidden="true">📜</span>
 					<div class="flex items-center">{$i18n.t('Titles')}</div>
 				</button>
+			{/if}
+
+			{#if !readOnly && !isTemporary && chat?.id}
+				<!-- 🪭 A-VIBES-d · her long messages here: on · off · as the heart says (three chips in the menu itself, never
+				     a submenu: a submenu doesn't open by a tap on her phone) -->
+				<div class="px-2 pt-1 pb-1.5" data-petal-fold-chat-row>
+					<div class="flex items-center gap-2 text-[0.8125rem] leading-tight">
+						<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
+							class="size-3.5 shrink-0" aria-hidden="true"
+							><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h9m4.5-1.5 2.25 2.25 2.25-2.25" /></svg
+						>
+						<span>{$foldI18n.t('fold my long messages here')}</span>
+					</div>
+					<div class="mt-1 flex flex-wrap gap-1" role="radiogroup" aria-label={$foldI18n.t('fold my long messages here')}>
+						{#each foldChoices as c (c.key)}
+							<button
+								type="button"
+								role="radio"
+								draggable="false"
+								aria-checked={foldMode === c.key}
+								aria-label={c.aria}
+								title={c.aria}
+								data-petal-fold-chat={c.key}
+								class="h-[1.6875rem] shrink-0 whitespace-nowrap rounded-lg border px-1.5 text-[0.75rem] cursor-pointer select-none {foldMode ===
+								c.key
+									? 'border-base-200 bg-base-100 dark:border-base-700 dark:bg-base-800'
+									: 'border-transparent hover:bg-base-50/40 dark:hover:bg-base-800/40'}"
+								on:click={() => foldHere(c.key)}>{c.label}</button
+							>
+						{/each}
+					</div>
+				</div>
 			{/if}
 
 			{#if $user?.role === 'admin' || ($user.permissions?.chat?.export ?? true)}

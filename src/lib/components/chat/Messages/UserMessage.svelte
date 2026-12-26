@@ -30,6 +30,7 @@
 	import { lendWords } from '$lib/utils/petal-voice'; // 💬 her own quotes can be said alone (slice A19)
 	import PetalPictureHand from './PetalPictureHand.svelte'; // 🖐️ A59 · her hand on each picture
 	import PetalEye from './PetalEye.svelte'; // 🖐️ A59 · the eye: set a message aside, bring it back
+	import { foldAgain, foldOpen, foldRow, foldRules, foldsIn, isLong, openFold } from '$lib/utils/petal-fold'; // 🪭 A-VIBES-d
 	import Image from '$lib/components/common/Image.svelte';
 	import DeleteConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import SubagentResultRow from './SubagentResultRow.svelte';
@@ -41,6 +42,7 @@
 	const { models } = getChatContext();
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
+	const exporting = getContext('exporting'); // a chat drawn for a download: always whole
 	export let user;
 
 	export let chatId;
@@ -107,6 +109,7 @@
 	};
 
 	const editMessageHandler = async () => {
+		openFold(message.id); // 🪭 editing a long message opens it
 		edit = true;
 		editedContent = message?.content ?? '';
 		editedFiles = [...(message.files ?? [])];
@@ -159,6 +162,22 @@
 		unlendWords = lendWords(id, () => (message?.id === id ? (message.content ?? '') : ''));
 	}
 	onDestroy(() => unlendWords());
+
+	// 🪭 A-VIBES-d · her long messages fold: more rows than her threshold (her text's own lines, a long one counted by
+	// the rows it wraps into, never measured) show their first 3 lines with a soft fade and one tap to expand · each
+	// remembers open/folded for the session · a chat may say otherwise in its ⋯ · Petal's replies never fold · copy,
+	// edit and the voice read message.content, whole · the clamp is CSS: nothing measures or redraws while she's idle
+	$: foldHere =
+		!exporting && !compactPreview && message.role === 'user' && !isInternalMessage(message) && foldsIn($foldRules, chatId);
+	$: foldable = foldHere && !!message.content && isLong(message.content, $foldRow, $foldRules.lines);
+	$: folded = foldable && !$foldOpen.has(message.id);
+	const toggleFold = async () => {
+		if (folded) return openFold(message.id);
+		foldAgain(message.id);
+		await tick();
+		// folded from its end: her message back in sight (only if its top went above the screen)
+		document.getElementById(`message-${message.id}`)?.scrollIntoView({ block: 'nearest' });
+	};
 </script>
 
 <DeleteConfirmDialog
@@ -404,11 +423,14 @@
 										message.files ? (isOwn ? 'rounded-se-lg' : 'rounded-ss-lg') : ''
 									}`
 								: ' w-full'}"
+							data-petal-fold={foldable ? (folded ? 'folded' : 'open') : undefined}
 						>
 							{#if message.content}
 								{#if $settings?.renderMarkdownInUserMessages ?? true}
 									<div
 										class="markdown-prose"
+										class:petal-folded={folded}
+										id={foldable ? `petal-fold-${message.id}` : undefined}
 										use:commentSurface={{
 											resource_type: 'chat',
 											resource_id: chatId,
@@ -431,6 +453,8 @@
 								{:else}
 									<div
 										class="whitespace-pre-wrap text-[0.90625rem]"
+										class:petal-folded={folded}
+										id={foldable ? `petal-fold-${message.id}` : undefined}
 										use:commentSurface={{
 											resource_type: 'chat',
 											resource_id: chatId,
@@ -445,6 +469,20 @@
 										{message.content}
 									</div>
 								{/if}
+							{/if}
+							{#if foldable}
+								<!-- 🪭 one tap: her whole message · one more: its first lines again -->
+								<button
+									type="button"
+									class="petal-fold-toggle"
+									data-petal-fold-toggle
+									aria-expanded={!folded}
+									aria-controls={`petal-fold-${message.id}`}
+									on:click={toggleFold}
+									><span class="petal-fold-chevron" class:up={!folded} aria-hidden="true">⌄</span>{folded
+										? $i18n.t('expand')
+										: $i18n.t('fold')}</button
+								>
 							{/if}
 						</div>
 					</div>
@@ -685,3 +723,49 @@
 		</div>
 	</div>
 </div>
+
+<style>
+	/* 🪭 A-VIBES-d · a long message of hers, folded: its first 3 lines (petal-fold.ts FOLD_SHOW), the last one fading
+	   softly · a clamp only (the whole text stays in the page): nothing moves, nothing redraws at rest */
+	.petal-folded {
+		max-height: 3lh;
+		overflow: hidden;
+		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
+		mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
+	}
+	.petal-fold-toggle {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.35rem;
+		width: 100%;
+		min-height: 2rem;
+		margin: 0.2rem 0 0.15rem;
+		padding: 0.15rem 0.75rem;
+		border-radius: 0.75rem;
+		font-size: 0.8125rem;
+		line-height: 1.2;
+		color: inherit; /* her own ink, never dimmed */
+		background: color-mix(in oklab, currentColor 9%, transparent);
+		touch-action: manipulation;
+		cursor: pointer;
+	}
+	.petal-fold-toggle:hover,
+	.petal-fold-toggle:focus-visible {
+		background: color-mix(in oklab, currentColor 16%, transparent);
+		outline: none;
+	}
+	.petal-fold-chevron {
+		display: inline-block;
+		font-size: 1.1em;
+		line-height: 1;
+	}
+	.petal-fold-chevron.up {
+		transform: rotate(180deg);
+	}
+	@media (pointer: coarse) {
+		.petal-fold-toggle {
+			min-height: 2.75rem; /* 44 px: a thumb's reach */
+		}
+	}
+</style>

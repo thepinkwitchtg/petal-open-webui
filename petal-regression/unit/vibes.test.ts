@@ -181,15 +181,19 @@ describe('what a look writes', () => {
 			'--petal-look-pc-field-weight': '400',
 			'--petal-look-pc-say-face': '',
 			'--petal-look-pc-say-size': '0.9375rem',
+			'--petal-look-pc-say-weight': '250', // A-VIBES-d · Petal follows the look's normal
 			'--petal-look-pc-her-face': '',
 			'--petal-look-pc-her-size': '0.9375rem',
+			'--petal-look-pc-her-weight': '400', // her bubbles' old 400
 			'--petal-look-phone-field-face': '',
 			'--petal-look-phone-field-size': '1.25rem',
 			'--petal-look-phone-field-weight': '400',
 			'--petal-look-phone-say-face': '',
 			'--petal-look-phone-say-size': '1rem',
+			'--petal-look-phone-say-weight': '250',
 			'--petal-look-phone-her-face': '',
-			'--petal-look-phone-her-size': '1rem'
+			'--petal-look-phone-her-size': '1rem',
+			'--petal-look-phone-her-weight': '400'
 		});
 		expect(V.lookLine(V.DEFAULT_LOOK)).toBe('Josefin Sans 300/700 · 32');
 		expect(V.lookLine(V.DEFAULT_LOOK, 'phone')).toBe('Josefin Sans 300/700 · 32 · field 20');
@@ -218,8 +222,8 @@ describe('her sizes, per device', () => {
 	it('the defaults: a computer 18 · 400 · the look’s face, Petal 15, hers 15 · a phone 20 · 400, 16, 16', () => {
 		expect(V.VIBES_V).toBe(2);
 		expect(V.DEFAULT_SIZES).toEqual({
-			pc: { field: { font: null, size: 18, weight: 400 }, say: { font: null, size: 15 }, her: { font: null, size: 15 } },
-			phone: { field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 16 }, her: { font: null, size: 16 } }
+			pc: { field: { font: null, size: 18, weight: 400 }, say: { font: null, size: 15, weight: null }, her: { font: null, size: 15, weight: 400 } },
+			phone: { field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 16, weight: null }, her: { font: null, size: 16, weight: 400 } }
 		});
 		expect(V.LINE).toBe(1.625);
 		expect([V.SIZE_MIN, V.SIZE_MAX, V.SIZE_STEP]).toEqual([13, 24, 1]);
@@ -259,8 +263,8 @@ describe('her sizes, per device', () => {
 		v = V.patchSizes(v, 'pc', { field: { size: 19 } }, fonts);
 		v = V.patchSizes(v, 'phone', { say: { size: 17 }, her: { size: 18 } }, fonts);
 		let look = V.currentLook(v);
-		expect(look.sizes.pc).toEqual({ field: { font: null, size: 19, weight: 400 }, say: { font: null, size: 15 }, her: { font: null, size: 15 } });
-		expect(look.sizes.phone).toEqual({ field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 17 }, her: { font: null, size: 18 } });
+		expect(look.sizes.pc).toEqual({ field: { font: null, size: 19, weight: 400 }, say: { font: null, size: 15, weight: null }, her: { font: null, size: 15, weight: 400 } });
+		expect(look.sizes.phone).toEqual({ field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 17, weight: null }, her: { font: null, size: 18, weight: 400 } });
 		v = V.patchSizes(v, 'pc', { field: { font: 'Inter', weight: 900 } }, fonts);
 		look = V.currentLook(v);
 		expect(look.sizes.pc.field).toEqual({ font: 'Inter', size: 19, weight: 900 }); // Inter's range reaches 900
@@ -371,10 +375,10 @@ describe('Petal’s face and her bubbles’ face, per device', () => {
 		v = V.patchSizes(v, 'pc', { say: { font: 'Inter' } }, fonts);
 		v = V.patchSizes(v, 'phone', { her: { font: 'Petal Josefin' } }, fonts);
 		let look = V.currentLook(v);
-		expect(look.sizes.pc.say).toEqual({ font: 'Inter', size: 15 });
-		expect(look.sizes.pc.her).toEqual({ font: null, size: 15 });
-		expect(look.sizes.phone.her).toEqual({ font: 'Petal Josefin', size: 16 });
-		expect(look.sizes.phone.say).toEqual({ font: null, size: 16 });
+		expect(look.sizes.pc.say).toEqual({ font: 'Inter', size: 15, weight: null });
+		expect(look.sizes.pc.her).toEqual({ font: null, size: 15, weight: 400 });
+		expect(look.sizes.phone.her).toEqual({ font: 'Petal Josefin', size: 16, weight: 400 });
+		expect(look.sizes.phone.say).toEqual({ font: null, size: 16, weight: null });
 		expect(V.faceOf(look, look.sizes.pc, 'say')).toBe('Inter');
 		expect(V.faceOf(look, look.sizes.pc, 'her')).toBe('Josefin Sans'); // the look's
 		expect(V.faceOf(look, look.sizes.phone, 'her')).toBe('Petal Josefin');
@@ -387,10 +391,10 @@ describe('Petal’s face and her bubbles’ face, per device', () => {
 		expect(V.facesOf(look).sort()).toEqual(['Inter', 'Josefin Sans', 'Petal Josefin']);
 		// sizes and faces move apart: a size step keeps the face, a face keeps the size
 		v = V.patchSizes(v, 'pc', { say: { size: 17 } }, fonts);
-		expect(V.currentLook(v).sizes.pc.say).toEqual({ font: 'Inter', size: 17 });
+		expect(V.currentLook(v).sizes.pc.say).toEqual({ font: 'Inter', size: 17, weight: null });
 		v = V.patchSizes(v, 'pc', { say: { font: null } }, fonts);
 		look = V.currentLook(v);
-		expect(look.sizes.pc.say).toEqual({ font: null, size: 17 });
+		expect(look.sizes.pc.say).toEqual({ font: null, size: 17, weight: null });
 		expect(V.lookVars(look, fonts)['--petal-look-pc-say-face']).toBe('');
 		// the look's own face moves every part that follows it, never one that wears its own
 		v = V.patchLook(v, { font: 'Inter' }, fonts);
@@ -401,19 +405,23 @@ describe('Petal’s face and her bubbles’ face, per device', () => {
 	it('a face that isn’t here keeps its name and wears Inter · a hand edit can’t break the page', () => {
 		const v = V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [{ id: 'a', sizes: { pc: { say: { font: 'Jost', size: 16 }, her: { font: 42, size: 'big' } } } }] } }, fonts);
 		const look = V.currentLook(v);
-		expect(look.sizes.pc.say).toEqual({ font: 'Jost', size: 16 });
-		expect(look.sizes.pc.her).toEqual({ font: null, size: 15 });
+		expect(look.sizes.pc.say).toEqual({ font: 'Jost', size: 16, weight: null });
+		expect(look.sizes.pc.her).toEqual({ font: null, size: 15, weight: 400 });
 		expect(V.lookVars(look, fonts)['--petal-look-pc-say-face']).toBe('"Inter"');
 	});
 	it('every face a look wears is loaded on the page, and every property it writes is one the page can clear', () => {
 		const live = read('src/lib/utils/petal-vibes-live.ts');
 		expect(live).toContain('for (const name of facesOf(look))');
-		for (const k of ['say-face', 'her-face']) expect(live).toContain(`'${k}'`);
+		for (const k of ['say-face', 'her-face', 'say-weight', 'her-weight']) expect(live).toContain(`'${k}'`);
 		const keys = Object.keys(V.lookVars(V.DEFAULT_LOOK, fonts));
 		const listed = [
 			'--petal-look-font', '--petal-look-w-normal', '--petal-look-w-bold', '--petal-look-pic', '--petal-look-whisper-ink',
 			'--petal-look-whisper', '--petal-look-say-ink', '--petal-look-her-ink',
-			...V.DEVICES.flatMap((d) => ['field-face', 'field-size', 'field-weight', 'say-face', 'say-size', 'her-face', 'her-size'].map((k) => `--petal-look-${d}-${k}`))
+			...V.DEVICES.flatMap((d) =>
+				['field-face', 'field-size', 'field-weight', 'say-face', 'say-size', 'say-weight', 'her-face', 'her-size', 'her-weight'].map(
+					(k) => `--petal-look-${d}-${k}`
+				)
+			)
 		];
 		expect(keys.sort()).toEqual([...listed].sort());
 	});
@@ -436,12 +444,172 @@ describe('Petal’s face and her bubbles’ face, per device', () => {
 		const look = V.currentLook(v);
 		expect(v.v).toBe(2);
 		expect(look.sizes).toEqual({
-			pc: { field: { font: 'Inter', size: 19, weight: 500 }, say: { font: null, size: 16 }, her: { font: null, size: 17 } },
-			phone: { field: { font: null, size: 21, weight: 400 }, say: { font: null, size: 16 }, her: { font: null, size: 16 } }
+			pc: { field: { font: 'Inter', size: 19, weight: 500 }, say: { font: null, size: 16, weight: null }, her: { font: null, size: 17, weight: 400 } },
+			phone: { field: { font: null, size: 21, weight: 400 }, say: { font: null, size: 16, weight: null }, her: { font: null, size: 16, weight: 400 } }
 		});
 		expect({ ...look, sizes: undefined }).toEqual({ ...before.looks[0], sizes: undefined });
 		const vars = V.lookVars(look, fonts);
 		for (const d of V.DEVICES) for (const k of ['say-face', 'her-face']) expect(vars[`--petal-look-${d}-${k}`]).toBe('');
 		expect(vars['--petal-look-font']).toBe('"Petal Josefin"');
+	});
+});
+
+// 🧪 A-VIBES-d (dec 25) · a weight for each voice: Petal's replies and her bubbles each their own weight per device
+// (her bubbles were drawn at a fixed 400 while Petal wore the look's 300, so her words read thicker at every size) ·
+// null is the look's normal (one step of it moves every part that follows it), a number the part's own, inside its
+// face's range · Petal starts as the look's, her bubbles at their old 400 · bold stays the look's · read without loss
+describe('a weight for each voice, per device', () => {
+	const look0 = (v: ReturnType<typeof V.vibesOf>) => V.currentLook(v);
+	it('starts: Petal the look’s normal (null), her bubbles their old 400 · the skin maps both, bold the look’s', () => {
+		expect(V.HER_WEIGHT).toBe(400);
+		for (const d of V.DEVICES) {
+			expect(V.DEFAULT_SIZES[d].say.weight).toBeNull();
+			expect(V.DEFAULT_SIZES[d].her.weight).toBe(400);
+			expect(V.followsNormal(V.DEFAULT_SIZES[d], 'say')).toBe(true);
+			expect(V.followsNormal(V.DEFAULT_SIZES[d], 'her')).toBe(false);
+			expect(V.followsNormal(V.DEFAULT_SIZES[d], 'field')).toBe(false); // her field always holds its own number
+			expect(V.weightOf(V.DEFAULT_LOOK, V.DEFAULT_SIZES[d], 'say', fonts)).toBe(300);
+			expect(V.weightOf(V.DEFAULT_LOOK, V.DEFAULT_SIZES[d], 'her', fonts)).toBe(400);
+		}
+		const tokens = read('static/static/petal/tokens.css');
+		expect(tokens).toContain('--petal-say-weight: var(--petal-look-pc-say-weight, var(--petal-w-normal))');
+		expect(tokens).toContain('--petal-her-weight: var(--petal-look-pc-her-weight, 400)');
+		expect(tokens).not.toMatch(/--petal-her-weight:\s*400;/); // no fixed weight left for her bubbles
+		const phone = tokens.slice(tokens.indexOf('@media (pointer: coarse)'));
+		expect(phone).toContain('--petal-say-weight: var(--petal-look-phone-say-weight, var(--petal-w-normal))');
+		expect(phone).toContain('--petal-her-weight: var(--petal-look-phone-her-weight, 400)');
+		const look = read('static/static/petal/look.css');
+		const say = look.slice(look.indexOf('html.petal [data-petal-say] [data-petal-name-line],'));
+		expect(say.slice(0, 500)).toContain('font-weight: var(--petal-say-weight, var(--petal-w-normal))');
+		expect(say.slice(0, 900)).toMatch(/:where\(strong, b, h1, h2, h3, h4, h5, h6, th, dt\)[\s\S]*?font-weight: var\(--petal-w-bold\)/);
+		const her = look.slice(look.indexOf('html.petal .chat-user .markdown-prose {'));
+		expect(her.slice(0, 900)).toContain('font-weight: var(--petal-her-weight);');
+		expect(her.slice(0, 1200)).toMatch(/\.chat-user \.markdown-prose :where\(strong, b, h1, h2, h3, h4, h5, h6\) \{\s*font-weight: var\(--petal-w-bold\)/);
+	});
+	it('her saved looks read without loss: today’s look unchanged (Petal 300 · hers 400), every other field kept', () => {
+		const before = {
+			v: 2,
+			on: 'b',
+			looks: [
+				{
+					id: 'b', name: 'before', font: 'Petal Josefin', normal: 300, bold: 700, pic: 34, whisper: { ink: '#ffffff', strength: 0.7 }, voice: null,
+					sizes: {
+						pc: { field: { font: null, size: 18, weight: 400 }, say: { font: null, size: 15 }, her: { font: 'Inter', size: 15 } },
+						phone: { field: { font: null, size: 20, weight: 400 }, say: { font: 'Inter', size: 16 }, her: { font: null, size: 16 } }
+					},
+					inks: { say: '#ffffff', her: '#ffffff' }
+				}
+			]
+		};
+		const look = look0(V.vibesOf({ petalVibes: before }, fonts));
+		for (const d of V.DEVICES) {
+			expect(look.sizes[d].say.weight).toBeNull();
+			expect(look.sizes[d].her.weight).toBe(400);
+			const b = before.looks[0].sizes[d];
+			expect(look.sizes[d].field).toEqual(b.field);
+			expect([look.sizes[d].say.font, look.sizes[d].say.size, look.sizes[d].her.font, look.sizes[d].her.size]).toEqual([
+				b.say.font, b.say.size, b.her.font, b.her.size
+			]);
+		}
+		expect({ ...look, sizes: undefined }).toEqual({ ...before.looks[0], sizes: undefined });
+		const vars = V.lookVars(look, fonts);
+		for (const d of V.DEVICES) {
+			expect(vars[`--petal-look-${d}-say-weight`]).toBe('300'); // the look's normal, as the skin drew it before
+			expect(vars[`--petal-look-${d}-her-weight`]).toBe('400'); // her bubbles' old fixed weight
+		}
+		// a v1 look too (no sizes at all)
+		const v1 = look0(V.vibesOf({ petalVibes: { v: 1, on: 'a', looks: [{ id: 'a', font: 'Inter', normal: 450, bold: 800 }] } }, fonts));
+		expect(V.lookVars(v1, fonts)['--petal-look-pc-say-weight']).toBe('450');
+		expect(V.lookVars(v1, fonts)['--petal-look-phone-her-weight']).toBe('400');
+	});
+	it('each part’s weight on one device, the other device kept · a step from the look’s gives the part its own', () => {
+		let v = V.vibesOf({}, fonts);
+		let look = look0(v);
+		// a step from the look's normal (300): the part's own 350, the way the heart's + writes it
+		const up = V.stepWeight(V.weightOf(look, look.sizes.pc, 'say', fonts), 1, V.rangeOf(fonts, V.faceOf(look, look.sizes.pc, 'say')));
+		expect(up).toBe(350);
+		v = V.patchSizes(v, 'pc', { say: { weight: up } }, fonts);
+		v = V.patchSizes(v, 'phone', { her: { weight: 350 } }, fonts);
+		look = look0(v);
+		expect(look.sizes.pc.say).toEqual({ font: null, size: 15, weight: 350 });
+		expect(look.sizes.phone.say).toEqual({ font: null, size: 16, weight: null });
+		expect(look.sizes.phone.her).toEqual({ font: null, size: 16, weight: 350 });
+		expect(look.sizes.pc.her).toEqual({ font: null, size: 15, weight: 400 });
+		const vars = V.lookVars(look, fonts);
+		expect([vars['--petal-look-pc-say-weight'], vars['--petal-look-phone-say-weight']]).toEqual(['350', '300']);
+		expect([vars['--petal-look-pc-her-weight'], vars['--petal-look-phone-her-weight']]).toEqual(['400', '350']);
+		// sizes, faces and weights move apart
+		v = V.patchSizes(v, 'pc', { say: { size: 18, font: 'Inter' } }, fonts);
+		expect(look0(v).sizes.pc.say).toEqual({ font: 'Inter', size: 18, weight: 350 });
+		// a step landing on the look's normal stays her number: only the chip follows the look again
+		v = V.patchSizes(v, 'pc', { say: { weight: 300 } }, fonts);
+		expect(look0(v).sizes.pc.say.weight).toBe(300);
+		expect(V.followsNormal(look0(v).sizes.pc, 'say')).toBe(false);
+		v = V.patchSizes(v, 'pc', { say: { weight: null } }, fonts);
+		expect(look0(v).sizes.pc.say.weight).toBeNull();
+		expect(V.followsNormal(look0(v).sizes.pc, 'say')).toBe(true);
+	});
+	it('the look’s normal moves every part that follows it, never one with its own number', () => {
+		let v = V.patchSizes(V.vibesOf({}, fonts), 'pc', { her: { weight: null } }, fonts); // her bubbles follow the look on the computer
+		v = V.patchSizes(v, 'phone', { say: { weight: 450 } }, fonts); // Petal her own on the phone
+		v = V.patchLook(v, { normal: 350 }, fonts);
+		const look = look0(v);
+		expect(look.normal).toBe(350);
+		const vars = V.lookVars(look, fonts);
+		expect(vars['--petal-look-pc-say-weight']).toBe('350'); // follows
+		expect(vars['--petal-look-pc-her-weight']).toBe('350'); // follows (her chip)
+		expect(vars['--petal-look-phone-say-weight']).toBe('450'); // her own
+		expect(vars['--petal-look-phone-her-weight']).toBe('400'); // her own (the old 400)
+		expect(look.sizes.pc.say.weight).toBeNull();
+		expect(look.sizes.pc.her.weight).toBeNull();
+	});
+	it('clamped to the part’s face range (Josefin 100–700, Inter 100–900), bold untouched', () => {
+		let v = V.vibesOf({}, fonts);
+		v = V.patchSizes(v, 'pc', { say: { weight: 900 }, her: { weight: 20 } }, fonts);
+		let look = look0(v);
+		expect([look.sizes.pc.say.weight, look.sizes.pc.her.weight]).toEqual([700, 100]);
+		expect(V.stepWeight(700, 1, V.rangeOf(fonts, V.faceOf(look, look.sizes.pc, 'say')))).toBe(700); // its top
+		expect(V.stepWeight(100, -1, V.rangeOf(fonts, V.faceOf(look, look.sizes.pc, 'her')))).toBe(100); // its floor
+		// Petal in Inter: up to 900 · back in the look's face (Josefin): 700 again
+		v = V.patchSizes(v, 'pc', { say: { font: 'Inter', weight: 900 } }, fonts);
+		expect(look0(v).sizes.pc.say).toEqual({ font: 'Inter', size: 15, weight: 900 });
+		expect(V.lookVars(look0(v), fonts)['--petal-look-pc-say-weight']).toBe('900');
+		v = V.patchSizes(v, 'pc', { say: { font: null } }, fonts);
+		expect(look0(v).sizes.pc.say.weight).toBe(700);
+		// a part that follows the look reads the look's normal inside its own face: the look in Inter at 800, Petal
+		// wearing Josefin reads 700 there, her bubbles in the look's Inter 800
+		v = V.patchLook(V.vibesOf({}, fonts), { font: 'Inter', normal: 800 }, fonts);
+		v = V.patchSizes(v, 'pc', { say: { font: 'Josefin Sans' }, her: { weight: null } }, fonts);
+		look = look0(v);
+		expect(V.weightOf(look, look.sizes.pc, 'say', fonts)).toBe(700);
+		expect(V.weightOf(look, look.sizes.pc, 'her', fonts)).toBe(800);
+		expect(V.lookVars(look, fonts)['--petal-look-pc-say-weight']).toBe('700');
+		expect(V.lookVars(look, fonts)['--petal-look-w-bold']).toBe('700'); // bold stays the look's (Inter's list bold)
+		expect(look.bold).toBe(700);
+	});
+	it('a hand edit can’t break the page: her null kept (the look’s), anything else reads as the part’s start', () => {
+		const v = V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [{ id: 'a', sizes: {
+			pc: { say: { weight: 'heavy' }, her: { weight: null } },
+			phone: { say: { weight: Number.NaN }, her: { weight: '500' } }
+		} }] } }, fonts);
+		const look = look0(v);
+		expect(look.sizes.pc.say.weight).toBeNull();
+		expect(look.sizes.pc.her.weight).toBeNull(); // she chose the look's for her bubbles: kept
+		expect(look.sizes.phone.say.weight).toBeNull();
+		expect(look.sizes.phone.her.weight).toBe(400);
+		expect(V.weightOf(look, look.sizes.pc, 'her', fonts)).toBe(300);
+	});
+	it('a new look copies her weights (nothing shared) · the heart writes them where they’re seen', () => {
+		let v = V.patchSizes(V.vibesOf({}, fonts), 'pc', { her: { weight: 350 } }, fonts);
+		v = V.addLook(v);
+		v = V.patchSizes(v, 'pc', { her: { weight: 250 } }, fonts);
+		expect(v.looks.map((l) => l.sizes.pc.her.weight)).toEqual([350, 250]);
+		expect(V.DEFAULT_SIZES.pc.her.weight).toBe(400);
+		const heart = read('src/lib/components/chat/MessageInput/PetalVibes.svelte');
+		expect(heart).toContain('data-petal-weight-follow={w.key}');
+		expect(heart).toContain('data-petal-step-up={`${w.key}-weight`}');
+		expect(heart).toContain('--s-weight: ${sayWeight}');
+		expect(heart).toContain('--s-weight: ${herWeight}');
+		expect(heart).not.toMatch(/--s-weight: 400/); // no fixed sample weight left
 	});
 });

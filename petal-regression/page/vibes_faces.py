@@ -123,7 +123,7 @@ async def two_new_rows(p):
     ui = await account(p, lambda u: (look0(u).get('sizes') or {}).get(d, {}).get('her', {}).get('font') == 'Petal Josefin',
                        'her faces in her account')
     sz = look0(ui)['sizes']
-    assert sz[d]['say'] == {'font': 'Inter', 'size': 16 if d == 'phone' else 15} and sz[d]['her']['font'] == 'Petal Josefin', sz[d]
+    assert sz[d]['say'] == {'font': 'Inter', 'size': 16 if d == 'phone' else 15, 'weight': None} and sz[d]['her']['font'] == 'Petal Josefin', sz[d]
     assert sz[od]['say']['font'] is None and sz[od]['her']['font'] is None, f"the other device's untouched: {sz[od]}"
     assert (ui.get('petalVibes') or {}).get('v') == 2
     # the look's again, in one tap each
@@ -192,8 +192,10 @@ async def old_looks_read_whole(p):
         for key in ('name', 'font', 'normal', 'bold', 'pic', 'whisper', 'voice', 'inks'):
             assert prod[key] == before['looks'][1][key], f'{key}: {prod[key]!r} vs {before["looks"][1][key]!r}'
         assert prod['sizes'] == {
-            'pc': {'field': {'font': 'Petal Josefin', 'size': 19, 'weight': 500}, 'say': {'font': None, 'size': 16}, 'her': {'font': None, 'size': 18}},
-            'phone': {'field': {'font': None, 'size': 21, 'weight': 400}, 'say': {'font': None, 'size': 17}, 'her': {'font': None, 'size': 16}}}, prod['sizes']
+            'pc': {'field': {'font': 'Petal Josefin', 'size': 19, 'weight': 500}, 'say': {'font': None, 'size': 16, 'weight': None},
+                   'her': {'font': None, 'size': 18, 'weight': 400}},
+            'phone': {'field': {'font': None, 'size': 21, 'weight': 400}, 'say': {'font': None, 'size': 17, 'weight': None},
+                      'her': {'font': None, 'size': 16, 'weight': 400}}}, prod['sizes']  # A-VIBES-d · weights at their start
         assert [x['id'] for x in ui['petalVibes']['looks']] == ['petal', 'prod'] and ui['petalVibes']['v'] == 2, 'both looks kept, v2'
         return "production days worn as saved (Inter · field Petal Josefin 19 · 16/17) · both rows on the look's · a tap writes it back whole"
     finally:

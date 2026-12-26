@@ -22,6 +22,12 @@
 //  · A-VIBES-c (lily dec 24: she took her field's font row for the look's): Petal's replies and her bubbles each have
 //    a face of their own too, per device, like her field: null is the look's (where every one of them starts), so a
 //    look saved before reads whole, each part still in the look's face · v stays 2 (the new fields are additive)
+//  · A-VIBES-d (lily dec 25: her bubbles were drawn at a fixed 400 while Petal wore the look's 300, so her words read
+//    thicker than Petal's at every size, and nothing could tune it): Petal's replies and her bubbles each have a
+//    weight of their own too, per device · null is the look's normal (so one change of the look's normal moves every
+//    part that follows it) · a number is the part's own, inside its face's range · bold stays at the look's bold ·
+//    read without loss: Petal starts as the look's (as she always was), her bubbles at 400 (their old fixed weight),
+//    so nothing changes until she taps · v stays 2 (additive again)
 //
 // this file holds the pure pieces (tested in petal-regression/unit/vibes.test.ts) · petal-vibes-live.ts wears them
 
@@ -40,11 +46,11 @@ export type FontEntry = {
 export type Whisper = { ink: string; strength: number };
 export type Device = 'pc' | 'phone';
 /** her field: its face (null: the look's own), its size and weight · Petal's replies and her bubbles: their faces
- *  (null: the look's own, A-VIBES-c) and sizes */
+ *  (null: the look's own, A-VIBES-c), sizes and weights (null: the look's normal, A-VIBES-d) */
 export type DeviceSizes = {
 	field: { font: string | null; size: number; weight: number };
-	say: { font: string | null; size: number };
-	her: { font: string | null; size: number };
+	say: { font: string | null; size: number; weight: number | null };
+	her: { font: string | null; size: number; weight: number | null };
 };
 /** the parts of her chat a device sizes: her field, Petal's replies, her bubbles */
 export type Part = 'field' | 'say' | 'her';
@@ -112,10 +118,22 @@ export const SHIPPED_FONTS: FontEntry[] = [
 	}
 ];
 
-/** her sizes on first boot (tokens.css carries the same numbers) · her field bigger than her bubbles: her eye */
+/** her bubbles' weight before they had one of their own (tokens.css --petal-her-weight): where a saved look starts */
+export const HER_WEIGHT = 400;
+
+/** her sizes on first boot (tokens.css carries the same numbers) · her field bigger than her bubbles: her eye ·
+ *  Petal's weight the look's normal (null), her bubbles' their old 400 (A-VIBES-d: nothing changes until she taps) */
 export const DEFAULT_SIZES: Sizes = {
-	pc: { field: { font: null, size: 18, weight: 400 }, say: { font: null, size: 15 }, her: { font: null, size: 15 } },
-	phone: { field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 16 }, her: { font: null, size: 16 } }
+	pc: {
+		field: { font: null, size: 18, weight: 400 },
+		say: { font: null, size: 15, weight: null },
+		her: { font: null, size: 15, weight: HER_WEIGHT }
+	},
+	phone: {
+		field: { font: null, size: 20, weight: 400 },
+		say: { font: null, size: 16, weight: null },
+		her: { font: null, size: 16, weight: HER_WEIGHT }
+	}
 };
 export const DEFAULT_INKS: Inks = { say: '#ffffff', her: '#ffffff' };
 const freshSizes = (): Sizes => JSON.parse(JSON.stringify(DEFAULT_SIZES));
@@ -273,20 +291,45 @@ export const fieldFaceOf = (look: Pick<Look, 'font'>, d: Pick<DeviceSizes, 'fiel
 /** any part's face on a device (her field, Petal's replies, her bubbles): its own, or the look's when it follows it */
 export const faceOf = (look: Pick<Look, 'font'>, d: Partial<DeviceSizes>, part: Part): string => d[part]?.font ?? look.font;
 
-/** her sizes as she saved them, made whole (each device, each part): a v1 look gains the defaults */
+/** Petal's replies or her bubbles follow the look's normal on this device (their weight is null) · her field always
+ *  holds a number of its own */
+export const followsNormal = (d: Partial<DeviceSizes>, part: Part): boolean =>
+	part !== 'field' && (d[part] as { weight?: number | null } | undefined)?.weight == null;
+
+/** any part's weight on a device, as the page draws it: its own number, or the look's normal when it follows it,
+ *  always inside that part's face's range (a look's 800 in Inter reads 700 where a part wears Josefin) */
+export const weightOf = (look: Pick<Look, 'font' | 'normal'>, d: Partial<DeviceSizes>, part: Part, fonts: FontEntry[]): number => {
+	const own = (d[part] as { weight?: number | null } | undefined)?.weight;
+	return clampWeight(typeof own === 'number' ? own : look.normal, rangeOf(fonts, faceOf(look, d, part)));
+};
+
+/** her sizes as she saved them, made whole (each device, each part): a v1 look gains the defaults · a part's weight
+ *  (A-VIBES-d): a number is kept inside its face's range, null is the look's normal, none saved is the part's start
+ *  (Petal the look's, her bubbles 400) */
 export function sanitizeSizes(raw: unknown, fonts: FontEntry[], lookFont: string): Sizes {
 	const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
 	const out = freshSizes();
+	const obj = (x: unknown) => (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
 	for (const d of DEVICES) {
 		const def = DEFAULT_SIZES[d];
-		const dv = (o[d] && typeof o[d] === 'object' ? o[d] : {}) as Record<string, Record<string, unknown> | undefined>;
-		const f = (dv.field && typeof dv.field === 'object' ? dv.field : {}) as Record<string, unknown>;
+		const dv = obj(o[d]);
+		const f = obj(dv.field);
 		const font = str(f.font, 80);
 		const range = rangeOf(fonts, font ?? lookFont);
+		const part = (p: 'say' | 'her') => {
+			const r = obj(dv[p]);
+			const face = str(r.font, 80);
+			const w = r.weight === null ? null : num(r.weight) ?? def[p].weight;
+			return {
+				font: face,
+				size: clampSize(num(r.size) ?? def[p].size, def[p].size),
+				weight: w === null ? null : clampWeight(w, rangeOf(fonts, face ?? lookFont))
+			};
+		};
 		out[d] = {
 			field: { font, size: clampSize(num(f.size) ?? def.field.size, def.field.size), weight: clampWeight(num(f.weight) ?? def.field.weight, range) },
-			say: { font: str(dv.say?.font, 80), size: clampSize(num(dv.say?.size) ?? def.say.size, def.say.size) },
-			her: { font: str(dv.her?.font, 80), size: clampSize(num(dv.her?.size) ?? def.her.size, def.her.size) }
+			say: part('say'),
+			her: part('her')
 		};
 	}
 	return out;
@@ -402,8 +445,8 @@ export function patchLook(v: Vibes, patch: Partial<Omit<Look, 'id' | 'whisper'>>
 	return { ...v, looks: v.looks.map((l) => (l.id === cur.id ? look : l)) };
 }
 
-/** her sizes on one device changed (her field's face, size, weight · Petal's face and size · hers), kept inside their
- *  ranges · a face of null follows the look's again */
+/** her sizes on one device changed (her field's face, size, weight · Petal's face, size and weight · hers), kept
+ *  inside their ranges · a face of null follows the look's again, a weight of null the look's normal */
 export function patchSizes(
 	v: Vibes,
 	d: Device,
@@ -461,7 +504,9 @@ export function lookVars(look: Look, fonts: FontEntry[]): Record<string, string>
 
 const rem = (px: number) => `${px / 16}rem`;
 /** each device's sizes, as the skin reads them (tokens.css picks this device's by her pointer) · a part that follows
- *  the look writes no face of its own ('' = not set: the look's face) · her field, Petal's replies, her bubbles */
+ *  the look writes no face of its own ('' = not set: the look's face) · every part writes the weight it is drawn at
+ *  (A-VIBES-d: one that follows the look's normal writes that normal, inside its own face's range, so a step of the
+ *  look's normal moves it at once) · her field, Petal's replies, her bubbles */
 export function sizeVars(look: Look, fonts: FontEntry[]): Record<string, string> {
 	const out: Record<string, string> = {};
 	const sizes = look.sizes ?? DEFAULT_SIZES;
@@ -469,14 +514,15 @@ export function sizeVars(look: Look, fonts: FontEntry[]): Record<string, string>
 		font ? `"${(fontOf(fonts, font)?.name ?? FALLBACK_FONT).replace(/["\\]/g, '')}"` : '';
 	for (const d of DEVICES) {
 		const ds = sizes[d] ?? DEFAULT_SIZES[d];
-		const face = fieldFaceOf(look, ds);
 		out[`--petal-look-${d}-field-face`] = own(ds.field.font);
 		out[`--petal-look-${d}-field-size`] = rem(clampSize(ds.field.size));
-		out[`--petal-look-${d}-field-weight`] = String(clampWeight(ds.field.weight, rangeOf(fonts, face)));
+		out[`--petal-look-${d}-field-weight`] = String(weightOf(look, ds, 'field', fonts));
 		out[`--petal-look-${d}-say-face`] = own(ds.say?.font);
 		out[`--petal-look-${d}-say-size`] = rem(clampSize(ds.say.size));
+		out[`--petal-look-${d}-say-weight`] = String(weightOf(look, ds, 'say', fonts));
 		out[`--petal-look-${d}-her-face`] = own(ds.her?.font);
 		out[`--petal-look-${d}-her-size`] = rem(clampSize(ds.her.size));
+		out[`--petal-look-${d}-her-weight`] = String(weightOf(look, ds, 'her', fonts));
 	}
 	return out;
 }

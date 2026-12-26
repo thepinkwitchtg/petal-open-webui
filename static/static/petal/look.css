@@ -1,11 +1,15 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · her look  ·  v0.3 (A-VIBES, lily dec 24)
+   🌸 petal · her look  ·  v0.4 (A-VIBES, lily dec 24)
    v0.2 · A-VIBES-b: her sizes per device (her field its own face,
    size and weight · Petal's replies and her bubbles their own
    sizes, lined at 1.625) · the inks of Petal's words and hers
    v0.3 · A-VIBES-c: Petal's whole message and her bubbles each
    wear their own face on this device (the look's until she
    chooses one in vibes, like her field)
+   v0.4 · A-VIBES-d: Petal's whole message and her bubbles each
+   wear their own weight on this device (Petal the look's normal,
+   her bubbles their old 400, until she steps them in vibes) ·
+   bold stays at the look's bold
    the 0.14.3 update moved her look (titles bigger, greys dimmer,
    her picture shrank). she fitted it live in the console; here it
    is Petal's own, on tokens (tokens.css · her look), so upstream
@@ -148,20 +152,21 @@ html.petal
 	font-family: var(--petal-field-face), 'Inter', var(--font-emoji), sans-serif !important;
 }
 
-/* her weights: thin normal, strong bold (the contrast is part of her identity work) */
+/* her weights: thin normal, strong bold (the contrast is part of her identity work) · Petal's normal is her own on this
+   device when she set one (A-VIBES-d), the look's otherwise · bold stays at the look's bold */
 html.petal [data-petal-say] [data-petal-name-line],
 html.petal [data-petal-say] [data-petal-name-line] *,
 html.petal [data-petal-say] .markdown-prose,
 html.petal [data-petal-say] .markdown-prose :where(p, li, ol, ul, dd, td, blockquote, a, em, i, del, s, sub, sup, small, mark, u) {
-	font-weight: var(--petal-w-normal);
+	font-weight: var(--petal-say-weight, var(--petal-w-normal));
 }
 html.petal [data-petal-say] .markdown-prose :where(strong, b, h1, h2, h3, h4, h5, h6, th, dt),
 html.petal [data-petal-say] .markdown-prose :where(strong, b) * {
 	font-weight: var(--petal-w-bold);
 }
 
-/* ── 8 · her bubbles: their face (the look's, or their own) at their own size on this device, lined at 1.625, in
-   her ink, bold at the look's bold ─ */
+/* ── 8 · her bubbles: their face (the look's, or their own) at their own size and weight on this device (400 until
+   she sets one, A-VIBES-d), lined at 1.625, in her ink, bold at the look's bold ─ */
 html.petal .chat-user .markdown-prose {
 	--tw-prose-body: var(--petal-her-ink);
 	--tw-prose-invert-body: var(--petal-her-ink);
