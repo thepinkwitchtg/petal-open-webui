@@ -9,7 +9,13 @@
 	import { resolveLocalizedModelName } from '$lib/utils/localizedContent';
 	import equal from 'fast-deep-equal';
 	import { getChatContext } from '$lib/components/chat/context';
-	const { models } = getChatContext();
+	import { isLocal, pickable, NOWHERE } from '$lib/utils/petal-cloud';
+	import { readable } from 'svelte/store';
+
+	const { models, petalCloud } = getChatContext();
+	// ☁️ A-CLOUD · where this picker stands: a cloud model is offered only in a cloud room (`cloudOk` names it for a
+	// picker that isn't a chat's: a folder's own defaults)
+	const here = petalCloud ?? readable(NOWHERE);
 
 	const i18n = getContext('i18n');
 
@@ -23,6 +29,14 @@
 	export let className = undefined;
 	export let placement: 'top' | 'bottom' | 'auto' = 'bottom';
 	export let align: 'start' | 'end' = 'start';
+	export let cloudOk: boolean | null = null;
+
+	$: pickHere = cloudOk === null ? $here : { ...NOWHERE, room: cloudOk };
+	$: offered = pickable($models ?? [], pickHere);
+	// a cloud model is never anyone's default
+	$: canSetDefault =
+		showSetDefault &&
+		selectedModels.every((id) => !id || isLocal(($models ?? []).find((m) => m.id === id)));
 
 	let compareModels = selectedModels.length > 1;
 	let selector;
@@ -52,8 +66,12 @@
 	};
 
 	$: if (selectedModels.length > 0 && ($models ?? []).length > 0) {
+		// ☁️ A-CLOUD · a cloud model leaves the pick outside a room (never before the chat's folder is known)
+		const keep = (pickHere?.known === false ? ($models ?? []) : offered).map((m) => m.id);
 		const _selectedModels = selectedModels.map((model) =>
-			model.startsWith('agent:') || ($models ?? []).map((m) => m.id).includes(model) ? model : ''
+			(model.startsWith('agent:') && (pickHere?.room || pickHere?.known === false)) || keep.includes(model)
+				? model
+				: ''
 		);
 
 		if (!equal(_selectedModels, selectedModels)) {
@@ -87,7 +105,7 @@
 					bind:this={selector}
 					id="model"
 					placeholder={$i18n.t('Select a model')}
-					items={($models ?? []).map((model) => ({
+					items={offered.map((model) => ({
 						value: model.id,
 						label: resolveLocalizedModelName(model, $i18n.language),
 						model: model
@@ -97,7 +115,7 @@
 					{triggerClassName}
 					{placement}
 					{align}
-					{showSetDefault}
+					showSetDefault={canSetDefault}
 					onSetDefault={saveDefaultModel}
 					multipleEnabled={canCompare}
 					{disabled}

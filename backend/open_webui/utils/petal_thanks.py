@@ -350,9 +350,15 @@ async def _pick(request: Request, models: dict, wanted: str | None, user) -> str
 
         await get_all_models(request, user=user)
         models = dict(request.app.state.MODELS.items())
+    # ☁️ A-CLOUD · Petal's doors answer with a local model only: a cloud one is never picked here
+    from open_webui.utils import petal_cloud
+
+    sides = await petal_cloud.sides(models)
+    local = {m for m, (side, _) in sides.items() if side == 'local'}
+    visible = [m for m in visible if m in local]
     for prefs in ([wanted] if wanted else [], ui.get('models') or [], admin):
         for m in dict.fromkeys(p for p in prefs if isinstance(p, str)):
-            if m in models:
+            if m in models and m in local:
                 return m
     return visible[0] if visible else None
 

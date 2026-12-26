@@ -20,8 +20,9 @@
 	dayjs.extend(relativeTime);
 
 	import { onDestroy, onMount, tick, getContext, createEventDispatcher } from 'svelte';
-	import { writable } from 'svelte/store';
+	import { readable, writable } from 'svelte/store';
 	import type { Writable } from 'svelte/store';
+	import { isLocal, NOWHERE } from '$lib/utils/petal-cloud';
 
 	import { createPicker, getAuthToken } from '$lib/utils/google-drive-picker';
 	import { pickAndDownloadFiles } from '$lib/utils/onedrive-file-picker';
@@ -151,7 +152,9 @@
 	import { getChatContext } from '$lib/components/chat/context';
 	import { machineIdOf } from '$lib/utils/machines';
 
-	const { models, temporary, getCurrentDirectory } = getChatContext();
+	const { models, temporary, getCurrentDirectory, petalCloud } = getChatContext();
+	// ☁️ A-CLOUD · where this composer stands (a cloud model only in a cloud room)
+	const petalCloudHereOfChat = petalCloud ?? readable(NOWHERE);
 
 	const i18n: any = getContext('i18n');
 	export let selectedMachineId: Pick<Writable<string | null>, 'subscribe' | 'set'>;
@@ -1709,7 +1712,8 @@
 				} else if (data.type === 'model' && data.id) {
 					// Find the model from the store and set as @-selected model
 					const model = ($models ?? []).find((m) => m.id === data.id);
-					if (model) {
+					// ☁️ A-CLOUD · a cloud model dropped here answers only in a cloud room
+					if (model && (isLocal(model) || $petalCloudHereOfChat?.room)) {
 						atSelectedModel = model;
 					}
 					dragged = false;
@@ -2588,6 +2592,10 @@
 														if (selectedModelIds.length === 0 || !selectedModelIds.at(0)) {
 															return null;
 														}
+														// ☁️ A-CLOUD · a room's chat suggests nothing: no cloud reads the page's copy of it, Petal no cloud's words
+														if ($petalCloudHereOfChat?.room || $petalCloudHereOfChat?.touched) {
+															return null;
+														}
 
 														const res = await generateAutoCompletion(
 															getAccessToken(),
@@ -2596,7 +2604,8 @@
 															history?.currentId
 																? createMessagesList(history, history.currentId)
 																: null,
-															'general'
+															'general',
+															chatId || undefined
 														).catch((error) => {
 															console.log(error);
 

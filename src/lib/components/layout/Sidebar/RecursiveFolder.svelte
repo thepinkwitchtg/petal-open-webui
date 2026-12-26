@@ -12,6 +12,7 @@
 </script>
 
 <script>
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import { getAccessToken } from '$lib/stores/session';
 	import FolderTaskCount from '$lib/components/tasks/FolderTaskCount.svelte';
 	import { getContext, createEventDispatcher, onMount, onDestroy, tick } from 'svelte';
@@ -1032,6 +1033,10 @@
 										<div class="min-w-0 truncate">
 											{folders[folderId].name}
 										</div>
+										{#if isRoom(folders[folderId])}
+											<!-- ☁️ A-CLOUD · a cloud room, quietly -->
+											<span class="shrink-0 text-xs leading-none" data-petal-cloud-room title={$i18n.t('cloud room')}>☁️</span>
+										{/if}
 
 										{#if folders[folderId]?.machine_id}
 											<div

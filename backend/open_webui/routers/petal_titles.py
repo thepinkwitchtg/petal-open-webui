@@ -98,6 +98,10 @@ async def evolve_title(chat_id: str, form: EvolveForm, user=Depends(get_admin_us
 @router.post('/titles/chat/{chat_id}/now')
 async def title_now(request: Request, chat_id: str, user=Depends(get_admin_user)):
     chat = await _her_chat(chat_id, user)
+    from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · Petal never reads a room's chat for a title
+
+    if await petal_cloud.cloud_context(chat_id):
+        raise HTTPException(status_code=409, detail='📜 a cloud room ☁️: its titles are its own')
     out = await titles.ask_now(request.app, user, chat)
     if out.get('state') == 'busy':
         raise HTTPException(status_code=409, detail='📜 she is writing its title already')

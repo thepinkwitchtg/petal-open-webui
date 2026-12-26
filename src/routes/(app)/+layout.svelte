@@ -20,6 +20,7 @@
 	import { reportBattery } from '$lib/utils/petal-battery'; // 🔋 petal-live hears this device's battery (A19)
 	import PetalVeilMark from '$lib/components/petal/PetalVeilMark.svelte'; // 🌙 A50 · the open floor's mark, every page
 	import PetalTitles from '$lib/components/petal/PetalTitles.svelte'; // 📜 A53 · one chat's titles, one sheet
+	import PetalCloudAsk from '$lib/components/petal/PetalCloudAsk.svelte'; // ☁️ A-CLOUD · a move into a room asks
 	import { installWhisperQuote } from '$lib/utils/petal-whisper-quote'; // 💗 A54 · hush's quote wears her reply quotes' own
 	import { startVibes } from '$lib/utils/petal-vibes-live'; // 💅🏻 A-VIBES · her look, worn from her account
 
@@ -587,6 +588,7 @@
 
 				{#if loaded}
 					{#if $user?.role === 'admin'}<PetalVeilMark /><PetalTitles />{/if}
+					<PetalCloudAsk />
 					<main class="contents" inert={$mobile && $showSidebar}>
 						<div id="main-content" tabindex="-1" class="sr-only start-0 top-0"></div>
 						{#if routeHasTabs || usePageTabs}

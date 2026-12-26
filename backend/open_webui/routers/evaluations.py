@@ -361,6 +361,9 @@ async def create_feedback(
     user=Depends(get_verified_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    from open_webui.utils import petal_cloud
+
+    await petal_cloud.shelve_feedback(form_data)  # ☁️ A-CLOUD · none for a cloud's reply, a room's shelved
     feedback = await Feedbacks.insert_new_feedback(user_id=user.id, form_data=form_data, db=db)
     if not feedback:
         raise HTTPException(
@@ -399,6 +402,9 @@ async def update_feedback_by_id(
     user=Depends(get_verified_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    from open_webui.utils import petal_cloud
+
+    await petal_cloud.shelve_feedback(form_data)  # ☁️ A-CLOUD
     if user.role == 'admin':
         feedback = await Feedbacks.update_feedback_by_id(id=id, form_data=form_data, db=db)
     else:

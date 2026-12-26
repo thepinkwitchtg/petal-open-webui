@@ -5,6 +5,7 @@
 
 	import dayjs from '$lib/dayjs';
 	import { folders, settings, user } from '$lib/stores';
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import { isPinned, pins, refreshPins, togglePin } from '$lib/stores/pins';
 	import { getNoteById, updateNoteById, updateNoteFolderIdById } from '$lib/apis/notes';
 	import { refreshFolderChatLists } from '$lib/stores/chatList';
@@ -167,7 +168,7 @@
 			{#if showFolder && folder}
 				<span
 					class="hidden max-w-28 shrink-0 truncate text-[0.6875rem] text-base-400 @md:block dark:text-base-500"
-					>{folder.name}</span
+					>{folder.name}{#if isRoom(folder)}<span class="ms-1 leading-none" data-petal-cloud-room>☁️</span>{/if}</span
 				>
 			{/if}
 

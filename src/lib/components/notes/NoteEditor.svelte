@@ -26,6 +26,7 @@
 		WEBUI_NAME,
 		folders
 	} from '$lib/stores';
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import CommentsPanel, {
 		type CommentsRequest
 	} from '$lib/components/comments/CommentsPanel.svelte';
@@ -1588,6 +1589,7 @@ ${content}
 										<FolderIcon className="size-3.5 shrink-0" strokeWidth="2" />
 									{/if}
 									<span class="truncate">{folderName}</span>
+									{#if isRoom(noteFolder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 								</a>
 								<ChevronRight
 									className="mx-1 size-3.5 shrink-0 text-base-400 rtl:rotate-180 dark:text-base-500"

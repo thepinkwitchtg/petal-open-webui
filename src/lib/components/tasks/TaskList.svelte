@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import { user } from '$lib/stores';
+	import { folders, user } from '$lib/stores';
+	import { roomIn } from '$lib/utils/petal-cloud';
 	import type { Task, TaskChanges } from '$lib/apis/tasks';
 	import type { CustomStatus } from '$lib/utils/folders';
 	import { isOverdue, taskLabel } from '$lib/utils/tasks';
@@ -168,7 +169,7 @@
 						<div class="flex min-w-0 flex-1 items-center gap-2">
 							{#if !inFolder && task.folder}
 								<span class="shrink-0 text-xs text-base-400 dark:text-base-500"
-									>{task.folder.name}</span
+									>{task.folder.name}{#if roomIn($folders, task.folder_id)}<span class="ms-1 leading-none" data-petal-cloud-room>☁️</span>{/if}</span
 								>
 							{/if}
 							<span

@@ -2373,6 +2373,9 @@
 		try {
 			ps = pulseTake(b);
 		} catch (_) {}
+		// ☁️ A-CLOUD · a cloud room's chat (or one that ever held a cloud turn): no pin rides along, no pulse is kept ·
+		// the whispers themselves stay hers, written by local Petal as everywhere
+		if (window.__petalCloudRoom === true) return rawFetch(input, init);
 		try {
 			if (ids[0] && savedChat(chatId)) onSend(chatId, ids[0]);
 		} catch (_) {}

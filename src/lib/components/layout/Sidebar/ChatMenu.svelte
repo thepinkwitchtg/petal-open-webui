@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import { getAccessToken } from '$lib/stores/session';
 	import { toast } from 'svelte-sonner';
 	import { getContext, setContext, tick } from 'svelte';
@@ -363,6 +364,7 @@
 								</div>
 
 								<div class="truncate">{folder?.name ?? 'Folder'}</div>
+								{#if isRoom(folder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 							</button>
 						{/each}
 					</DropdownSub>

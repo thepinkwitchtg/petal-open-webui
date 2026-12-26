@@ -165,8 +165,13 @@ async def every_chat(user_id: str, db: Any = None) -> dict:
 
     out: dict = {}
     async with get_async_db_context(db) as session:
-        got = await session.execute(select(Chat.id, Chat.meta, Chat.current_message_id).filter(Chat.user_id == user_id))
-        for cid, meta, cur in got.all():
+        got = await session.execute(
+            select(Chat.id, Chat.meta, Chat.current_message_id, Chat.chat).filter(Chat.user_id == user_id)
+        )
+        for cid, meta, cur, blob in got.all():
+            # ☁️ A-CLOUD · a chat that ever held a cloud turn is never read here (the shared rule: no reader sees one)
+            if isinstance(blob, dict) and blob.get('petal_cloud_touched') is True:
+                continue
             if not (isinstance(meta, dict) and meta.get('internal') is True):
                 out[cid] = {'messages': {}, 'currentId': cur}
         ids = list(out)

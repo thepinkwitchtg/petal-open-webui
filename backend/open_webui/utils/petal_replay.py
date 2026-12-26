@@ -1114,6 +1114,10 @@ async def _one_run(app, run: Run) -> None:
         return
     try:
         url, key, api_config = await get_openai_connection(rec['url_idx'])
+        from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a replay never reaches a cloud
+
+        if not petal_cloud.is_loopback_url(url) or (api_config or {}).get('petal_cloud') is True:
+            raise PermissionError('☁️ a replay never reaches a cloud')
         headers, cookies = await _headers(url, key, api_config)
     except Exception as e:
         why = str(e) if isinstance(e, PermissionError) else f'its connection is gone ({type(e).__name__})'

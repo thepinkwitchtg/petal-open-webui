@@ -53,6 +53,7 @@ from open_webui.utils.access_control.files import (
 from open_webui.utils.artifacts import can_use_artifacts, delete_artifact
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.machines import machine_id_of
+from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a room's tick: hers alone
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -198,6 +199,7 @@ async def get_folders(
             unread_count=unread_counts.get(folder.id, 0),
             owner_name=owner_names.get(folder.user_id, 'Unknown') if folder.id in permissions else None,
             write_access=folder.user_id == user.id or permissions[folder.id] == 'write',
+            petal_cloud=petal_cloud.list_shape(folder.data),  # ☁️ A-CLOUD
         )
         for folder in folder_list
     ]
@@ -296,6 +298,26 @@ async def get_active_folders(
 # Create Folder
 
 
+
+def _petal_cloud_tick(form_data, folder, user) -> None:
+    """☁️ A-CLOUD · the room tick in a create or an update: the admin's alone, its `at` the server's (an unchanged
+    tick sent back by anyone else is let through untouched)"""
+    data = form_data.data
+    if not isinstance(data, dict) or petal_cloud.ROOM not in data:
+        return
+    incoming = data.get(petal_cloud.ROOM)
+    stored = ((folder.data or {}) if folder else {}).get(petal_cloud.ROOM)
+    rest = {k: v for k, v in data.items() if k != petal_cloud.ROOM}
+    if user.role != 'admin' and incoming == stored:
+        form_data.data = rest
+        return
+    try:
+        tick = petal_cloud.settle_tick(incoming, stored, is_admin=user.role == 'admin')
+    except petal_cloud.TickRefused as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    form_data.data = {**rest, petal_cloud.ROOM: tick} if tick else rest
+
+
 @router.post('/')
 async def create_folder(
     request: Request,
@@ -304,6 +326,7 @@ async def create_folder(
     db: AsyncSession = Depends(get_async_session),
 ):
     await check_folders_permission(request, user, db=db)
+    _petal_cloud_tick(form_data, None, user)  # ☁️ A-CLOUD
     folder = await Folders.get_folder_by_parent_id_and_user_id_and_name(
         form_data.parent_id, user.id, form_data.name, db=db
     )
@@ -454,6 +477,7 @@ async def update_folder_name_by_id(
             )
 
     if folder:
+        _petal_cloud_tick(form_data, folder, user)  # ☁️ A-CLOUD
         if (
             user.role != 'admin'
             and user.id != folder.user_id

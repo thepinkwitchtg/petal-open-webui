@@ -129,6 +129,15 @@ def markers_write(body: dict = Body(...), user=Depends(get_admin_user)):
     # kept there without any chat/message link (contract 0), and from the diary with none at all
     if body.get('kind') in ('orbit', 'climax') and body.get('chat_id') and not is_saved_chat_id(str(body.get('chat_id'))):
         body = {**body, 'temp': True}
+    # ☁️ A-CLOUD · a mark in a cloud room's chat (or one that ever held a cloud turn) is still hers, kept the way a
+    # temporary chat's is: with no link to that chat, so nothing reading the diary ever reaches it
+    elif body.get('kind') in ('orbit', 'climax') and body.get('chat_id'):
+        import anyio
+
+        from open_webui.utils import petal_cloud
+
+        if anyio.from_thread.run(petal_cloud.cloud_context, str(body.get('chat_id'))):
+            body = {**body, 'temp': True}
 
     def go():
         return {'id': core.write(_garden(), body)['id']}

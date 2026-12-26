@@ -53,6 +53,8 @@ export type ChatContext = {
 	getCurrentDirectory?: (machineId: string | null) => string | undefined;
 	/** Attaches an edited image to the composer, ready to send with the change to make. */
 	editImage?: (file: object) => void;
+	/** ☁️ A-CLOUD · where this chat stands: in a cloud room, ever cloud-touched (its pickers read it) */
+	petalCloud?: import('svelte/store').Writable<import('$lib/utils/petal-cloud').CloudHere>;
 };
 
 export type LibraryContext = {

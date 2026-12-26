@@ -1740,8 +1740,14 @@ async def _petal_hush_models(request, user):
     if not request.app.state.MODELS:  # lazy in 0.12 — fill it the way /api/chat/completions does
         await _petal_get_all_models(request, user=user)
     if getattr(request.state, 'direct', False) and hasattr(request.state, 'model'):
-        return {**dict(request.app.state.MODELS.items()), request.state.model['id']: request.state.model}
-    return request.app.state.MODELS
+        models = {**dict(request.app.state.MODELS.items()), request.state.model['id']: request.state.model}
+    else:
+        models = dict(request.app.state.MODELS.items())
+    # ☁️ A-CLOUD · local Petal writes every whisper: hush never sees a cloud model (a page naming one gets hers)
+    from open_webui.utils import petal_cloud
+
+    local = set(await petal_cloud.local_ids(models))
+    return {mid: m for mid, m in models.items() if mid in local}
 
 
 # ── the pool: your lines, to the signed-in page only ─────────
@@ -2187,6 +2193,19 @@ def _petal_hush_int(value, lo=0, hi=10**7, default=0):
         return default
 
 
+async def _petal_hush_cloud_room(form_data: dict, chat_id: str) -> bool:
+    """☁️ A-CLOUD · a room's chat (or one that ever held a cloud turn): hush keeps nothing of it · a new chat's first
+    send says its folder"""
+    from open_webui.utils import petal_cloud
+
+    if form_data.get('cloud_room') is True:
+        return True
+    if chat_id and _petal_is_saved_chat_id(chat_id):
+        return await petal_cloud.cloud_context(chat_id)
+    folder_id = form_data.get('folder_id')
+    return bool(isinstance(folder_id, str) and folder_id and (await petal_cloud.folder_room(folder_id))[1])
+
+
 @router.post('/petal_hush/pin')
 async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_verified_user)):
     cfg, _ = _petal_hush_config()
@@ -2248,6 +2267,8 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
     chat_id = str(form_data.get('chat_id') or '')
     ids = [str(i) for i in (form_data.get('message_ids') or []) if isinstance(i, (str, int)) and str(i)][:16]
     recorded, why_not = False, None
+    if await _petal_hush_cloud_room(form_data, chat_id):  # ☁️ A-CLOUD · a room's chat: no pin, nothing kept
+        return {'note': None, 'recorded': False, 'reason': 'a cloud room ☁️: no pin, nothing kept'}
     if chat_id and not _petal_is_saved_chat_id(chat_id):  # '' = a new chat's first send → still recorded (v0.13.1)
         why_not = 'temporary chat — pinned, nothing to record against'
     elif not ids:
@@ -2380,6 +2401,8 @@ async def petal_hush_pulse(request: Request, form_data: dict, user=Depends(get_v
 
     chat_id = str(form_data.get('chat_id') or '')
     ids = [str(i) for i in (form_data.get('message_ids') or []) if isinstance(i, (str, int)) and str(i)][:16]
+    if await _petal_hush_cloud_room(form_data, chat_id):  # ☁️ A-CLOUD · a room's chat: nothing kept
+        return {'recorded': False, 'chars': 0, 'reason': 'a cloud room ☁️: nothing kept'}
     if chat_id and not _petal_is_saved_chat_id(chat_id):  # '' = a new chat's first send → still recorded
         return {'recorded': False, 'chars': len(note), 'reason': 'temporary chat — nothing to record against'}
     if not ids:

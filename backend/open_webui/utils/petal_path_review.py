@@ -743,7 +743,9 @@ async def keep(user, chat_id: str) -> dict:
         return {'ok': False, 'why': 'not a card to review', 'code': 409}
     messages = history.get('messages') or {}
     pair = None
-    if c['siblings']:
+    from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a room's chat never reaches the ledger from here
+
+    if c['siblings'] and not await petal_cloud.cloud_context(chat_id):
         body = await asyncio.to_thread(pair_of, chat_id, messages, c['now']['id'], c['newest']['id'])
         rec = await asyncio.to_thread(ledger_record)
         truth = truth_of(body, rec) if rec.get('readable') else None

@@ -2536,6 +2536,7 @@ async def get_shared_chat_access_by_id(
 
 class ChatFolderIdForm(BaseModel):
     folder_id: str | None = None
+    petal_cloud_ok: bool | None = None  # ☁️ A-CLOUD · she said yes: her earlier turns may be sent to the cloud
 
 
 @router.post('/{id}/unread')
@@ -2579,6 +2580,22 @@ async def update_chat_folder_id_by_id(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=ERROR_MESSAGES.NOT_FOUND,
             )
+        # ☁️ A-CLOUD · a Petal chat moving into a cloud room asks her once first (its earlier turns would reach the
+        # cloud) · a chat already cloud-touched, or an empty one, moves without a word · moving out never asks
+        if form_data.folder_id is not None and form_data.petal_cloud_ok is not True:
+            from open_webui.utils import petal_cloud
+
+            _, room = await petal_cloud.folder_room(form_data.folder_id)
+            if (
+                room is not None
+                and not petal_cloud.chat_touched(chat.chat)
+                and chat.folder_id != form_data.folder_id
+                and chat.current_message_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={'code': 'cloud_room_ask', 'message': 'her earlier turns would be sent to the cloud'},
+                )
 
         chat = await Chats.update_chat_folder_id_by_id_and_user_id(id, user.id, form_data.folder_id, db=db)
         await publish_event(

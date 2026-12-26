@@ -6,6 +6,19 @@
 	import type { AppLayoutContext, MachineContext } from '$lib/types';
 	import { setChatContext } from './context';
 	import {
+		chatTouched,
+		cloudTurn,
+		folderKnown,
+		isLocal,
+		isRoom,
+		petalCloudHere,
+		pickable,
+		roomIn,
+		sameHere,
+		NOWHERE,
+		type CloudHere
+	} from '$lib/utils/petal-cloud';
+	import {
 		estimateRequestTokens,
 		captureUsageCheckpoint,
 		getContextBreakdown
@@ -284,11 +297,14 @@
 	const selectedMachineId = tabbed ? writable(get(_selectedMachineId)) : _selectedMachineId;
 	const machineSkills = tabbed ? writable<any[]>([]) : _machineSkills;
 	const models = tabbed ? writable(get(_models)) : _models;
+	// ☁️ A-CLOUD · where this chat stands (its pickers read it): a side chat keeps its own
+	const petalCloud = embedded ? writable({ ...NOWHERE }) : petalCloudHere;
 	setChatContext({
 		chatId,
 		models,
 		temporary: temporaryChat,
 		audioQueue,
+		petalCloud,
 		selectedFolder,
 		submitPrompt: (prompt) => submitHandler(prompt),
 		getCurrentDirectory: (machineId) => tabs?.getCurrentDirectory(machineId),
@@ -466,7 +482,7 @@
 		)
 			return modelIds;
 		const selected = resolveDefaultModelIds(
-			$models ?? [],
+			pickable($models ?? [], get(petalCloud)), // ☁️ A-CLOUD · a cloud model is a default only in a room
 			modelIds,
 			$settings?.models,
 			$config?.default_models?.split(','),
@@ -668,6 +684,21 @@
 
 	let chat: any = null;
 	$: chatFolderId = (chat ? chat.folder_id : (draftFolderId ?? $selectedFolder?.id)) ?? null;
+	// ☁️ A-CLOUD · a room's chat, or one that ever held a cloud turn: set once per change (nothing redraws while idle) ·
+	// hush.js reads the flag (no pin, no pulse there)
+	// (a chat still loading: its folder isn't known yet, so nothing a picker holds is taken away meanwhile)
+	$: setPetalCloud({
+		room: roomIn($_folders, chatFolderId),
+		touched: chatTouched(chat),
+		folderId: chatFolderId,
+		known: folderKnown($_folders, chatFolderId) && !(chatIdProp && chat?.id !== chatIdProp)
+	});
+	const setPetalCloud = (here: CloudHere) => {
+		if (!embedded && typeof window !== 'undefined')
+			(window as unknown as { __petalCloudRoom?: boolean }).__petalCloudRoom = here.room || here.touched;
+		if (sameHere(get(petalCloud), here)) return;
+		petalCloud.set(here);
+	};
 	$: if ($machines && chatFolderId)
 		void loadFolderDetails(getAccessToken(), chatFolderId).catch(() => null);
 	$: chatFolder = chatFolderId ? ($folderStates[chatFolderId]?.details ?? null) : null;
@@ -4537,7 +4568,7 @@
 		if (!_chatId || !messageId || isShared || $temporaryChat || isTemporaryChatId(_chatId) || $chatId !== _chatId)
 			return null;
 		const reply = history.messages[messageId];
-		if (!reply) return null;
+		if (!reply || cloudTurn(reply)) return null; // ☁️ A-CLOUD · a cloud's reply is never mended
 		const words = getOutputText(reply.output) || removeAllDetails(reply.content ?? '');
 		const plan = autoMendPlan(history, messageId, {
 			rules: mendRulesOf($settings),
@@ -4749,6 +4780,9 @@
 			branch: createMessagesList(history, userMessage?.parentId ?? null)
 		});
 		noteDecision(decision);
+		// ☁️ A-CLOUD · a pick is Petal's alone: a cloud model's turn is never picked (the server says so too)
+		const turnModels = (atSelectedModel ? [atSelectedModel.id] : selectedModels).filter(Boolean);
+		if (turnModels.some((id) => !isLocal(($models ?? []).find((m) => m.id === id)))) return false;
 		return decision.pick;
 	};
 
@@ -5613,7 +5647,8 @@
 		const generatedTitle = await generateTitle(
 			getAccessToken(),
 			responseMessage?.selectedModelId ?? modelId,
-			messages
+			messages,
+			id || undefined // ☁️ A-CLOUD · the server knows which chat asks (a room's steps aside)
 		).catch((error) => {
 			toast.error(`${error}`);
 			return null;
@@ -6025,7 +6060,9 @@
 					model: model.id,
 					modelName: model.name ?? model.id,
 					modelIdx: modelIdx ? modelIdx : _modelIdx,
-					timestamp: Math.floor(Date.now() / 1000) // Unix epoch
+					timestamp: Math.floor(Date.now() / 1000), // Unix epoch
+					// ☁️ A-CLOUD · a cloud's reply wears its mark from its first frame (the server's own stamp replaces it)
+					...(isLocal(model) ? {} : { petal_cloud: { model: model.id, turn: true } })
 				};
 
 				// Add message to history and Set currentId to messageId
@@ -6745,6 +6782,11 @@
 			const model = ($models ?? [])
 				.filter((m) => m.id === (responseMessage?.selectedModelId ?? responseMessage.model))
 				.at(0);
+			// ☁️ A-CLOUD · a cloud's reply goes on only in its room (the server refuses it anywhere else)
+			if (model && !pickable([model], get(petalCloud)).length) {
+				toast.error($i18n.t('☁️ A cloud reply goes on only in its cloud room'));
+				return;
+			}
 
 			if (model) {
 				delete getMessageStream(_chatId, responseMessage.id).sequence;
@@ -6782,7 +6824,8 @@
 				getAccessToken(),
 				message.model ?? '',
 				message.parentId ? history.messages[message.parentId].content : '',
-				responses
+				responses,
+				_chatId || undefined // ☁️ A-CLOUD · a room's chat merges nothing (the server says so too)
 			);
 
 			if (res && res.ok && res.body && generating) {
@@ -8015,6 +8058,7 @@
 								name: $selectedFolder.name,
 								icon: $selectedFolder.meta?.icon,
 								section: folderSectionLabel,
+								cloud: isRoom($selectedFolder) || roomIn($_folders, $selectedFolder.id),
 								canEdit:
 									$user?.role === 'admin' ||
 									$selectedFolder.user_id === $user?.id ||

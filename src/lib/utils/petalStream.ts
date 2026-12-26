@@ -1,3 +1,4 @@
+import { cloudVoiceHeader } from '$lib/utils/petal-cloud';
 import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 // 🌸📻🧵 her voice, one thread (A46 · grown from A19's petal stream, B7's events, A37–A45's autoplay and follow)
 // exactly one owner of what's playing now: this module. one <audio> for everything her voice says in the page (her
@@ -1106,7 +1107,7 @@ async function openStream(a: Ask): Promise<boolean> {
 	try {
 		res = await fetch(`${AUDIO_API_BASE_URL}/petal-stream`, {
 			method: 'POST',
-			headers: { ...petalAuth(a.token), 'Content-Type': 'application/json' },
+			headers: { ...petalAuth(a.token), 'Content-Type': 'application/json', ...cloudVoiceHeader() }, // ☁️ A-CLOUD
 			body: JSON.stringify(body),
 			signal: a.abort.signal
 		});
@@ -1843,7 +1844,7 @@ async function speechClip(a: Ask, i: number, signal: AbortSignal): Promise<Clip 
 	const petal = a.kind === 'line' ? (a.petal ?? null) : a.message_id ? { message_id: a.message_id, idx } : null;
 	const res = await fetch(`${AUDIO_API_BASE_URL}/speech`, {
 		method: 'POST',
-		headers: { ...petalAuth(a.token), 'Content-Type': 'application/json' },
+		headers: { ...petalAuth(a.token), 'Content-Type': 'application/json', ...cloudVoiceHeader() }, // ☁️ A-CLOUD
 		body: JSON.stringify({ input: text, ...(a.voice ? { voice: a.voice } : {}), ...(petal ? { petal } : {}) }),
 		signal
 	}).catch(() => null);

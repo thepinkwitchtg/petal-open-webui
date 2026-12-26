@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { getAccessToken } from '$lib/stores/session';
+	import { folders } from '$lib/stores';
+	import { roomIn } from '$lib/utils/petal-cloud';
 	import { getContext } from 'svelte';
 	import { getFolders } from '$lib/apis/folders';
 	import type { FolderDetails } from '$lib/stores/folderStates';
@@ -23,8 +25,8 @@
 
 	// The folders the user can add tasks to: their own, and shared ones they can edit.
 	const load = async () => {
-		const folders = await getFolders(getAccessToken()).catch(() => []);
-		options = ((folders ?? []) as FolderDetails[])
+		const list = await getFolders(getAccessToken()).catch(() => []);
+		options = ((list ?? []) as FolderDetails[])
 			.filter((item) => item.write_access)
 			.map((item) => ({ id: item.id, name: item.name, icon: item.meta?.icon ?? null }))
 			.sort((a, b) => a.name.localeCompare(b.name));
@@ -54,6 +56,7 @@
 {#if disabled}
 	<span class="flex min-w-0 items-center gap-1.5 text-xs">
 		{@render icon(folder)}<span class="truncate">{folder?.name ?? ''}</span>
+		{#if roomIn($folders, folder?.id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 	</span>
 {:else}
 	<Dropdown bind:show align="start" onOpenChange={() => (query = '')}>
@@ -66,6 +69,7 @@
 		>
 			{@render icon(folder)}
 			<span class="truncate">{folder?.name ?? $i18n.t('Choose a folder')}</span>
+			{#if roomIn($folders, folder?.id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 		</button>
 		<DropdownMenu slot="content" className="w-56 max-h-72 overflow-y-auto">
 			<div class="flex h-[1.6875rem] items-center gap-2 px-2">
@@ -101,6 +105,7 @@
 				>
 					{@render icon(item)}
 					<span class="min-w-0 flex-1 truncate text-start">{item.name}</span>
+					{#if roomIn($folders, item.id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 					{#if folder?.id === item.id}<Check className="size-3! shrink-0" />{/if}
 				</button>
 			{:else}

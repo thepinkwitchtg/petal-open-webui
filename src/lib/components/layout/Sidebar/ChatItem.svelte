@@ -622,7 +622,8 @@
 
 		chatTitle = '';
 
-		const generatedTitle = await generateTitle(getAccessToken(), model, messages).catch((error) => {
+		// ☁️ A-CLOUD · the server knows which chat asks (a room's steps aside)
+		const generatedTitle = await generateTitle(getAccessToken(), model, messages, id).catch((error) => {
 			toast.error(`${error}`);
 			return null;
 		});

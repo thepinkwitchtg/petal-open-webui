@@ -43,6 +43,7 @@
 	import { mendable, mendDiff, mendReply, marksOnly, stampOf as mendStampOf, wordsOf, type MendDiff } from '$lib/utils/petal-mend'; // ✂️ A-MEND
 	import PetalMendDiff from './PetalMendDiff.svelte'; // ✂️ A-MEND-b · what a mend changed, one tap from its ✂️
 	import { mendRulesOf } from '$lib/utils/petal-mend-auto'; // ✂️ A-MEND-c · her switch: mends shown in the chat, or kept in ⋯
+	import { cloudTurn } from '$lib/utils/petal-cloud'; // ☁️ A-CLOUD · a cloud's reply: no thumbs, mends, picks or voice
 	import { runawayLine, runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · the collapse guard
 	import { firstStrong } from '$lib/utils/petal-dir';
 	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
@@ -274,9 +275,12 @@
 	$: visibleResponseContent =
 		getOutputText(message.output) || removeAllDetails(message.content ?? '');
 	$: hasResponseContent = Boolean((message.content ?? '').trim() || message.output?.length);
+	// ☁️ A-CLOUD · a reply the cloud wrote (the server's stamp): no thumbs, no mends, no picks, no voice
+	$: cloudReply = cloudTurn(message);
 	// 🔈 A23: the speaker by her name is her one control in speaker mode, so the action row's Read Aloud steps
 	// aside for it there (bubble mode keeps the row's speaker; the bubble already gives way to it)
 	$: speakerByName =
+		!cloudReply &&
 		!readOnly &&
 		($settings?.voiceControl ?? 'bubble') === 'speaker' &&
 		message.done &&
@@ -473,6 +477,7 @@
 	}
 	$: mendStamp = mendStampOf(message);
 	$: canMend =
+		!cloudReply &&
 		!readOnly &&
 		!compactPreview &&
 		canBranch &&
@@ -600,7 +605,7 @@
 			? [pair[0], pair[1]]
 			: null;
 	};
-	$: if (message?.id && message.id !== registeredVoice && !readOnly) {
+	$: if (message?.id && message.id !== registeredVoice && !readOnly && !cloudReply) {
 		unregisterVoice();
 		const id = message.id;
 		registeredVoice = id;
@@ -641,7 +646,7 @@
 	const parentWords = () => history?.messages?.[parentOf(message) ?? '']?.content; // read only when asked (a queued send of hers)
 	// 🌀 A-ECHO · a reply that ran away is never read aloud past the fold: her voice reading it as it was written stops
 	// there (once), and nothing more is fed to it
-	$: if (message?.id && !readOnly && !runawayNow) grew(message.id, visibleResponseContent ?? '', !!message.done, parentOf(message), parentWords);
+	$: if (message?.id && !readOnly && !runawayNow && !cloudReply) grew(message.id, visibleResponseContent ?? '', !!message.done, parentOf(message), parentWords);
 	let runawayHushed = '';
 	$: if (runawayNow && message?.id && runawayHushed !== message.id) {
 		runawayHushed = message.id;
@@ -1575,7 +1580,7 @@
 									</span>
 								{/if}
 
-								{#if !readOnly && !speakerByName && ($user?.role === 'admin' || ($user?.permissions?.chat?.tts ?? true))}
+								{#if !readOnly && !cloudReply && !speakerByName && ($user?.role === 'admin' || ($user?.permissions?.chat?.tts ?? true))}
 									<span class="petal-row-act" data-row-act="read" data-row-in={rowIn('read')}>
 										<Tooltip content={$i18n.t('Read Aloud')} placement="bottom">
 											<button
@@ -1712,7 +1717,7 @@
 									{/if}
 								{/if}
 
-								{#if $user?.role === 'admin' && message.done}
+								{#if $user?.role === 'admin' && message.done && !cloudReply}
 									<span class="petal-row-act" data-row-act="orbit" data-row-in={rowIn('orbit')}>
 										<Tooltip
 											content={mark?.climax
@@ -1788,7 +1793,7 @@
 									{/if}
 								{/if}
 
-								{#if $user?.role === 'admin' && message.done}
+								{#if $user?.role === 'admin' && message.done && !cloudReply}
 									<span class="petal-row-act" data-row-act="eyes" data-row-in={rowIn('eyes')}>
 										<Tooltip content="👁 what Petal received" placement="bottom">
 											<button
@@ -1993,7 +1998,7 @@
 								{/if}
 
 								{#if (!readOnly && (!message.user_id || message.user_id === $user?.id)) || (writeAccess && message.user_id === $user?.id)}
-									{#if !pickOpen && !readOnly && !isTemporaryChatId(chatId) && ($config?.features.enable_message_rating ?? true) && ($user?.role === 'admin' || ($user?.permissions?.chat?.rate_response ?? true))}
+									{#if !pickOpen && !readOnly && !cloudReply && !isTemporaryChatId(chatId) && ($config?.features.enable_message_rating ?? true) && ($user?.role === 'admin' || ($user?.permissions?.chat?.rate_response ?? true))}
 										<span class="petal-row-act" data-row-act="thumbs" data-row-in={rowIn('thumbs')}>
 											<Tooltip
 												content={(thumbRating ?? '').toString() === '1' && thumbMark?.state === 'failed'

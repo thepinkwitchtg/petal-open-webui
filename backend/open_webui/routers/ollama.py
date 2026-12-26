@@ -33,6 +33,7 @@ from open_webui.models.models import Models
 from open_webui.models.users import UserModel
 from open_webui.socket.utils import RedisDict
 from open_webui.utils.access_control import check_model_access, get_model_info
+from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a cloud ollama takes only its room's request
 from open_webui.utils.audit import set_audit_model
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.cache import cached
@@ -105,13 +106,18 @@ async def send_request(
     metadata: dict | None = None,
     api_config: dict | None = None,
     request: Request | None = None,
+    cloud: bool = False,
 ):
     r = None
     streaming = False
     try:
         session = await get_session()
 
-        headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
+        if cloud:  # ☁️ A-CLOUD · no user headers, no chat id, no cookies, no Petal names
+            headers, _ = await get_headers_and_cookies(request, url, key, api_config, None, user=None)
+            headers, cookies = petal_cloud.clean_headers(headers), {}
+        else:
+            headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
 
         r = await session.request(
             method,
@@ -1080,6 +1086,7 @@ async def generate_completion(
     base_urls, api_configs = await get_ollama_connection_config()
     url = base_urls[url_idx]
     api_config = api_configs.get(str(url_idx), api_configs.get(url, {}))
+    petal_cloud.raw_door(url, api_config, (request.app.state.OLLAMA_MODELS or {}).get(form_data.model), ollama=True)  # ☁️
 
     prefix_id = api_config.get('prefix_id')
     form_data.model = strip_provider_model_prefix(form_data.model, prefix_id)
@@ -1182,6 +1189,7 @@ async def generate_chat_completion(
     bypass_system_prompt = getattr(request.state, 'bypass_system_prompt', False)
 
     metadata = form_data.pop('metadata', None)
+    model_system = None
     try:
         form_data = GenerateChatCompletionForm(**form_data)
     except Exception as exc:
@@ -1207,7 +1215,7 @@ async def generate_chat_completion(
             system = params.pop('system', None)
             payload = apply_model_params_to_body_ollama(params, payload)
             if not bypass_system_prompt:
-                payload = await apply_system_prompt_to_body(system, payload, metadata, user)
+                model_system = system  # ☁️ A-CLOUD · applied once the connection is known (never to a cloud)
 
         await check_model_access(user, model_info, bypass_filter)
     else:
@@ -1217,8 +1225,18 @@ async def generate_chat_completion(
     api_configs = await Config.get('ollama.api_configs', {})
     api_config = resolve_api_config(api_configs, url_idx, url)
 
+    # ☁️ A-CLOUD · the last door: a cloud ollama (a remote one, or a tag served from ollama's cloud) takes only this
+    # request's granted, cloud-built payload
+    raw_model = (request.app.state.OLLAMA_MODELS or {}).get(payload['model'])
+    cloud_send = petal_cloud.ollama_cloud(url, api_config, raw_model)
+    petal_cloud.check_send(request, metadata, model_id, cloud=cloud_send)
+    if model_system is not None and not cloud_send:
+        payload = await apply_system_prompt_to_body(model_system, payload, metadata, user)
+
     prefix_id = api_config.get('prefix_id')
     payload['model'] = strip_provider_model_prefix(payload['model'], prefix_id)
+    if cloud_send:
+        payload = petal_cloud.clean_payload(payload, ollama=True, tools=bool(petal_cloud.allowed(metadata, 'tools')))
 
     return await send_request(
         f'{url}/api/chat',
@@ -1230,6 +1248,7 @@ async def generate_chat_completion(
         metadata=metadata,
         api_config=api_config,
         request=request,
+        cloud=cloud_send,
     )
 
 
@@ -1307,6 +1326,7 @@ async def generate_openai_completion(
         await check_model_access(user, None)
 
     url, url_idx = await get_ollama_url(request, payload['model'], url_idx, user)
+    petal_cloud.raw_door(url, None, (request.app.state.OLLAMA_MODELS or {}).get(payload['model']), ollama=True)  # ☁️
     api_configs = await Config.get('ollama.api_configs', {})
     api_config = resolve_api_config(api_configs, url_idx, url)
 
@@ -1414,6 +1434,7 @@ async def generate_openai_chat_completion(
         await check_model_access(user, None)
 
     url, url_idx = await get_ollama_url(request, payload['model'], url_idx, user)
+    petal_cloud.raw_door(url, None, (request.app.state.OLLAMA_MODELS or {}).get(payload['model']), ollama=True)  # ☁️
     api_configs = await Config.get('ollama.api_configs', {})
     api_config = resolve_api_config(api_configs, url_idx, url)
 
@@ -1467,6 +1488,7 @@ async def generate_anthropic_messages(
         await check_model_access(user, None)
 
     url, url_idx = await get_ollama_url(request, payload['model'], url_idx, user)
+    petal_cloud.raw_door(url, None, (request.app.state.OLLAMA_MODELS or {}).get(payload['model']), ollama=True)  # ☁️
     api_configs = await Config.get('ollama.api_configs', {})
     api_config = api_configs.get(str(url_idx), api_configs.get(url, {}))  # Legacy support
 
@@ -1526,6 +1548,7 @@ async def generate_responses(
         await check_model_access(user, None)
 
     url, url_idx = await get_ollama_url(request, payload['model'], url_idx, user)
+    petal_cloud.raw_door(url, None, (request.app.state.OLLAMA_MODELS or {}).get(payload['model']), ollama=True)  # ☁️
     api_configs = await Config.get('ollama.api_configs', {})
     api_config = api_configs.get(str(url_idx), api_configs.get(url, {}))  # Legacy support
 

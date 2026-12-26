@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import { getAccessToken } from '$lib/stores/session';
 	import { getContext, onMount } from 'svelte';
 	import { LinkPreview } from 'bits-ui';
@@ -67,6 +68,7 @@
 					{/if}
 				</div>
 				<div class="min-w-0 break-words">{folder.name}</div>
+				{#if isRoom(folder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 			</div>
 			<div class="flex items-center gap-2 text-xs text-base-500 dark:text-base-400">
 				<ChatBubble className="size-3.5 shrink-0" />

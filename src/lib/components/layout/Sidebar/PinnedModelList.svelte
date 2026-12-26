@@ -15,6 +15,7 @@
 	} from '$lib/stores';
 	import { updateUserSettings } from '$lib/apis/users';
 	import PinnedModelItem from './PinnedModelItem.svelte';
+	import { isLocal } from '$lib/utils/petal-cloud';
 
 	export let selectedChatId = null;
 	export let shiftKey = false;
@@ -61,7 +62,8 @@
 </script>
 
 <div class="mt-0.5 pb-1.5" id="pinned-models-list" role="list">
-	{#each $visiblePinnedModels as modelId (modelId)}
+	<!-- ☁️ A-CLOUD · a pin starts a chat outside any room: a cloud model's pin waits (kept in her settings) -->
+	{#each $visiblePinnedModels.filter((id) => isLocal(($models ?? []).find((m) => m.id === id))) as modelId (modelId)}
 		<PinnedModelItem
 			model={($models ?? []).find((model) => model.id === modelId)}
 			{shiftKey}

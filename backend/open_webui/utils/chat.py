@@ -223,7 +223,10 @@ async def dispatch_chat_completion(
         return await generate_function_chat_completion(request, form_data, user=user, models=models)
     if model.get('owned_by') == 'ollama':
         # Apply before Ollama conversion so tool follow-ups keep the model system prompt
-        if not bypass_system_prompt:
+        # ☁️ A-CLOUD · never a cloud's: a cloud request carries its room's prompt alone
+        from open_webui.utils import petal_cloud
+
+        if not bypass_system_prompt and not petal_cloud.sending(metadata):
             model_info = await get_model_info(request, form_data['model'])
             if model_info:
                 system = model_info.params.model_dump().get('system')

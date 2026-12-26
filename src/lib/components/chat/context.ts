@@ -1,6 +1,7 @@
 import { getContext, setContext } from 'svelte';
 import { chatId, models, temporaryChat, audioQueue } from '$lib/stores';
 import type { ChatContext } from '$lib/types';
+import { petalCloudHere } from '$lib/utils/petal-cloud';
 
 export const setChatContext = (context: ChatContext) => setContext('chat', context);
 
@@ -10,5 +11,6 @@ export const getChatContext = (): ChatContext =>
 		chatId,
 		models,
 		temporary: temporaryChat,
-		audioQueue
+		audioQueue,
+		petalCloud: petalCloudHere
 	};

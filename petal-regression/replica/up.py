@@ -127,6 +127,15 @@ def up(py: str | None = None, root: str | None = None) -> dict:
     pids['model'] = subprocess.Popen([py, str(HERE / 'replica' / 'stub_model.py'), str(PORTS['model'])], env=env,
                                      stdout=open(logs / 'model.log', 'w'), stderr=subprocess.STDOUT,
                                      start_new_session=True).pid
+    # ☁️ A-CLOUD · the same stand-in as a cloud: its own names, log and knobs · a suite connects it at
+    # http://0.0.0.0:<port>/v1 (it reaches this machine, yet its URL is never loopback) and takes it away again
+    (base_root / 'cloud-standin').mkdir(parents=True, exist_ok=True)
+    cloud_env = {**env, 'STUB_MODEL_IDS': 'cloud-stub,cloud-stub-b', 'STUB_LOG_ALL_HEADERS': '1',
+                 'STUB_MODEL_LOG': str(base_root / 'cloud-standin' / 'requests.jsonl'),
+                 'STUB_MODEL_KNOBS': str(base_root / 'cloud-standin' / 'knobs.json')}
+    pids['cloud'] = subprocess.Popen([py, str(HERE / 'replica' / 'stub_model.py'), str(PORTS['cloud'])], env=cloud_env,
+                                     stdout=open(logs / 'cloud.log', 'w'), stderr=subprocess.STDOUT,
+                                     start_new_session=True).pid
     (base_root / 'decide-standin').mkdir(parents=True, exist_ok=True)
     pids['decide'] = subprocess.Popen([py, str(HERE / 'replica' / 'stand_decide.py'), str(PORTS['decide'])], env=env,
                                       stdout=open(logs / 'decide.log', 'w'), stderr=subprocess.STDOUT,
@@ -159,6 +168,8 @@ def up(py: str | None = None, root: str | None = None) -> dict:
           'decide_knobs': env['STAND_DECIDE_KNOBS'], 'decide_log': env['STAND_DECIDE_LOG'],
           'sleep_knobs': env['STAND_SLEEP_KNOBS'], 'sleep_log': env['STAND_SLEEP_LOG'],
           'ledger_knobs': env['STAND_LEDGER_KNOBS'], 'ledger_log': env['STAND_LEDGER_LOG'],
+          'cloud_log': cloud_env['STUB_MODEL_LOG'], 'cloud_knobs': cloud_env['STUB_MODEL_KNOBS'],
+          'cloud_url': f"http://0.0.0.0:{PORTS['cloud']}/v1",
           'app': str(base_root / 'app'), 'build': env.get('FRONTEND_BUILD_DIR'), 'made_root': made}
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(st, indent=1))

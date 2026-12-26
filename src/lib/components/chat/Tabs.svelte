@@ -199,6 +199,8 @@
 		canEdit?: boolean;
 		/** The folder page's open section, when it isn't the Overview. */
 		section?: string | null;
+		/** ☁️ A-CLOUD · a cloud room's page: its quiet mark beside its name */
+		cloud?: boolean;
 	} | null = null;
 	/** The team whose page fills the main tab. */
 	export let mainTabTeam: {
@@ -2898,6 +2900,7 @@
 								<span class="max-w-30 overflow-hidden text-ellipsis"
 									>{tab.id === mainChatTabId ? mainTabTitle : tabLabel(tab)}</span
 								>
+								{#if tab.id === mainChatTabId && mainTabFolder?.cloud}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 								{#if tab.id === mainChatTabId && mainTabSection}
 									<ChevronRight
 										className="size-3 shrink-0 text-base-400 rtl:rotate-180 dark:text-base-500"

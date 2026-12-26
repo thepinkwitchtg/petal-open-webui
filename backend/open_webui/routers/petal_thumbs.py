@@ -105,6 +105,7 @@ from open_webui.internal.db import get_async_db_context, get_async_session
 from open_webui.models.chats import ChatResponse, Chats
 from open_webui.models.feedbacks import Feedback, FeedbackForm, Feedbacks
 from open_webui.routers.chats import get_chat_by_id as read_chat_as_the_page_did
+from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · no thumb on a cloud reply · a room's thumbs shelved
 from open_webui.routers.system_model import generate_chat_tags  # 0.14 · the old tasks router became system_model
 from open_webui.utils import petal_arms, petal_decide, petal_fusion, petal_homecoming, petal_pick, petal_thanks
 from open_webui.utils.auth import get_admin_user, get_verified_user
@@ -178,6 +179,9 @@ async def land_thumb(
         stored = ((chat_json.get('chat') or {}).get('history') or {}).get('messages', {}).get(form.message_id)
         if not isinstance(stored, dict):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND)
+        if petal_cloud.cloud_turn(stored):  # ☁️ A-CLOUD · a cloud's reply carries no thumbs
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='☁️ a cloud reply keeps no thumbs')
+        shelved = await petal_cloud.cloud_context(form.chat_id)  # ☁️ a room's thumbs and picks: quarantined
 
         stored_annotation = stored.get('annotation') if isinstance(stored.get('annotation'), dict) else {}
         annotation = {**stored_annotation, **form.annotation}
@@ -212,10 +216,12 @@ async def land_thumb(
             elif isinstance(kept, dict):
                 data['petal_cleared'] = kept
         tags_only = set(form.annotation) <= {'tags'}
+        if shelved:  # ☁️ A-CLOUD · kept, never trained, never dropped, never exported, until Lily decides
+            data['cloud_touched'] = True
         feedback_form = FeedbackForm(
             type='rating',
             data=data,
-            meta=form.meta,
+            meta={**(form.meta or {}), 'cloud_touched': True} if shelved else form.meta,
             snapshot=None if (row and tags_only) else {'chat': chat_json},
         )
         if row:
@@ -255,8 +261,9 @@ async def land_thumb(
                 )
 
         # 🍒 A30b · her 💗 on an arm teaches the strength search: the arm as the server recorded it, learned once
+        # ☁️ A-CLOUD · a room's verdict teaches nothing (shelved: neither the search nor the decision service hears it)
         told = None
-        if annotation.get('petal_pick') is True and annotation.get('rating') == 1:
+        if annotation.get('petal_pick') is True and annotation.get('rating') == 1 and not shelved:
             record = stored.get('petal_pick') if isinstance(stored.get('petal_pick'), dict) else {}
             arm = record.get('arm') if isinstance(record.get('arm'), dict) else None
             if arm is not None and isinstance(arm.get('steered'), bool):
@@ -341,6 +348,8 @@ async def _land_fusion(request: Request, form: ThumbForm, user, db: AsyncSession
         reply = messages.get(form.message_id)
         if not isinstance(reply, dict):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND)
+        if petal_cloud.cloud_turn(reply):  # ☁️ A-CLOUD
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='☁️ a cloud reply keeps no moons')
         stamp = reply.get('petal_fusion')
         if not isinstance(stamp, dict) or not stamp.get('asked_at'):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='no fusion check was asked here')
@@ -348,6 +357,8 @@ async def _land_fusion(request: Request, form: ThumbForm, user, db: AsyncSession
         row = await petal_fusion.row_for(user.id, form.message_id, db)
         prior = dict(row.data or {}) if row else None
         data = petal_fusion.row_data(stamp, score, form.chat_id, form.message_id, prior, model_id=reply.get('model'))
+        if await petal_cloud.cloud_context(form.chat_id):  # ☁️ A-CLOUD · a room's moon: shelved with its thumbs
+            data['cloud_touched'] = True
         if row and prior and prior.get('score') == score:
             landed, created = row, False  # the same moon again: nothing changes
         else:
@@ -410,6 +421,8 @@ async def fusion_ask(
         chat = await Chats.get_chat_by_id_and_user_id(form.chat_id, user.id, db=db)
         if not chat:
             return {'ask': False, 'why': 'not her chat'}
+        if petal_cloud.chat_touched(chat.chat) or (await petal_cloud.chat_state(form.chat_id))['in_room']:
+            return {'ask': False, 'why': 'a cloud room ☁️: Petal never asks here'}
         context = await petal_fusion.context_for(user, chat, form.message_id, form.rules, db=db)
         ask, why = petal_pick.ask_fusion(context)
         if not ask:
@@ -548,6 +561,9 @@ async def tag_thumb(
     if not isinstance(reply, dict):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND)
     if _truthy((reply.get('annotation') or {}).get('tags')):
+        return {'tags': None, 'annotation': None, 'feedback_id': None, 'skipped': True}
+    if petal_cloud.chat_touched(chat.chat if chat else None) or (await petal_cloud.chat_state(form.chat_id))['in_room']:
+        # ☁️ A-CLOUD · a room's thumb is never tagged by a model (its pairs would reach the cloud)
         return {'tags': None, 'annotation': None, 'feedback_id': None, 'skipped': True}
 
     # the task itself, outside the reply's lock: a flip never waits on a model

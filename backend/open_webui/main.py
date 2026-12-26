@@ -169,6 +169,7 @@ from open_webui.routers import petal_thumbs  # 👍🏻 one verdict per reply, i
 from open_webui.routers import petal_shelf  # 💗 what her shelf offers as a pull (A30 · arms)
 from open_webui.routers import petal_lounge  # 🌊 Petal Stream (A41): she speaks on her own, in a chat opened to it
 from open_webui.routers import petal_voice  # 🎙️ her voice's diary + her controls (A48)
+from open_webui.routers import petal_cloud as petal_cloud_doors  # ☁️ A-CLOUD · her doors for cloud rooms
 from open_webui.routers import petal_titles  # 📜 Petal names her chats, and their names grow (A53)
 from open_webui.routers import petal_homecoming  # 💗 the slider comes home after a pause (A54)
 from open_webui.routers import petal_ask  # 🚪 one door for every Petal app: ask the real Petal (A56)
@@ -182,6 +183,7 @@ from open_webui.utils import petal_gentle_stop  # 🌙 contract 8 · the outlet 
 from open_webui.utils import petal_state  # 🌸👁 what Petal sees of Lily's state (climaxes, thumbs, the trail)
 from open_webui.utils import petal_pick  # 🍒 A29 · two replies, one frame: the pair generator
 from open_webui.utils import petal_persona  # 🪪 A-ECHO · whose voice a reply is (the card's persona, top level)
+from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · cloud rooms: a swappable brain that never touches Petal
 from open_webui.utils import petal_titles as petal_titles_core  # 📜 A53 · OWUI's titler rests while hers grow
 from open_webui.utils.petal_skin_cache import PetalSkinRevalidate  # 🌸 the skin always asks before reuse
 from open_webui.routers import (
@@ -866,6 +868,7 @@ app.include_router(petal_pictures.router, prefix='/api/v1/petal', tags=['petal']
 app.include_router(petal_sleep.router, prefix='/api/v1/petal', tags=['petal'])  # 😴 A61b · the sleep check
 app.include_router(petal_route_tag.router, prefix='/api/v1/petal', tags=['petal'])  # 🧭 A61c · the route tag
 app.include_router(petal_replay.router, prefix='/api/v1/petal', tags=['petal'])  # 🔁 A62 · replay a reply
+app.include_router(petal_cloud_doors.router, prefix='/api/v1/petal', tags=['petal'])  # ☁️ A-CLOUD · cloud rooms
 petal_titles_core.at_boot()  # 📜 A53 · her titles' store, and when they began to grow
 petal_hush_guard.check_at_boot()  # 🌸 A49 · tasks.py's hush block vs the page's hush.js, said in the log
 app.include_router(notes.router, prefix='/api/v1/notes', tags=['notes'])
@@ -959,6 +962,9 @@ async def get_models(
         tags = normalize_model_tags(meta.get('tags')) + normalize_model_tags(model.get('tags'))
         model['tags'] = list({tag['name']: tag for tag in tags}.values())
 
+    # ☁️ A-CLOUD · local or cloud, from each model's connection (the page hides cloud models outside a room)
+    await petal_cloud.annotate(models, dict(request.app.state.MODELS.items()))
+
     model_order_list = await Config.get('ui.model_order_list')
     if model_order_list:
         model_order_dict = {model_id: i for i, model_id in enumerate(model_order_list)}
@@ -993,6 +999,7 @@ async def get_models(
 @app.get('/api/models/base')
 async def get_base_models(request: Request, user=Depends(get_admin_user)):
     models = await get_all_base_models(request, user=user)
+    await petal_cloud.annotate(models, dict(request.app.state.MODELS.items()))  # ☁️ A-CLOUD · each one's side
     return {'data': models}
 
 
@@ -1319,6 +1326,9 @@ async def chat_completion(
             message_ids = [{'model_id': model_id, 'message_id': form_data.pop('id', None)}]
 
         user_message = form_data.pop('user_message', None) or form_data.pop('parent_message', None)
+        if isinstance(user_message, dict):  # ☁️ A-CLOUD · the server alone writes these
+            user_message.pop(petal_cloud.STAMP, None)
+            user_message.pop(petal_cloud.PAIR, None)
         if any(str(assistant_message.get('model_id', '')).startswith('agent:') for assistant_message in message_ids):
             if agent_model is None or len(message_ids) != 1 or message_ids[0]['model_id'] != model_id:
                 raise HTTPException(400, 'Use one agent at a time in a conversation')
@@ -1341,6 +1351,28 @@ async def chat_completion(
             chat_variables = existing_chat.variables if existing_chat else {}
 
         chat_variables = normalize_chat_variables(chat_variables)
+
+        # ☁️ A-CLOUD · a cloud model answers only in a cloud room: refused here, before anything is written, however
+        # the request is shaped (the room is the stored chat's folder, or a new chat's) · a room's or a touched chat's
+        # turn is known from here on (cloud_turn)
+        gate_models = {**dict(request.app.state.MODELS.items()), **({model['id']: model} if model.get('id') else {})}
+        gate_targets = {}
+        for entry in message_ids:
+            entry_id = entry.get('model_id')
+            entry_model = fallback_model if (fallback_model is not None and entry_id == model_id) else (
+                model if entry_id == model_id else gate_models.get(entry_id)
+            )
+            gate_targets[entry_id] = entry_model
+        cloud_turn = await petal_cloud.gate(
+            request,
+            user,
+            models=gate_models,
+            targets=gate_targets,
+            chat_id=chat_id or ('' if not is_new_chat else 'new'),
+            folder_id=form_data.get('folder_id'),
+            existing_chat=existing_chat,
+            is_temporary=is_temporary_chat_id(chat_id) or (not chat_id and not is_new_chat),
+        )
 
         automation_id = form_data.pop('automation_id', None)
         petal_pick_asked = form_data.pop('petal_pick', None) is True  # 🍒 A29 · the page asks for a pick
@@ -1402,6 +1434,15 @@ async def chat_completion(
 
         if is_new_chat:
             metadata['chat_id'] = str(uuid4())
+            petal_cloud.bind_chat(request, metadata['chat_id'])  # ☁️ A-CLOUD · the grant is for this new chat
+        # ☁️ A-CLOUD · what later steps read of this turn (never the grant itself)
+        if cloud_turn:
+            metadata['petal_cloud_turn'] = {
+                'cloud': cloud_turn['cloud'],
+                'touched': cloud_turn['touched'] or cloud_turn['cloud'],
+                'in_room': cloud_turn['room'] is not None,
+                'folder_id': cloud_turn['folder_id'],
+            }
 
         # New replies are saved with their run and start in the same write as the turn.
         for assistant_message in message_ids:
@@ -1413,6 +1454,12 @@ async def chat_completion(
             assistant_message['modelName'] = agent_model['name'] if agent_model else None
             # 🪪 A-ECHO · the card's persona rides on its reply from the first write (top level, never sent to the model)
             assistant_message.update(petal_persona.stamp(request.app.state.MODELS.get(assistant_message['model_id'])))
+            # ☁️ A-CLOUD · a cloud reply wears its stamp, Petal's reply in a room (or a touched chat) her pair
+            assistant_message.update(
+                petal_cloud.reply_stamps(
+                    cloud_turn, assistant_message['model_id'], (user_message or {}).get('id') if user_message else None
+                )
+            )
 
         if is_temporary_chat_id(metadata.get('chat_id')):
             session_id = metadata.get('session_id')
@@ -1429,7 +1476,10 @@ async def chat_completion(
 
         # 🍒 A29 · two replies, one frame (utils/petal_pick.py): refused, the second placeholder never exists
         pick_pair, pick_refused, pick_arm, arm_said, pick_bare = None, None, None, None, False
-        if petal_pick_asked:
+        if petal_pick_asked and cloud_turn and cloud_turn['cloud']:  # ☁️ A-CLOUD · a cloud reply is never picked
+            pick_refused = 'a cloud model is never picked'
+            message_ids = message_ids[:1]
+        elif petal_pick_asked:
             pick_refused = petal_pick.refusal(
                 request,
                 message_ids=message_ids,
@@ -1447,11 +1497,15 @@ async def chat_completion(
                 # moment's (the decision service, asked with her message and the turns before it), else the search's
                 # · A-ECHO: a bare pick draws none (nothing is asked), and both sides go with no pull at all
                 pick_bare = petal_pick_bare
-                if not pick_bare:
+                # ☁️ A-CLOUD · a pick in a room's chat (or one that ever held a cloud turn) is never an arm: its moment
+                # would carry the cloud's words to the decision service, and her 💗 there teaches nothing
+                if not pick_bare and not cloud_turn:
                     pick_arm, arm_said = await petal_pick.draw_arm(petal_arms_asked, pick_pair, user=user, metadata=metadata)
         # 🍒 A52 · a side of a pick that didn't finish, written again from its own frame (so the pair stays fair) ·
         # refused out loud: the page keeps the other side instead
         pick_again = None
+        if petal_pick_again is not None and cloud_turn and cloud_turn['cloud']:  # ☁️ A-CLOUD
+            raise HTTPException(status_code=409, detail='🍒 a cloud reply is never picked')
         if petal_pick_again is not None and not petal_pick_asked:
             why_not = petal_pick.again_shape(message_ids, petal_pick_again, metadata)
             if why_not is None:
@@ -1470,7 +1524,11 @@ async def chat_completion(
             initial_title_generation = tasks.pop(TASKS.TITLE_GENERATION)
         elif is_new_chat and agent_model:
             initial_title_generation = False  # Still give agent chats a first-message title.
-        if petal_titles_core.takes_over(user):  # 📜 A53 · Petal names her chats: OWUI's titler rests, the first
+        if cloud_turn:  # ☁️ A-CLOUD · Petal never names a room's chat: OWUI's own task does, after a cloud turn only
+            if not cloud_turn['cloud']:
+                initial_title_generation = False if initial_title_generation is not None else None
+                tasks = None
+        elif petal_titles_core.takes_over(user):  # 📜 A53 · Petal names her chats: OWUI's titler rests, the first
             if initial_title_generation:  # message stands as a placeholder until her first title
                 initial_title_generation = False
             if tasks and tasks.get(TASKS.TITLE_GENERATION):
@@ -1544,10 +1602,18 @@ async def chat_completion(
                         if assistant_message.get('message_id')
                     ]
 
+                    # ☁️ A-CLOUD · a cloud turn marks the chat for good from its first write; her summons of Petal in a
+                    # room is a pair (hidden from the cloud)
+                    cloud_info = petal_cloud.chat_info(cloud_turn) if cloud_turn and cloud_turn['cloud'] else None
+                    cloud_stamp = {k: v for k, v in (cloud_info or {}).items() if k != 'at'} or None
                     if user_message_id and user_message:
                         user_message['childrenIds'] = all_assistant_ids
                         user_message['user_id'] = user.id
                         user_message['user'] = {'id': user.id, 'name': user.name}
+                        if cloud_stamp:
+                            user_message[petal_cloud.STAMP] = dict(cloud_stamp)
+                        elif petal_cloud.summons(cloud_turn) and all_assistant_ids:
+                            user_message[petal_cloud.PAIR] = {'reply': all_assistant_ids[0], 'shown': False}
                         history_messages[user_message_id] = user_message
 
                     for assistant_message in message_ids:
@@ -1570,7 +1636,14 @@ async def chat_completion(
                                     else {}
                                 ),
                                 **petal_persona.stamp_of(assistant_message),  # 🪪 A-ECHO
+                                **{  # ☁️ A-CLOUD · its own stamp or pair (reply_stamps)
+                                    key: assistant_message[key]
+                                    for key in (petal_cloud.STAMP, petal_cloud.PAIR)
+                                    if isinstance(assistant_message.get(key), dict)
+                                },
                             }
+                            if cloud_stamp and not isinstance(placeholder.get(petal_cloud.STAMP), dict):
+                                placeholder[petal_cloud.STAMP] = dict(cloud_stamp)
                             # Preserve the side-by-side column index so duplicate
                             # models don't collapse into one another on reload.
                             if assistant_message.get('modelIdx') is not None:
@@ -1603,6 +1676,8 @@ async def chat_completion(
                                 'files': metadata.get('files') or [],
                                 'tags': [],
                                 'timestamp': int(time.time() * 1000),
+                                # ☁️ A-CLOUD · held a cloud turn: for good
+                                **({petal_cloud.TOUCHED: True, petal_cloud.LAST: cloud_info} if cloud_info else {}),
                             },
                             variables=chat_variables,
                             folder_id=metadata.get('folder_id'),
@@ -1718,6 +1793,19 @@ async def chat_completion(
                             raise HTTPException(status_code=400, detail='Invalid response ID.')
                         metadata['user_message_id'] = message.get('parentId')
                     else:
+                        if cloud_turn and cloud_turn['cloud']:
+                            # ☁️ A-CLOUD · marked for good before the turn is written (its messages then wear the
+                            # stamp), and her message answered by a cloud model is no longer a summons
+                            await Chats.petal_cloud_touch(chat_id, petal_cloud.chat_info(cloud_turn))
+                            if user_message.get('id'):
+                                await Chats.petal_cloud_pair(chat_id, user_message['id'], drop=True)
+                        elif (
+                            petal_cloud.summons(cloud_turn)
+                            and user_message.get('id')
+                            and message_ids
+                            and message_ids[0].get('message_id')
+                        ):
+                            user_message[petal_cloud.PAIR] = {'reply': message_ids[0]['message_id'], 'shown': False}
                         turn = await Chats.insert_chat_turn(chat_id, user, user_message, message_ids)
                         if pick_pair:  # 🍒 the first reply stays active (the last placeholder became current)
                             turn['currentId'] = await petal_pick.keep_first(chat_id, pick_pair)
@@ -1825,6 +1913,11 @@ async def chat_completion(
                 routed = model.get('owned_by') == 'router'
                 if routed:
                     model = await route_chat_model(request, form_data, user, metadata, model)
+                # ☁️ A-CLOUD · the model that will answer, settled: a cloud one is built for the cloud (or refused) · a
+                # router in a room that routed to Petal: her reply becomes her pair
+                cloud_send = await petal_cloud.mark_send(request, metadata, model, dict(request.app.state.MODELS.items()))
+                if routed and not cloud_send and metadata.get('petal_cloud_turn'):
+                    await petal_cloud.restamp_local(metadata)
 
                 target_params = model_params
                 capabilities = model_capabilities
@@ -1909,7 +2002,8 @@ async def chat_completion(
 
                     await petal_gentle_stop.wait_for_petal(request, model, metadata)  # a stop may begin mid-retrieval
                     try:  # 🌸👁 slice A8: her state, assembled last so it's exactly what Petal reads
-                        await petal_state.apply(request, form_data, user, metadata, model)
+                        if not petal_cloud.sending(metadata):  # ☁️ A-CLOUD · never on a cloud request
+                            await petal_state.apply(request, form_data, user, metadata, model)
                     except Exception as e:
                         log.warning(f'🌸 petal state skipped: {e!r}')  # her state never breaks a message
                     if frame is not None:  # 🍒 the frame after every inlet, and what she was shown meanwhile
@@ -2088,7 +2182,14 @@ async def chat_completion(
                 # 🍒 A29 · which reply of the pick this is (its seed and pull join at the send) · A52: a side written
                 # again keeps its record (pair · slot · arm) and says so
                 **(
-                    {'petal_pick': {'pair': list(pick_pair), 'slot': idx, **frame.record_for(idx)}}
+                    {
+                        'petal_pick': {
+                            'pair': list(pick_pair),
+                            'slot': idx,
+                            **frame.record_for(idx),
+                            **({'cloud_touched': True} if cloud_turn else {}),  # ☁️ A-CLOUD · a room's pick: shelved
+                        }
+                    }
                     if frame is not None and pick_pair
                     else {'petal_pick': dict(pick_again['record'])}
                     if pick_again
@@ -2098,8 +2199,9 @@ async def chat_completion(
                 **({} if metadata.get('assistant_message_id') else {petal_pick.WORE: {}}),
                 # 🪪 A-ECHO · its card's persona: the reply's end tells the page (a ✂️ copy keeps it)
                 **petal_persona.stamp_of(assistant_message),
-                # 🔁 A62 · its seed, its request's sha and what it was sent with, stamped at its first send
-                **({} if metadata.get('assistant_message_id') else {'petal_replay': {}}),
+                # 🔁 A62 · its seed, its request's sha and what it was sent with, stamped at its first send · ☁️ A-CLOUD:
+                # never in a room or a touched chat (no replay is kept there)
+                **({} if metadata.get('assistant_message_id') or cloud_turn else {'petal_replay': {}}),
             }
 
             # New replies were saved with their run; a continuation is saved before its run starts.
@@ -2191,7 +2293,8 @@ async def chat_completion(
         metadata['message_id'] = message_ids[0]['message_id']
         if not metadata.get('assistant_message_id'):  # 🍒 A60 · what it wears, stamped at its send (petal_pick.wore)
             metadata[petal_pick.WORE] = {}
-            metadata['petal_replay'] = {}  # 🔁 A62 · how it can be sent again, stamped at its first send
+            if not cloud_turn:  # ☁️ A-CLOUD · no replay kept in a room or a touched chat
+                metadata['petal_replay'] = {}  # 🔁 A62 · how it can be sent again, stamped at its first send
         try:
             if metadata['message_id']:
                 await continue_assistant_message(metadata['message_id'], message_ids[0]['meta'].get('run_id'))

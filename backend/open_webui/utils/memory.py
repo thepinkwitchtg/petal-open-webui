@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from open_webui.models.chats import Chat, Chats
 from open_webui.models.config import Config
 from open_webui.models.folders import Folder, FolderModel, Folders
@@ -269,10 +269,15 @@ async def get_memory_folder(user, metadata: dict | None) -> FolderModel | None:
 
 async def get_chat_search_condition(user, metadata: dict | None):
     """Past chats this chat may look up: its folder's if that is Folder only, else all but Folder only folders'."""
+    from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · no reader of her chats sees a cloud room's chat
+
     folder = await get_memory_folder(user, metadata)
     if is_folder_only(folder):
-        return Chat.folder_id == folder.id
-    return ~select(Folder.id).where(Folder.id == Chat.folder_id, Folder.data['memory'].as_string() == 'folder').exists()
+        return and_(Chat.folder_id == folder.id, petal_cloud.not_cloud_chat())
+    return and_(
+        ~select(Folder.id).where(Folder.id == Chat.folder_id, Folder.data['memory'].as_string() == 'folder').exists(),
+        petal_cloud.not_cloud_chat(),
+    )
 
 
 def is_folder_only(folder: FolderModel | None) -> bool:

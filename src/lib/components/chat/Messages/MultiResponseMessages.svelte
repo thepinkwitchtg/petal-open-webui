@@ -26,8 +26,13 @@
 		getDeepestChildId
 	} from '$lib/utils';
 	import { getChatContext } from '$lib/components/chat/context';
+	import { readable } from 'svelte/store';
+	import { NOWHERE } from '$lib/utils/petal-cloud';
 
-	const { models } = getChatContext();
+	const { models, petalCloud } = getChatContext();
+	// ☁️ A-CLOUD · a room's chat (or one that ever held a cloud turn) merges nothing: no cloud reads Petal's turns, Petal
+	// no cloud's words
+	const petalCloudOfChat = petalCloud ?? readable(NOWHERE);
 	const exporting = getContext('exporting');
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 
@@ -467,7 +472,7 @@
 						{/if}
 					</div>
 
-					{#if isLastMessage && $visibleControls['chat.merge']}
+					{#if isLastMessage && $visibleControls['chat.merge'] && !$petalCloudOfChat?.room && !$petalCloudOfChat?.touched}
 						<div class=" shrink-0 text-base-600 dark:text-base-500 mt-1">
 							<Tooltip content={$i18n.t('Merge Responses')} placement="bottom">
 								<button

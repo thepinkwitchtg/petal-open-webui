@@ -84,7 +84,9 @@ def apply_system_model_params(payload: dict, models: dict, system_model_id: str,
     return apply_params_to_form_data(payload, model, params or None)
 
 
-async def get_system_model_generation_config(default_model_id: str, models, task: str = '') -> tuple[str, dict]:
+async def get_system_model_generation_config(
+    default_model_id: str, models, task: str = '', chat_id: str | None = None
+) -> tuple[str, dict]:
     task_model_key = f'system_model.{task}.model' if task else None
     config = await Config.get_many(
         'system_model.default',
@@ -108,6 +110,20 @@ async def get_system_model_generation_config(default_model_id: str, models, task
             models,
         )
 
+    # ☁️ A-CLOUD · a cloud room's chat: its own model does its tasks · any other chat: never a cloud (its own model
+    # when that is local, else the first local model)
+    from open_webui.utils import petal_cloud
+
+    if chat_id and (await petal_cloud.chat_state(chat_id))['in_room'] and default_model_id in models:
+        system_model_id = default_model_id
+    else:
+        sides = await petal_cloud.sides(dict(models.items()) if hasattr(models, 'items') else {})
+        if sides.get(system_model_id, ('cloud', ''))[0] != 'local':
+            if sides.get(default_model_id, ('cloud', ''))[0] == 'local':
+                system_model_id = default_model_id
+            else:
+                system_model_id = next((mid for mid, (side, _) in sides.items() if side == 'local'), system_model_id)
+
     return (
         system_model_id,
         {key: value for key, value in params.items() if value is not None and value != ''},
@@ -115,6 +131,21 @@ async def get_system_model_generation_config(default_model_id: str, models, task
 
 
 # System Model Endpoints
+
+
+async def _petal_cloud_aside(request: Request, form_data: dict) -> bool:
+    """☁️ A-CLOUD · the page's own ask at this door (not a turn's own background task) for a cloud room's chat, or one
+    that ever held a cloud turn, steps aside: a cloud never reads the page's copy of the chat (her Petal turns ride in
+    it), and Petal never reads a cloud's words"""
+    path = str(getattr(getattr(request, 'url', None), 'path', '') or '')
+    if '/api/v1/system_model/' not in path:
+        return False
+    from open_webui.utils import petal_cloud
+
+    return await petal_cloud.cloud_context((form_data or {}).get('chat_id'))
+
+
+_PETAL_CLOUD_NOTHING = {'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': ''}}], 'petal_cloud': 'aside'}
 
 
 @router.get('/config')
@@ -160,6 +191,8 @@ async def update_system_model_config(request: Request, form_data: SystemModelCon
 
 @router.post('/title/completions')
 async def generate_title(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        return JSONResponse(content=_PETAL_CLOUD_NOTHING)
     if not await Config.get('system_model.title.enable'):
         return JSONResponse(
             status_code=status.HTTP_200_OK,
@@ -180,7 +213,7 @@ async def generate_title(request: Request, form_data: dict, user=Depends(get_ver
             detail=ERROR_MESSAGES.MODEL_NOT_FOUND(),
         )
 
-    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'title')
+    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'title', chat_id=form_data.get('chat_id'))
     if system_model_id not in models or system_model_id.startswith('agent:'):
         return JSONResponse(content={'detail': 'No system model configured for agent chat titles'})
 
@@ -229,6 +262,8 @@ async def generate_title(request: Request, form_data: dict, user=Depends(get_ver
 
 @router.post('/follow_up/completions')
 async def generate_follow_ups(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        return JSONResponse(content=_PETAL_CLOUD_NOTHING)
     if not await Config.get('system_model.follow_up.enable'):
         return JSONResponse(
             status_code=status.HTTP_200_OK,
@@ -244,7 +279,7 @@ async def generate_follow_ups(request: Request, form_data: dict, user=Depends(ge
             detail=ERROR_MESSAGES.MODEL_NOT_FOUND(),
         )
 
-    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'follow_up')
+    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'follow_up', chat_id=form_data.get('chat_id'))
 
     log.debug('generating chat title using model %s for user %s ', system_model_id, user.email)
 
@@ -290,6 +325,8 @@ async def generate_follow_ups(request: Request, form_data: dict, user=Depends(ge
 
 @router.post('/tags/completions')
 async def generate_chat_tags(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        return JSONResponse(content=_PETAL_CLOUD_NOTHING)
     if not await Config.get('system_model.tags.enable'):
         return JSONResponse(
             status_code=status.HTTP_200_OK,
@@ -305,7 +342,7 @@ async def generate_chat_tags(request: Request, form_data: dict, user=Depends(get
             detail=ERROR_MESSAGES.MODEL_NOT_FOUND(),
         )
 
-    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'tags')
+    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'tags', chat_id=form_data.get('chat_id'))
 
     log.debug('generating chat tags using model %s for user %s ', system_model_id, user.email)
 
@@ -349,6 +386,8 @@ async def generate_chat_tags(request: Request, form_data: dict, user=Depends(get
 
 @router.post('/image_prompt/completions')
 async def generate_image_prompt(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        return JSONResponse(content=_PETAL_CLOUD_NOTHING)
     models = await add_tether_model(request, user, form_data.get('model'))
 
     model_id = form_data['model']
@@ -358,7 +397,7 @@ async def generate_image_prompt(request: Request, form_data: dict, user=Depends(
             detail=ERROR_MESSAGES.MODEL_NOT_FOUND(),
         )
 
-    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models)
+    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, chat_id=form_data.get('chat_id'))
 
     log.debug('generating image prompt using model %s for user %s ', system_model_id, user.email)
 
@@ -402,6 +441,8 @@ async def generate_image_prompt(request: Request, form_data: dict, user=Depends(
 
 @router.post('/queries/completions')
 async def generate_queries(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        return JSONResponse(content=_PETAL_CLOUD_NOTHING)
     type = form_data.get('type')
     if type == 'web_search':
         if not await Config.get('system_model.query.search.enable'):
@@ -429,7 +470,7 @@ async def generate_queries(request: Request, form_data: dict, user=Depends(get_v
             detail=ERROR_MESSAGES.MODEL_NOT_FOUND(),
         )
 
-    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'query')
+    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'query', chat_id=form_data.get('chat_id'))
 
     log.debug('generating %s queries using model %s for user %s', type, system_model_id, user.email)
 
@@ -472,6 +513,8 @@ async def generate_queries(request: Request, form_data: dict, user=Depends(get_v
 
 @router.post('/auto/completions')
 async def generate_autocompletion(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        return JSONResponse(content=_PETAL_CLOUD_NOTHING)
     if not await Config.get('system_model.autocomplete.enable'):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -499,7 +542,7 @@ async def generate_autocompletion(request: Request, form_data: dict, user=Depend
             detail=ERROR_MESSAGES.MODEL_NOT_FOUND(),
         )
 
-    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'autocomplete')
+    system_model_id, system_model_params = await get_system_model_generation_config(model_id, models, 'autocomplete', chat_id=form_data.get('chat_id'))
     if system_model_id not in models or system_model_id.startswith('agent:'):
         return JSONResponse(content={'detail': 'No system model configured for agent autocompletion'})
 
@@ -545,6 +588,9 @@ async def generate_autocompletion(request: Request, form_data: dict, user=Depend
 
 @router.post('/emoji/completions')
 async def generate_emoji(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        return JSONResponse(content=_PETAL_CLOUD_NOTHING)
+
     models = await add_tether_model(request, user, form_data.get('model'))
 
     model_id = form_data['model']
@@ -554,7 +600,7 @@ async def generate_emoji(request: Request, form_data: dict, user=Depends(get_ver
             detail=ERROR_MESSAGES.MODEL_NOT_FOUND(),
         )
 
-    system_model_id, _ = await get_system_model_generation_config(model_id, models)
+    system_model_id, _ = await get_system_model_generation_config(model_id, models, chat_id=form_data.get('chat_id'))
 
     log.debug('generating emoji using model %s for user %s ', system_model_id, user.email)
 
@@ -593,6 +639,9 @@ async def generate_emoji(request: Request, form_data: dict, user=Depends(get_ver
 
 @router.post('/moa/completions')
 async def generate_moa_response(request: Request, form_data: dict, user=Depends(get_verified_user)):
+    if await _petal_cloud_aside(request, form_data):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='☁️ merging steps aside in a cloud room')
+
     models = await add_tether_model(request, user, form_data.get('model'))
 
     model_id = form_data['model']

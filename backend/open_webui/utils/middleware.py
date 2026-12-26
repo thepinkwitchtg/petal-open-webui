@@ -90,6 +90,7 @@ from open_webui.utils import petal_sleep  # 😴 A61b · a turn of hers inside a
 from open_webui.utils import petal_route_tag  # 🧭 A61c · which weights answered: meta.route, from her map
 from open_webui.utils import petal_replay  # 🔁 A62 · how a reply can be sent again (its stamp)
 from open_webui.utils import petal_pictures  # 🖼️ A58 · pictures in long chats
+from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a cloud request carries only the room and the chat
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.access_control.files import get_owner_accessible_folder_files
 from open_webui.utils.access_control.folders import has_folder_access
@@ -2077,6 +2078,7 @@ async def chat_completion_files_handler(
                 hybrid_search=rag_config.get('rag.enable_hybrid_search'),
                 full_context=all_full_context or rag_config.get('rag.full_context'),
                 user=user,
+                petal_cloud_send=bool(petal_cloud.sending(body.get('metadata'))),  # ☁️ A-CLOUD
             )
         except Exception as e:
             log.exception(e)
@@ -2261,7 +2263,11 @@ MESSAGE_REPLAY_KEYS = (
 
 
 async def load_messages_from_db(
-    chat_id: str, message_id: str, citation_source_ids: Optional[dict] = None
+    chat_id: str,
+    message_id: str,
+    citation_source_ids: Optional[dict] = None,
+    view: Optional[str] = None,
+    names: Optional[dict] = None,
 ) -> Optional[list[dict]]:
     """
     Load the message chain from DB up to message_id,
@@ -2277,6 +2283,12 @@ async def load_messages_from_db(
     db_messages = get_message_list(messages_map, message_id)
     if not db_messages:
         return None
+    # ☁️ A-CLOUD · a cloud reads the branch without her summoned pairs (unless shown) · Petal reads each cloud turn
+    # under its label (its model's name)
+    if view == 'cloud':
+        db_messages = petal_cloud.cloud_view(db_messages, message_id)
+    elif view == 'petal':
+        db_messages = petal_cloud.petal_view(db_messages, names or {})
 
     if citation_source_ids is not None:
         for msg in db_messages:
@@ -2290,7 +2302,7 @@ async def load_messages_from_db(
         if skills_create and skills_create.get('original_text') == get_content_from_message(msg):
             set_last_user_message_content(skills_create['expanded_text'], [msg])
 
-    streamed = await _petal_stream_ids(chat_id, messages_map, db_messages)
+    streamed = await _petal_stream_ids(chat_id, messages_map, db_messages) if view != 'cloud' else set()
     return [
         {
             **{k: v for k, v in msg.items() if k in MESSAGE_REPLAY_KEYS},
@@ -2499,6 +2511,25 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         dict.fromkeys([*(metadata.get('filter_ids') or []), *(routed_defaults.get('defaultFilterIds') or [])])
     )
 
+    # ☁️ A-CLOUD · a cloud-bound reply: only the room's own prompt, files and functions/tools/skills it ticked, and
+    # the chat's own messages (never a caller's tools, never Petal's hooks)
+    cloud = petal_cloud.sending(metadata)
+    if cloud:
+        form_data.pop('tools', None)
+        allowed_tools = petal_cloud.allowed(metadata, 'tools')
+        form_data['features'] = {
+            k: v
+            for k, v in (form_data.get('features') or {}).items()
+            if v and f'feature:{k}' in allowed_tools and k in petal_cloud.FEATURES
+        }
+        form_data['tool_ids'] = [t for t in (form_data.get('tool_ids') or []) if t in allowed_tools] or None
+        form_data.pop('skill_ids', None)
+        form_data.pop('machine_id', None)
+        form_data.pop('terminal_id', None)
+        form_data.pop('variables', None)
+        metadata['features'] = form_data['features']
+        metadata['tool_ids'] = form_data['tool_ids']
+
     payload_tools = form_data.get('tools', None)  # snapshot before filters
     form_data = apply_params_to_form_data(form_data, model)
     log.debug('form_data: %s', form_data)
@@ -2518,6 +2549,8 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         is_note_chat
         or (bool(metadata.get('session_id')) and metadata.get('params', {}).get('function_calling') != 'legacy')
     )
+    if cloud:  # ☁️ A-CLOUD · OWUI's built-in tools read her chats, notes and memories: never for a cloud
+        use_builtin_tools = False
     metadata['include_file_context'] = bool(
         chat and chat.user_id == user.id and payload_tools is None and use_builtin_tools
     )
@@ -2525,7 +2558,16 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     if is_saved_chat_id(chat_id) and user_message_id:
         # Earlier turns replay their <source> ids, so this turn's sources continue that numbering.
         metadata['citation_source_ids'] = {}
-        db_messages = await load_messages_from_db(chat_id, user_message_id, metadata['citation_source_ids'])
+        db_messages = await load_messages_from_db(
+            chat_id,
+            user_message_id,
+            metadata['citation_source_ids'],
+            # ☁️ A-CLOUD · what each side reads of a room's history
+            view='cloud' if cloud else 'petal' if metadata.get('petal_cloud_turn') else None,
+            names={mid: (m or {}).get('name') for mid, m in request.app.state.MODELS.items()}
+            if metadata.get('petal_cloud_turn') and not cloud
+            else None,
+        )
         if db_messages:
             # Continue: frontend sends assistant_message_id when continuing
             # an existing response. Load its content so the LLM sees prior output.
@@ -2558,8 +2600,11 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                 if regenerated_message and (regenerated_message.get('content') or regenerated_message.get('output')):
                     db_messages.append({k: v for k, v in regenerated_message.items() if k in MESSAGE_REPLAY_KEYS})
 
-            system_message = get_system_message(form_data.get('messages', []))
+            # ☁️ A-CLOUD · the page's system message (her settings' prompt, a whisper's pin) is never a cloud's
+            system_message = None if cloud else get_system_message(form_data.get('messages', []))
             form_data['messages'] = [system_message, *db_messages] if system_message else db_messages
+            if cloud:
+                cloud['from_db'] = True
 
             # Inject image files into content as image_url parts (mirrors frontend logic),
             # and audio and video for models that take them as is
@@ -2595,7 +2640,12 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             await apply_message_user_access(db_messages, user)
 
             # 🖼️ A58 · older pictures fade into her notes of them, when she chose so (the stored chat never changes)
-            await petal_pictures.receive(form_data['messages'], metadata, user)
+            if not cloud:
+                await petal_pictures.receive(form_data['messages'], metadata, user)
+
+    # ☁️ A-CLOUD · a cloud request is built from the stored chat alone: a page's messages are never sent to a cloud
+    if cloud and not cloud.get('from_db'):
+        raise petal_cloud.refusal('a cloud reply is built from the saved chat only')
 
     if regeneration_prompt:
         form_data['messages'].append({'role': 'user', 'content': regeneration_prompt})
@@ -2603,13 +2653,15 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     # 🌊 A43 · she knows she spoke first: one never-shown line before each of her stream messages (saved chats flag
     # them in the replay, a temporary chat's page sends the flag), in every later request, stream or normal
     try:
-        petal_lounge.mark(form_data.get('messages'))
+        if not cloud:
+            petal_lounge.mark(form_data.get('messages'))
     except Exception as e:
         log.warning(f'🌊 the spoke-first line skipped ({type(e).__name__})')
 
     filter_functions = (
         await get_filter_functions(request, model, metadata['enabled_filter_ids']) if ENABLE_FUNCTIONS else []
     )
+    filter_functions = petal_cloud.room_filters(metadata, filter_functions)  # ☁️ A-CLOUD
     event_emitter = await get_event_emitter(metadata)
     initial_output = []
     # What the model is told is available, by the hidden tool that reports it; added after compaction, and only
@@ -2692,7 +2744,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
 
     # Channel prompts quote other members' messages, so they never get this user's variables.
     system_message = get_system_message(form_data.get('messages', []))
-    if system_message and not chat_id.startswith('channel:'):  # Chat Controls/User Settings
+    if system_message and not chat_id.startswith('channel:') and not cloud:  # Chat Controls/User Settings
         try:
             form_data = await apply_system_prompt_to_body(
                 system_message.get('content'), form_data, metadata, user, replace=True
@@ -2757,7 +2809,8 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             if 'system_prompt' in folder.data:
                 form_data = await apply_system_prompt_to_body(folder.data['system_prompt'], form_data, metadata, user)
             if 'files' in folder.data:
-                if metadata.get('params', {}).get('function_calling') == 'legacy':
+                # ☁️ A-CLOUD · a cloud reads its room's files through retrieval (no built-in tool ever reads for it)
+                if metadata.get('params', {}).get('function_calling') == 'legacy' or cloud:
                     form_data['files'] = [
                         {'type': 'folder', 'id': folder.id},
                         *form_data.get('files', []),
@@ -2770,6 +2823,8 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     # Model "Knowledge" handling
     user_message = get_last_user_message(form_data['messages'])
     model_knowledge = model.get('info', {}).get('meta', {}).get('knowledge', False)
+    if cloud:  # ☁️ A-CLOUD · the room's own knowledge only
+        model_knowledge = False
 
     if model_knowledge and metadata.get('params', {}).get('function_calling') == 'legacy':
         await event_emitter(
@@ -2810,13 +2865,15 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         form_data['files'] = files
 
     variables = form_data.pop('variables', None)
-    petal_memory.remember(form_data, metadata)  # 🪶 A52 · her words as she sent them, before any filter dresses them
-    await petal_homecoming.on_turn(request, user, metadata, event_emitter)  # 💗 A54 · she's here: after a pause the 💗 slider comes home before any filter reads it
-    petal_sleep.turn(user, metadata)  # 😴 A61b · she's here: in the background, a guess that said asleep learns it
+    if not cloud:  # ☁️ A-CLOUD · none of Petal's hooks runs for a cloud request
+        petal_memory.remember(form_data, metadata)  # 🪶 A52 · her words as she sent them, before any filter dresses them
+        await petal_homecoming.on_turn(request, user, metadata, event_emitter)  # 💗 A54 · she's here: after a pause the 💗 slider comes home before any filter reads it
+        petal_sleep.turn(user, metadata)  # 😴 A61b · she's here: in the background, a guess that said asleep learns it
 
     # Process the form_data through the pipeline
     try:
-        form_data = await process_pipeline_inlet_filter(request, form_data, user, models)
+        if not cloud:  # ☁️ A-CLOUD · a pipeline's filters are no room's
+            form_data = await process_pipeline_inlet_filter(request, form_data, user, models)
     except Exception as e:
         raise e
 
@@ -2835,6 +2892,8 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             raise Exception(f'{e}')
 
     features = form_data.pop('features', None) or {}
+    if cloud:  # ☁️ A-CLOUD · only the features her room ticked (never memory, never the voice prompt)
+        features = {k: v for k, v in features.items() if f'feature:{k}' in petal_cloud.allowed(metadata, 'tools')}
     extra_params['__features__'] = features
     if features:
         if 'voice' in features and features['voice']:
@@ -2848,7 +2907,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                     form_data['messages'],
                 )
 
-        if not use_builtin_tools and await memory_context_enabled(user, features):
+        if not use_builtin_tools and not cloud and await memory_context_enabled(user, features):
             form_data = await add_memory_context(
                 request, form_data, user, model, folder=await get_memory_folder(user, metadata), metadata=metadata
             )
@@ -2906,6 +2965,9 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     machine_id = form_data.pop('machine_id', None)
     legacy_machine_id = form_data.pop('terminal_id', None)  # former name
     machine_id = machine_id or legacy_machine_id
+    if cloud:  # ☁️ A-CLOUD · her room's tools only (a filter may have added others), and no machine
+        tool_ids = [t for t in (tool_ids or []) if t in petal_cloud.allowed(metadata, 'tools')] or None
+        machine_id = None
     if not ENABLE_TOOL_SERVERS:
         if machine_id:
             log.debug('Excluded external plugins disabled by plugin configuration')
@@ -2961,6 +3023,11 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     )
     activated_skill_ids = set(form_data.pop('skill_ids', None) or []) | mentioned_skill_ids
     skill_ids = sorted(activated_skill_ids | set(model.get('info', {}).get('meta', {}).get('skillIds', [])))
+    if cloud:  # ☁️ A-CLOUD · the skills her room ticked, no other
+        room_skills = petal_cloud.allowed(metadata, 'skills')
+        mentioned_skill_ids = mentioned_skill_ids & room_skills
+        activated_skill_ids = activated_skill_ids & room_skills
+        skill_ids = [sid for sid in skill_ids if sid in room_skills]
     if payload_tools is None and await Config.get('skills.lazy_loading.enable', False):
         activated_skill_ids = mentioned_skill_ids
     available_skills = []
@@ -4183,6 +4250,10 @@ async def background_tasks_handler(ctx):
         message = messages_map.get(metadata['message_id'])
 
         message_list = get_message_list(messages_map, metadata['message_id'])
+        # ☁️ A-CLOUD · a room's task reads what its cloud reads: her summoned pairs stay out (unless shown)
+        if (metadata.get('petal_cloud_turn') or {}).get('in_room'):
+            message_list = petal_cloud.task_view(message_list, metadata.get('user_message_id'))
+            message_list = [{k: v for k, v in m.items() if k not in ('output', 'files')} for m in message_list]
 
         # Remove details tags and files from the messages.
         # as get_message_list creates a new list, it does not affect
@@ -4401,7 +4472,8 @@ async def background_tasks_handler(ctx):
                         except Exception as e:
                             pass
 
-        if messages and not is_temporary_chat_id(metadata.get('chat_id')):
+        # ☁️ A-CLOUD · OWUI's memory never learns from a room's chat (or one that ever held a cloud turn)
+        if messages and not is_temporary_chat_id(metadata.get('chat_id')) and not metadata.get('petal_cloud_turn'):
             await review_memory_after_turn(
                 request=request,
                 user=user,
@@ -4444,6 +4516,7 @@ async def outlet_filter_handler(ctx):
         filter_functions = (
             await get_filter_functions(request, model, metadata['enabled_filter_ids']) if ENABLE_FUNCTIONS else []
         )
+        filter_functions = petal_cloud.room_filters(metadata, filter_functions)  # ☁️ A-CLOUD
         model_id = model.get('id') if isinstance(model, dict) else model
         models = request.app.state.MODELS
         has_pipeline_outlet_filters = bool(
@@ -4766,7 +4839,7 @@ async def non_streaming_chat_response_handler(response, ctx):
                             {
                                 'done': True,
                                 # 🧭 A61c · the route this reply was served on (creative · everyday), when her map names it
-                                'meta': {'response_ended_at': time.time(), **petal_route_tag.stamp(request, response_data.get('selected_model_id') or ctx['form_data'].get('model'))},
+                                'meta': {'response_ended_at': time.time(), **({} if petal_cloud.sending(metadata) else petal_route_tag.stamp(request, response_data.get('selected_model_id') or ctx['form_data'].get('model')))},
                                 'role': 'assistant',
                                 'output': response_output,
                                 **({'usage': usage} if usage else {}),
@@ -4788,8 +4861,9 @@ async def non_streaming_chat_response_handler(response, ctx):
                     }
                     await outlet_filter_handler(ctx)
                     await background_tasks_handler(ctx)
-                    petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
-                    petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
+                    if not metadata.get('petal_cloud_turn'):  # ☁️ A-CLOUD · Petal keeps nothing of a room's chat
+                        petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
+                        petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
 
             response = build_response_object(response, merge_events_into_response(response_data, events))
         except Exception as e:
@@ -4851,6 +4925,7 @@ async def streaming_chat_response_handler(response, ctx):
     filter_functions = (
         await get_filter_functions(request, model, metadata['enabled_filter_ids']) if ENABLE_FUNCTIONS else []
     )
+    filter_functions = petal_cloud.room_filters(metadata, filter_functions)  # ☁️ A-CLOUD
 
     # Standard streaming response handler
     # event_caller is optional — only needed for direct (client-side) tools
@@ -7206,7 +7281,7 @@ async def streaming_chat_response_handler(response, ctx):
                         {
                             'done': True,
                             # 🧭 A61c · the route this reply was served on (creative · everyday), when her map names it
-                            'meta': {'response_ended_at': time.time(), **petal_route_tag.stamp(request, form_data.get('model'))},
+                            'meta': {'response_ended_at': time.time(), **({} if petal_cloud.sending(metadata) else petal_route_tag.stamp(request, form_data.get('model')))},
                             'output': current_output,
                             # Petal · resolved system (persona + two-room memory) → training capture.
                             # upstream renamed system_prompt → base_system_prompt (oct 9 'refac'), which
@@ -7271,8 +7346,9 @@ async def streaming_chat_response_handler(response, ctx):
                 }
                 await outlet_filter_handler(ctx)
                 await background_tasks_handler(ctx)
-                petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
-                petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
+                if not metadata.get('petal_cloud_turn'):  # ☁️ A-CLOUD · Petal keeps nothing of a room's chat
+                    petal_titles.after_reply(ctx)  # 📜 A53 · is her title due? (a look in the background)
+                    petal_pictures.after_reply(ctx)  # 🖼️ A58 · her notes of the pictures she just answered
             except asyncio.CancelledError:
                 log.warning('Task was cancelled!')
 

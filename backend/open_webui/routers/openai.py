@@ -53,6 +53,7 @@ from open_webui.utils import petal_pick  # 🍒 A29b · one frame, sent twice
 from open_webui.utils import petal_kind  # 🏷️ A51 · hush and her Stream name themselves at the wellspring
 from open_webui.utils import petal_pictures  # 🖼️ A58b · each picture carries its name: the tower reads it once
 from open_webui.utils import petal_replay  # 🔁 A62 · every reply can be replayed (its seed, its exact request)
+from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · the last door: a cloud takes only its room's request
 from open_webui.utils.payload import (
     apply_model_params_to_body_openai,
     apply_system_prompt_to_body,
@@ -1509,6 +1510,7 @@ async def generate_chat_completion(
     bypass_system_prompt = getattr(request.state, 'bypass_system_prompt', False)
 
     idx = 0
+    model_system = None
 
     payload = {**form_data}
     metadata = payload.pop('metadata', None)
@@ -1535,7 +1537,7 @@ async def generate_chat_completion(
 
             payload = apply_model_params_to_body_openai(params, payload)
             if not bypass_system_prompt:
-                payload = await apply_system_prompt_to_body(system, payload, metadata, user)
+                model_system = system  # ☁️ A-CLOUD · applied once the connection is known (never to a cloud)
 
         await check_model_access(user, model_info, bypass_filter)
     elif tether_model is None:
@@ -1564,6 +1566,16 @@ async def generate_chat_completion(
             )
 
         url, key, api_config = await get_openai_connection(idx)
+
+    # ☁️ A-CLOUD · the last door: a cloud connection takes only this request's granted, cloud-built payload (403
+    # cloud_outside_room otherwise, however the request was shaped)
+    cloud_send = tether_model is not None or not petal_cloud.is_loopback_url(url) or api_config.get('petal_cloud') is True
+    petal_cloud.check_send(request, metadata, form_data.get('model'), cloud=cloud_send)
+    if cloud_send and api_config.get('auth_type') == 'session':
+        raise petal_cloud.refusal('her session never goes to a cloud: give this connection its own key')
+    room_context = bool((metadata or {}).get('petal_cloud_turn'))
+    if model_system is not None and not cloud_send:
+        payload = await apply_system_prompt_to_body(model_system, payload, metadata, user)
 
     prefix_id = api_config.get('prefix_id', None)
     payload['model'] = strip_provider_model_prefix(payload['model'], prefix_id)
@@ -1596,8 +1608,12 @@ async def generate_chat_completion(
         if logit_bias:
             payload['logit_bias'] = JSONCodec.loads(logit_bias)
 
-    headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
-    petal_kind.stamp(headers, metadata)  # 🏷️ A51 · X-Petal-Kind: whisper (hush) · stream (her Stream)
+    if cloud_send:  # ☁️ A-CLOUD · no user headers, no chat id, no cookies, no Petal names
+        headers, _ = await get_headers_and_cookies(request, url, key, api_config, None, user=None)
+        headers, cookies = petal_cloud.clean_headers(headers), {}
+    else:
+        headers, cookies = await get_headers_and_cookies(request, url, key, api_config, metadata, user=user)
+        petal_kind.stamp(headers, metadata)  # 🏷️ A51 · X-Petal-Kind: whisper (hush) · stream (her Stream)
 
     is_responses = api_config.get('api_type') == 'responses'
 
@@ -1675,28 +1691,39 @@ async def generate_chat_completion(
     if not is_streaming_request:
         payload.pop('stream_options', None)
 
-    # 🖼️ A58b · every picture part carries its name (`uuid`: the sha256 of its bytes), so vLLM's tower reads it
-    # once and finds it again on every later request · nothing else of her request moves or changes
-    if not is_responses:
-        payload = petal_pictures.stamp_ids(payload, request_url)
+    if cloud_send:
+        # ☁️ A-CLOUD · what reaches a cloud: OpenAI's own keys, every message role + content · none of Petal's steps
+        # (no picture names, no seed, no pick, no eyes, no replay)
+        payload = petal_cloud.clean_payload(payload, tools=bool(petal_cloud.allowed(metadata, 'tools')))
+        sent = payload
+        payload = JSONCodec.dumps(payload).encode('utf-8')
+        replay_sha = None
+    else:
+        # 🖼️ A58b · every picture part carries its name (`uuid`: the sha256 of its bytes), so vLLM's tower reads it
+        # once and finds it again on every later request · nothing else of her request moves or changes
+        if not is_responses:
+            payload = petal_pictures.stamp_ids(payload, request_url)
 
-    # 🔁 A62 · a reply sent without a seed gets one drawn here (31 bits): every reply can be sent again
-    petal_replay.ensure_seed(metadata, payload)
-    # 🍒 A29b · a pick's second reply sends the first one's exact request (its seed and pull its own),
-    # and each reply's pick record learns what was sent (seed, pull, frame_sha)
-    payload = await petal_pick.serve(metadata, payload)
-    petal_pick.wore(metadata, payload)  # 🍒 A60 · what this reply wears, from the request that really leaves (once)
+        # 🔁 A62 · a reply sent without a seed gets one drawn here (31 bits): every reply can be sent again
+        if not room_context:  # ☁️ A-CLOUD · no replay is kept of a room's chat
+            petal_replay.ensure_seed(metadata, payload)
+        # 🍒 A29b · a pick's second reply sends the first one's exact request (its seed and pull its own),
+        # and each reply's pick record learns what was sent (seed, pull, frame_sha)
+        payload = await petal_pick.serve(metadata, payload)
+        petal_pick.wore(metadata, payload)  # 🍒 A60 · what this reply wears, from the request that really leaves (once)
 
-    # 🌸👁 slice A10: serialized once, these exact bytes are sent, and her eyes keep them
-    # (req_sha = sha256(bytes), the same hash petal-wellspring keeps at the source)
-    sent = payload
-    payload = JSONCodec.dumps(payload).encode('utf-8')
-    petal_eyes.see(metadata, payload, model=form_data.get('model'), url=request_url)
-    # 🔁 A62 · the reply's stamp (seed, model, params, wore, request_sha) and its exact request, kept on the rig
-    replay_sha = petal_replay.keep(
-        metadata, sent, payload, url_idx=idx, url=url, request_url=request_url, user=user,
-        direct=tether_model is None and not is_responses and not api_config.get('azure') and api_config.get('provider') != 'azure',
-    )
+        # 🌸👁 slice A10: serialized once, these exact bytes are sent, and her eyes keep them
+        # (req_sha = sha256(bytes), the same hash petal-wellspring keeps at the source)
+        sent = payload
+        payload = JSONCodec.dumps(payload).encode('utf-8')
+        replay_sha = None
+        if not room_context:  # ☁️ A-CLOUD · her eyes and the replay keep nothing of a room's chat
+            petal_eyes.see(metadata, payload, model=form_data.get('model'), url=request_url)
+            # 🔁 A62 · the reply's stamp (seed, model, params, wore, request_sha) and its exact request, kept on the rig
+            replay_sha = petal_replay.keep(
+                metadata, sent, payload, url_idx=idx, url=url, request_url=request_url, user=user,
+                direct=tether_model is None and not is_responses and not api_config.get('azure') and api_config.get('provider') != 'azure',
+            )
 
     r = None
     streaming = False
@@ -1966,6 +1993,7 @@ async def responses(
     idx = models[model_id]['urlIdx']
 
     url, key, api_config = await get_openai_connection(idx)
+    petal_cloud.raw_door(url, api_config)  # ☁️ A-CLOUD · a raw door never reaches a cloud
 
     payload['model'] = strip_provider_model_prefix(payload['model'], api_config.get('prefix_id'))
     body = JSONCodec.dumps(payload)
@@ -2086,6 +2114,7 @@ async def proxy(path: str, request: Request, user=Depends(get_verified_user)):
             idx = models[model_id]['urlIdx']
 
     url, key, api_config = await get_openai_connection(idx)
+    petal_cloud.raw_door(url, api_config)  # ☁️ A-CLOUD · a raw door never reaches a cloud
     base_url = url
 
     r = None

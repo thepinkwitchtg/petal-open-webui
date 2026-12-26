@@ -2335,6 +2335,11 @@ async def send_message(
     chat = await Chats.get_chat_by_id_and_user_id(chat_id, user.id)
     if not chat or chat_id == __chat_id__:
         return 'Error: chat not found.'
+    # ☁️ A-CLOUD · a cloud room's chat and Petal's chats never message each other, either way
+    from open_webui.utils import petal_cloud
+
+    if await petal_cloud.chat_is_cloud(chat) or await petal_cloud.cloud_context(__chat_id__):
+        return 'Error: chat not found.'
     if await ChatMessages.get_chat_ids_with_pending_approval([chat_id]):
         return 'Error: that chat is waiting for the user.'
 

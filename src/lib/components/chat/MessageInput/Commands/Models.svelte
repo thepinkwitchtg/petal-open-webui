@@ -11,8 +11,12 @@
 		resolveLocalizedModelName
 	} from '$lib/utils/localizedContent';
 	import { getChatContext } from '$lib/components/chat/context';
+	import { derived, readable } from 'svelte/store';
+	import { pickable, NOWHERE } from '$lib/utils/petal-cloud';
 
-	const { models } = getChatContext();
+	const { models: allModels, petalCloud } = getChatContext();
+	// ☁️ A-CLOUD · her @ list offers a cloud model only in a cloud room
+	const models = derived([allModels, petalCloud ?? readable(NOWHERE)], ([$m, $here]) => pickable($m ?? [], $here));
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 

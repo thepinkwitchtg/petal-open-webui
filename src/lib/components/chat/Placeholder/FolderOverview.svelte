@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import { getAccessToken } from '$lib/stores/session';
 	import { getContext } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -477,6 +478,10 @@
 					<h2 class="min-w-0 truncate text-xl font-medium text-base-900 dark:text-base-0">
 						{folder.name}
 					</h2>
+					{#if isRoom(folder)}
+						<!-- ☁️ A-CLOUD · a cloud room, quietly -->
+						<span class="shrink-0 text-sm leading-none" data-petal-cloud-room title={$i18n.t('cloud room')}>☁️</span>
+					{/if}
 				</div>
 				{#if readOnly}
 					{#if summary}

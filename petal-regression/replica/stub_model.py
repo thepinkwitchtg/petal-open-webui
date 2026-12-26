@@ -266,6 +266,12 @@ def storm(n: int, seed: int = 21) -> str:
 turns: dict[str, int] = {}
 MODELS = [{'id': 'stub', 'object': 'model', 'owned_by': 'stand-in', 'created': 0, 'max_model_len': 32768},
           {'id': 'stub-b', 'object': 'model', 'owned_by': 'stand-in', 'created': 0, 'max_model_len': 16384}]
+# ☁️ A-CLOUD · the same stand-in serves as a cloud under other names ($STUB_MODEL_IDS), and then keeps every header it
+# was sent ($STUB_LOG_ALL_HEADERS): a suite reads exactly what reached it
+if os.environ.get('STUB_MODEL_IDS'):
+    MODELS = [{'id': n.strip(), 'object': 'model', 'owned_by': 'stand-in', 'created': 0, 'max_model_len': 32768}
+              for n in os.environ['STUB_MODEL_IDS'].split(',') if n.strip()]
+ALL_HEADERS = os.environ.get('STUB_LOG_ALL_HEADERS') == '1'
 
 
 def text_of(content) -> str:
@@ -432,6 +438,8 @@ async def completions(req: web.Request):
 async def _answer(req: web.Request, raw: bytes, body: dict):
     heads = {h: req.headers.get(h) for h in ('User-Agent', 'X-Petal-Kind', 'X-Petal-Try', 'X-Petal-Asker', 'Authorization')
              if req.headers.get(h) is not None}
+    if ALL_HEADERS:  # ☁️ A-CLOUD · a cloud stand-in keeps them all
+        heads = dict(req.headers.items())
     k = knobs()
     cid = f'chatcmpl-{uuid.uuid4().hex[:12]}'
     tower, keys = _tower(body.get('messages') or [], k, cid)  # A58b · what its vision tower did for this ask

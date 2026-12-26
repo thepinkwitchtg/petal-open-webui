@@ -53,6 +53,7 @@
 
 	import ModelEditor from '$lib/components/workspace/Models/ModelEditor.svelte';
 	import { toast } from 'svelte-sonner';
+	import { isLocal } from '$lib/utils/petal-cloud';
 	import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import ManageModelsModal from './Models/ManageModelsModal.svelte';
 	import ModelDefaultsPanel from './Models/ModelDefaultsPanel.svelte';
@@ -495,8 +496,16 @@
 		}
 	};
 
+	// ☁️ A-CLOUD · a cloud model is never a default (a new chat starts outside any room): taking one off still works
+	const cloudDefaultRefused = (model: { id: string }, adding: boolean): boolean => {
+		if (!adding || isLocal(($_models ?? []).find((m) => m.id === model.id) ?? model)) return false;
+		toast.error($i18n.t('A cloud model ☁️ answers only in a cloud room: never a default'));
+		return true;
+	};
+
 	const toggleDefaultModelHandler = async (model) => {
 		const isSelected = defaultModelIdSet.has(model.id);
+		if (cloudDefaultRefused(model, !isSelected)) return;
 		const nextDefaultModelIds = isSelected
 			? defaultModelIds.filter((id) => id !== model.id)
 			: [...new Set([...defaultModelIds, model.id])];
@@ -512,6 +521,7 @@
 
 	const toggleDefaultPinnedModelHandler = async (model) => {
 		const isPinned = defaultPinnedModelIdSet.has(model.id);
+		if (cloudDefaultRefused(model, !isPinned)) return;
 		const nextDefaultPinnedModelIds = isPinned
 			? defaultPinnedModelIds.filter((id) => id !== model.id)
 			: [...new Set([...defaultPinnedModelIds, model.id])];

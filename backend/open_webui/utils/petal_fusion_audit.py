@@ -88,9 +88,13 @@ async def load(user_id: str, db: Any = None) -> tuple[list, list]:
     from open_webui.models.feedbacks import Feedback
 
     async with get_async_db_context(db) as session:
-        got = await session.execute(select(Chat.id, Chat.meta, Chat.current_message_id).filter(Chat.user_id == user_id))
+        got = await session.execute(
+            select(Chat.id, Chat.meta, Chat.current_message_id, Chat.chat).filter(Chat.user_id == user_id)
+        )
+        # ☁️ A-CLOUD · a chat that ever held a cloud turn is never read here (the shared rule: no reader sees one)
         chats = {cid: {'id': cid, 'internal': F._internal_chat(meta), 'current': cur, 'messages': {}}
-                 for cid, meta, cur in got.all()}
+                 for cid, meta, cur, blob in got.all()
+                 if not (isinstance(blob, dict) and blob.get('petal_cloud_touched') is True)}
         ids = list(chats)
         for start in range(0, len(ids), 500):
             got = await session.execute(
@@ -113,6 +117,8 @@ async def load(user_id: str, db: Any = None) -> tuple[list, list]:
                 continue
             seen.add(mid)
             data = data or {}
+            if data.get('cloud_touched') is True:  # ☁️ A-CLOUD · a room's moon stays on its shelf
+                continue
             rows.append({'chat_id': (meta or {}).get('chat_id') or data.get('chat_id'), 'message_id': mid,
                          'score': data.get('score'), 'asked_at': data.get('asked_at'),
                          'answered_at': data.get('answered_at') or created,

@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import { folders, mobile, settings, tags, user } from '$lib/stores';
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import type { FolderDetails } from '$lib/stores/folderStates';
 	import { copyToClipboard } from '$lib/utils';
 	import DropdownMenu from '$lib/components/common/DropdownMenu.svelte';
@@ -177,7 +178,7 @@
 				: name === 'folder'
 					? folderList.map((folder) => ({
 							id: folder.name.replaceAll(' ', '_').toLowerCase(),
-							name: folder.name
+							name: isRoom(folder) ? `${folder.name} ☁️` : folder.name // ☁️ A-CLOUD
 						}))
 					: name in filterDescriptions
 						? [

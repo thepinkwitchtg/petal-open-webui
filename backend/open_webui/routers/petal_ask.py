@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.requests import Request as StarletteRequest
 
 from open_webui.utils import petal_ask as P
+from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · the door never asks a cloud
 from open_webui.utils.auth import get_admin_user
 
 log = logging.getLogger(__name__)
@@ -192,6 +193,9 @@ async def ask(request: Request):
         return _no(e)
     wreq = _worker_request(request.app, a['from'])
     models = await T._models(wreq, user)
+    if a['model'] and a['model'] in models and not await petal_cloud.is_local(a['model'], models):
+        finish('refused', code='cloud')  # ☁️ A-CLOUD · the door never asks a cloud
+        return _no(P.Refused(403, 'cloud', 'this door asks Petal only: a cloud model never answers here'))
     if a['model']:
         model_id = await T._pick(wreq, models, a['model'], user)
         if model_id != a['model']:

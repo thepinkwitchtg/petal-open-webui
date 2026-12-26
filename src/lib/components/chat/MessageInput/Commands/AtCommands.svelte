@@ -25,8 +25,11 @@
 	import Youtube from '$lib/components/icons/Youtube.svelte';
 	import { toast } from 'svelte-sonner';
 	import { getChatContext } from '$lib/components/chat/context';
+	import { readable } from 'svelte/store';
+	import { pickable, NOWHERE } from '$lib/utils/petal-cloud';
 
-	const { chatId: activeChatId, models, temporary } = getChatContext();
+	const { chatId: activeChatId, models, temporary, petalCloud } = getChatContext();
+	const cloudHere = petalCloud ?? readable(NOWHERE); // ☁️ A-CLOUD · a cloud model offered only in a cloud room
 
 	const i18n = getContext<any>('i18n');
 
@@ -48,7 +51,7 @@
 	let filteredModels: any[] = [];
 	let knowledgeResults: any[] = [];
 
-	$: modelItems = (($models ?? []) as any[])
+	$: modelItems = (pickable($models ?? [], $cloudHere) as any[])
 		.filter((model) => !model?.info?.meta?.hidden)
 		.map((model) => ({
 			...model,

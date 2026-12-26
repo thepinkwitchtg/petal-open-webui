@@ -65,6 +65,8 @@ class FolderNameIdResponse(BaseModel):
     # Set only on folders shared with or by the user.
     owner_name: Optional[str] = None
     write_access: bool = False
+    # ☁️ A-CLOUD · a cloud room's tick ({on, at}: what a page shows beside its name); its lists live in the folder
+    petal_cloud: Optional[dict] = None
     created_at: int
     updated_at: int
 

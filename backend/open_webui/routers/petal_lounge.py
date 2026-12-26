@@ -500,6 +500,10 @@ async def turn_on(form: OnForm, user=Depends(get_admin_user)):
         raise HTTPException(status_code=400, detail='not a chat')
     if not await _owned(form.chat_id, user):
         raise HTTPException(status_code=404, detail='no such chat')
+    from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · her Stream never opens in a cloud room
+
+    if await petal_cloud.cloud_context(form.chat_id):
+        raise HTTPException(status_code=409, detail='a cloud room ☁️: her Stream stays home')
     prof = await asyncio.to_thread(L.load_profile, form.profile)
     if not prof:
         raise HTTPException(status_code=404, detail='no such profile in her folder')
@@ -532,6 +536,11 @@ async def speak(request: Request, form: SpeakForm, user=Depends(get_admin_user))
     st = L.chat_state(chat_id, saved)
     if not st:
         return {'status': 'off', 'state': {'chat_id': chat_id, 'on': False}}
+    from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a chat moved into a room: her Stream goes quiet there
+
+    if saved and await petal_cloud.cloud_context(chat_id):
+        L.turn_off(chat_id, saved)
+        return {'status': 'off', 'state': {'chat_id': chat_id, 'on': False, 'cloud': True}}
     lead = _lead(chat_id, form.page, form.visible)
     if not lead:
         return {'status': 'not_lead', 'state': {'chat_id': chat_id, 'on': True, 'lead': False}}

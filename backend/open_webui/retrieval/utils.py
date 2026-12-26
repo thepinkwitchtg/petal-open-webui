@@ -1463,6 +1463,7 @@ async def get_sources_from_items(
     hybrid_search,
     full_context=False,
     user: UserModel | None = None,
+    petal_cloud_send: bool = False,
 ):
     log.debug('items: %s %s %s %s %s', items, queries, embedding_function, reranking_function, full_context)
 
@@ -1607,6 +1608,15 @@ async def get_sources_from_items(
             if chat and not has_read_access and chat.folder_id:
                 folder = await Folders.get_folder_by_id(chat.folder_id)
                 has_read_access = folder and await has_folder_access(user.id, folder, 'read', db=None)
+
+            # ☁️ A-CLOUD · an attached chat never rides to a cloud (her Petal turns and summoned pairs would), and a
+            # cloud room's chat (or one that ever held a cloud turn) never rides into another request
+            if chat and has_read_access:
+                from open_webui.utils import petal_cloud
+
+                if petal_cloud_send or await petal_cloud.chat_is_cloud(chat):
+                    log.info('☁️ an attached chat stayed home')
+                    has_read_access = False
 
             if has_read_access:
                 messages_map = chat.chat.get('history', {}).get('messages', {})

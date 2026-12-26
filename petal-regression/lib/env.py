@@ -19,7 +19,8 @@ HERE = FORK / 'petal-regression'
 DEAD = 'http://127.0.0.1:9'  # nothing listens there: a door that must stay shut
 
 # the replica's own ports (high, so they never meet her rig's 3000 · 8000 · 8010 · 8100 · 87xx · 88xx)
-PORTS = {'owui': 18080, 'voice': 18100, 'model': 18200, 'decide': 18300, 'sleep': 18400, 'ledger': 18500}
+PORTS = {'owui': 18080, 'voice': 18100, 'model': 18200, 'decide': 18300, 'sleep': 18400, 'ledger': 18500,
+         'cloud': 18600}  # ☁️ A-CLOUD · a cloud stand-in, reached at 0.0.0.0 (never loopback by its URL)
 
 
 def isolation(root: Path, voice_url: str = DEAD + '/v1') -> dict:

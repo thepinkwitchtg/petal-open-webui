@@ -5,7 +5,8 @@
 	import { marked } from 'marked';
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/stores';
-	import { WEBUI_NAME, chatTabRequest, selectedFolder, settings, socket, user } from '$lib/stores';
+	import { WEBUI_NAME, chatTabRequest, folders, selectedFolder, settings, socket, user } from '$lib/stores';
+	import { roomIn } from '$lib/utils/petal-cloud';
 	import { getPageContext } from '$lib/utils/page';
 	import {
 		deleteTaskById,
@@ -235,6 +236,7 @@
 						class="truncate transition-colors hover:text-base-700 dark:hover:text-base-200"
 						>{task.folder?.name ?? ''}</a
 					>
+					{#if roomIn($folders, task.folder_id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 					<span aria-hidden="true">›</span>
 					<span class="tabular-nums">#{task.number}</span>
 					{#if editable}

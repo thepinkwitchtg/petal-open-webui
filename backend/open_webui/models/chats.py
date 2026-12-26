@@ -966,6 +966,11 @@ class ChatTable:
                         ):
                             updated['history']['messages'][mid] = message
                     updated['history'] = self.merge_history(updated['history'], {})
+                    if (chat_item.chat or {}).get('petal_cloud_touched') is True:  # ☁️ A-CLOUD · her new messages too
+                        known = stored.get('history', {}).get('messages') or {}
+                        for mid, message in list(updated['history']['messages'].items()):
+                            if mid not in known:
+                                updated['history']['messages'][mid] = self.petal_cloud_wear(chat_item.chat, message)
                     self._repair_chat_current_id(updated)
 
                 updated = self._clean_null_bytes(updated)
@@ -1158,10 +1163,85 @@ class ChatTable:
                     'petal_sleep',  # 😴 A61b · a reply's sleep check: the rig's copy wins (labels land there)
                     'petal_replay',  # 🔁 A62 · its seed, model, params, what it wore, its request's sha
                     'petal_brought',  # 🔁 A62c · a replay she brought in: {from, model, seed, of}
-                    'petal_persona')  # 🪪 A-ECHO · the card's persona (whose voice the reply is)
+                    'petal_persona',  # 🪪 A-ECHO · the card's persona (whose voice the reply is)
+                    'petal_cloud',  # ☁️ A-CLOUD · {room, model, connection(, turn)}: a message of a cloud-touched chat
+                    'petal_cloud_pair')  # ☁️ A-CLOUD · {of|reply, shown}: a summoned turn, hidden from the cloud
     # 🖐️ A59 · keys of the chat itself the server alone writes (her hands' events): a page's save never writes them,
-    # never drops them; the server appends through append_petal_hands
-    PETAL_CHAT_STAMPS = ('petal_hands',)
+    # never drops them; the server appends through append_petal_hands · ☁️ A-CLOUD: a chat that ever held a cloud turn
+    # (sticky) and its newest cloud turn's {room, model, connection, at}
+    PETAL_CHAT_STAMPS = ('petal_hands', 'petal_cloud_touched', 'petal_cloud')
+
+    @staticmethod
+    def petal_cloud_wear(blob, message):
+        """☁️ A-CLOUD · every message of a chat that ever held a cloud turn wears the chat's cloud stamp (a page's new
+        message, her next one, Petal's replies): {room, model, connection} of its newest cloud turn"""
+        if not (isinstance(blob, dict) and blob.get('petal_cloud_touched') is True and isinstance(message, dict)):
+            return message
+        if isinstance(message.get('petal_cloud'), dict):
+            return message
+        last = blob.get('petal_cloud') if isinstance(blob.get('petal_cloud'), dict) else {}
+        return {**message, 'petal_cloud': {k: last.get(k) for k in ('room', 'model', 'connection')}}
+
+    async def petal_cloud_touch(self, id: str, info: dict) -> bool:
+        """☁️ A-CLOUD · the chat holds a cloud turn: marked for good (petal_cloud_touched), its newest cloud turn kept,
+        and every message it already holds stamped (once: later messages wear it as they're written)"""
+        try:
+            async with self._chat_transaction(id) as (session, chat_item):
+                if chat_item is None:
+                    return False
+                blob = dict(chat_item.chat or {})
+                first = blob.get('petal_cloud_touched') is not True
+                blob['petal_cloud_touched'] = True
+                blob['petal_cloud'] = {k: info.get(k) for k in ('room', 'model', 'connection', 'at')}
+                chat_item.chat = self._clean_null_bytes(blob)
+                messages = (await ChatMessages.get_messages_map_by_chat_id(id, db=session) or {}) if first else {}
+                for mid, message in messages.items():
+                    worn = self.petal_cloud_wear(blob, message)
+                    if worn is not message:
+                        await ChatMessages.upsert_message(
+                            mid, id, message.get('user_id') or chat_item.user_id, worn, db=session
+                        )
+                return True
+        except Exception:
+            log.exception('☁️ a chat could not be marked cloud-touched')
+            return False
+
+    async def petal_cloud_pair(self, id: str, message_id: str, *, shown: bool | None = None,
+                               drop: bool = False) -> list[str] | None:
+        """☁️ A-CLOUD · a summoned pair shown to the cloud (or hidden again), both halves at once · `drop`: her message
+        answered by a cloud model too is no longer a summons (its reply keeps its own pair) → the ids changed"""
+        try:
+            async with self._chat_transaction(id) as (session, chat_item):
+                if chat_item is None:
+                    return None
+                found = await ChatMessages.get_messages_map_by_message_ids(id, [message_id], db=session)
+                message = found.get(message_id)
+                pair = message.get('petal_cloud_pair') if isinstance(message, dict) else None
+                if not isinstance(pair, dict):
+                    return []
+                if drop:
+                    await ChatMessages.upsert_message(
+                        message_id, id, message.get('user_id') or chat_item.user_id,
+                        {**message, 'petal_cloud_pair': None}, db=session,
+                    )
+                    return [message_id]
+                other = pair.get('reply') or pair.get('of')
+                ids = [message_id] + ([other] if isinstance(other, str) and other else [])
+                rows = await ChatMessages.get_messages_map_by_message_ids(id, ids, db=session)
+                changed = []
+                for mid in ids:
+                    m = rows.get(mid)
+                    p = m.get('petal_cloud_pair') if isinstance(m, dict) else None
+                    if isinstance(p, dict) and p.get('shown') is not bool(shown):
+                        await ChatMessages.upsert_message(
+                            mid, id, m.get('user_id') or chat_item.user_id,
+                            {**m, 'petal_cloud_pair': {**p, 'shown': bool(shown)}}, db=session,
+                        )
+                        changed.append(mid)
+                return changed
+        except Exception:
+            log.exception('☁️ a pair could not be changed')
+            return None
 
     @staticmethod
     def meta_route(message) -> str | None:
@@ -1402,14 +1482,14 @@ class ChatTable:
                 elif 'models' in user_message and (existing.get('user_id') or chat.user_id) == user.id:
                     message = {**existing, 'models': user_message['models']}
                 turn[user_message_id] = self.upsert_message_to_history(
-                    history, user_message_id, self._clean_null_bytes(message)
+                    history, user_message_id, self.petal_cloud_wear(chat.chat, self._clean_null_bytes(message))
                 )
             for assistant_message in message_ids:
                 mid = assistant_message['message_id']
                 turn[mid] = self.upsert_message_to_history(
                     history,
                     mid,
-                    {
+                    self.petal_cloud_wear(chat.chat, {
                         'id': mid,
                         'parentId': user_message_id,
                         'childrenIds': [],
@@ -1429,7 +1509,13 @@ class ChatTable:
                             and assistant_message['petal_persona']
                             else {}
                         ),
-                    },
+                        # ☁️ A-CLOUD · a cloud reply's own stamp, or Petal's pair in a room (main.py sets them)
+                        **{
+                            key: assistant_message[key]
+                            for key in ('petal_cloud', 'petal_cloud_pair')
+                            if isinstance(assistant_message.get(key), dict)
+                        },
+                    }),
                 )
             chat.current_message_id = history['currentId']
             chat.updated_at = int(time.time())
@@ -1464,6 +1550,8 @@ class ChatTable:
                 elif is_new:
                     messages = await ChatMessages.get_messages_map_by_chat_id(id, db=session) or {}
                 history = {'messages': messages, 'currentId': chat_item.current_message_id}
+                if is_new:  # ☁️ A-CLOUD · a new message of a touched chat wears its stamp
+                    message = self.petal_cloud_wear(chat_item.chat, message)
                 saved_message = self.upsert_message_to_history(history, message_id, message)
                 saved_ids = [message_id, saved_message.get('parentId')] if is_new else [message_id]
                 for mid in saved_ids:

@@ -34,6 +34,10 @@
 	import Knowledge from '$lib/components/workspace/Models/Knowledge.svelte';
 	import { getFolderById } from '$lib/apis/folders';
 	import { machineIdOf } from '$lib/utils/machines';
+	import { getFunctions } from '$lib/apis/functions';
+	import { getTools } from '$lib/apis/tools';
+	import { getSkills } from '$lib/apis/skills';
+	import { isLocal } from '$lib/utils/petal-cloud';
 	const i18n = getContext<Writable<I18n>>('i18n');
 
 	export let show = false;
@@ -58,6 +62,47 @@
 		system_prompt: '',
 		files: []
 	};
+
+	// ☁️ A-CLOUD · her room's tick (hers alone: the admin's) and what may run for a cloud reply there (default none)
+	type CloudKind = 'functions' | 'tools' | 'skills';
+	type CloudTick = { on: boolean; functions: string[]; tools: string[]; skills: string[] };
+	const CLOUD_OFF: CloudTick = { on: false, functions: [], tools: [], skills: [] };
+	const CLOUD_FEATURES = ['web_search', 'image_generation', 'code_interpreter'];
+	let cloud: CloudTick = { ...CLOUD_OFF };
+	let cloudChoices: { kind: CloudKind; id: string; name: string }[] = [];
+	let cloudChoicesAsked = false;
+	const cloudOf = (raw: any): CloudTick =>
+		raw && typeof raw === 'object'
+			? {
+					on: raw.on === true,
+					functions: Array.isArray(raw.functions) ? [...raw.functions] : [],
+					tools: Array.isArray(raw.tools) ? [...raw.tools] : [],
+					skills: Array.isArray(raw.skills) ? [...raw.skills] : []
+				}
+			: { ...CLOUD_OFF };
+	const toggleCloudTick = (kind: CloudKind, id: string) => {
+		const list = cloud[kind];
+		cloud = { ...cloud, [kind]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] };
+	};
+	const loadCloudChoices = async () => {
+		cloudChoicesAsked = true;
+		const token = getAccessToken();
+		const [fns, tls, sks] = await Promise.all([
+			getFunctions(token).catch(() => []),
+			getTools(token).catch(() => []),
+			getSkills(token).catch(() => [])
+		]);
+		const items = (x: any) => (Array.isArray(x) ? x : Array.isArray(x?.items) ? x.items : []);
+		cloudChoices = [
+			...items(fns)
+				.filter((f: any) => f?.type === 'filter' && f?.is_active)
+				.map((f: any) => ({ kind: 'functions' as CloudKind, id: f.id, name: f.name ?? f.id })),
+			...items(tls).map((t: any) => ({ kind: 'tools' as CloudKind, id: t.id, name: t.name ?? t.id })),
+			...CLOUD_FEATURES.map((f) => ({ kind: 'tools' as CloudKind, id: `feature:${f}`, name: f.replace('_', ' ') })),
+			...items(sks).map((k: any) => ({ kind: 'skills' as CloudKind, id: k.id, name: k.name ?? k.id }))
+		];
+	};
+	$: if (show && cloud.on && $user?.role === 'admin' && !cloudChoicesAsked) void loadCloudChoices();
 
 	let loading = false;
 	let selectedTab = 'general';
@@ -107,7 +152,8 @@
 	$: modelMachineId = data.machine_id;
 	$: modelDirectory = data.working_directory;
 	$: loadMachineModels(show, modelMachineId, modelDirectory);
-	$: folderModels = modelMachineId ? machineModels : $baseModels;
+	// ☁️ A-CLOUD · a folder's own defaults: a cloud model only in a cloud room
+	$: folderModels = (modelMachineId ? machineModels : $baseModels).filter((m) => cloud.on || isLocal(m));
 
 	onDestroy(() => {
 		clearTimeout(modelTimer);
@@ -149,7 +195,9 @@
 				machine_id: data.machine_id || null,
 				working_directory: data.machine_id ? data.working_directory.trim() || null : null,
 				system_prompt: data.system_prompt,
-				files: data.files
+				files: data.files,
+				// ☁️ A-CLOUD · her tick (the server takes it from the admin alone, and keeps its own `at`)
+				...($user?.role === 'admin' ? { petal_cloud: { ...cloud } } : {})
 			},
 			parent_id: edit ? undefined : parentId
 		});
@@ -181,6 +229,7 @@
 				machine_id: machineIdOf(folder.data) ?? '',
 				working_directory: folder.data?.working_directory ?? ''
 			};
+			cloud = cloudOf(folder.data?.petal_cloud);
 		}
 
 		focusInput();
@@ -219,7 +268,10 @@
 		showDirectoryPicker = false;
 	}
 
+	$: if (!show) cloudChoicesAsked = false;
+
 	$: if (!show && !edit) {
+		cloud = { ...CLOUD_OFF };
 		name = '';
 		meta = {
 			background_image_url: null,
@@ -404,6 +456,52 @@
 								maxSize={200}
 								bind:value={data.system_prompt}
 							/>
+						</div>
+					{/if}
+
+					{#if $user?.role === 'admin'}
+						<!-- ☁️ A-CLOUD · a cloud room: her tick alone · what runs there for a cloud reply: what she ticks -->
+						<div class="my-2" data-petal-cloud-tick>
+							<div class="flex items-center justify-between gap-2">
+								<span id="folder-petal-cloud-label" class="text-xs text-base-500">☁️ {$i18n.t('cloud room')}</span>
+								<button
+									type="button"
+									id="folder-petal-cloud"
+									aria-labelledby="folder-petal-cloud-label"
+									aria-pressed={cloud.on}
+									class="rounded-full px-2.5 py-0.5 text-xs ring-1 ring-base-200 dark:ring-base-800 {cloud.on
+										? 'bg-base-100 text-base-900 dark:bg-base-850 dark:text-base-100'
+										: 'text-base-500'}"
+									on:click={() => (cloud = { ...cloud, on: !cloud.on })}
+								>
+									{cloud.on ? $i18n.t('on') : $i18n.t('off')}
+								</button>
+							</div>
+							{#if cloud.on}
+								<div class="mt-1 text-xs text-base-500">
+									{$i18n.t(
+										"Cloud models answer here, with this room's prompt, its files and the chat alone: nothing of Petal reaches them."
+									)}
+								</div>
+								{#if cloudChoices.length}
+									<div class="mt-1.5 text-xs text-base-500">{$i18n.t('May run for a cloud reply here')}</div>
+									<div class="mt-1 flex flex-wrap gap-1" data-petal-cloud-choices>
+										{#each cloudChoices as choice (choice.kind + ':' + choice.id)}
+											<button
+												type="button"
+												aria-pressed={cloud[choice.kind].includes(choice.id)}
+												data-petal-cloud-choice={choice.id}
+												class="rounded-full px-2 py-0.5 text-xs ring-1 ring-base-200 dark:ring-base-800 {cloud[
+													choice.kind
+												].includes(choice.id)
+													? 'bg-base-100 text-base-900 dark:bg-base-850 dark:text-base-100'
+													: 'text-base-500'}"
+												on:click={() => toggleCloudTick(choice.kind, choice.id)}>{choice.name}</button
+											>
+										{/each}
+									</div>
+								{/if}
+							{/if}
 						</div>
 					{/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isRoom, roomIn } from '$lib/utils/petal-cloud';
 	import { getContext } from 'svelte';
 	import { activeFolders, folders, machines } from '$lib/stores';
 	import { formatDateDetails, formatElapsedShort, formatShortDate } from '$lib/utils';
@@ -51,7 +52,7 @@
 					</span>
 					<span class="flex flex-1 min-w-0 items-center gap-2">
 						<span dir="auto" class="min-w-0 truncate text-base-800 dark:text-base-200">
-							{folder.name}
+							{folder.name}{#if isRoom(folder) || roomIn($folders, folder.id)}<span class="ms-1 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 						</span>
 						{#if unread > 0}
 							<span

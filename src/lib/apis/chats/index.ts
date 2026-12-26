@@ -1,3 +1,4 @@
+import { askMoveIn, codeOf, MOVE_ASK_CODE } from '$lib/utils/petal-cloud';
 import { WEBUI_API_BASE_URL } from '$lib/constants';
 import { getTimeRange } from '$lib/utils';
 
@@ -1154,9 +1155,11 @@ export const shareChatById = async (token: string, id: string, shareMode?: 'cont
 export const updateChatFolderIdById = async (
 	token: string,
 	id: string,
-	folderId?: string | null
-) => {
+	folderId?: string | null,
+	petalCloudOk = false
+): Promise<any> => {
 	let error = null;
+	let asks = false;
 
 	const res = await fetch(`${WEBUI_API_BASE_URL}/chats/${id}/folder`, {
 		method: 'POST',
@@ -1166,7 +1169,8 @@ export const updateChatFolderIdById = async (
 			...(token && { authorization: `Bearer ${token}` })
 		},
 		body: JSON.stringify({
-			folder_id: folderId
+			folder_id: folderId,
+			...(petalCloudOk ? { petal_cloud_ok: true } : {})
 		})
 	})
 		.then(async (res) => {
@@ -1177,11 +1181,20 @@ export const updateChatFolderIdById = async (
 			return json;
 		})
 		.catch((err) => {
+			// ☁️ A-CLOUD · a Petal chat moving into a cloud room: the server asks her once first
+			if (codeOf(err) === MOVE_ASK_CODE && !petalCloudOk) {
+				asks = true;
+				return null;
+			}
 			error = getErrorDetail(err);
 
 			console.error(err);
 			return null;
 		});
+
+	if (asks) {
+		return (await askMoveIn()) ? updateChatFolderIdById(token, id, folderId, true) : null;
+	}
 
 	if (error) {
 		throw error;

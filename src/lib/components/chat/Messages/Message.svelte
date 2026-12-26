@@ -18,6 +18,8 @@
 	import { petalHand } from '$lib/utils/petal-hands'; // 🖐️ A59 · her hands: the key e, the aside mark
 	import ResponseMessage from './ResponseMessage.svelte';
 	import UserMessage from './UserMessage.svelte';
+	import PetalCloudPair from './PetalCloudPair.svelte'; // ☁️ A-CLOUD · Petal summoned in a room: one pair behind an 👁
+	import { pairOpen, pairState } from '$lib/utils/petal-cloud';
 
 	export let chatId;
 	export let selectedModels: string[] = [];
@@ -63,6 +65,8 @@
 	// 🍒 A29 · a pick still waiting on this turn shows both replies (never in previews or shared views),
 	// across the whole chat area: two real columns (A29b)
 	$: pick = compactPreview || readOnly ? null : openPick(history, messageId);
+	// ☁️ A-CLOUD · her summons and Petal's reply in a room: folded into one row once Petal is done
+	$: cloudPair = compactPreview ? null : pairState(history, messageId, $pairOpen);
 	// 🍒 A30 · an arm, after her 💗 (never before: revealOf is null while the pair is open), each side's pull in one
 	// quiet line under the reply · never in previews or shared views (as the pick)
 	$: reveal = compactPreview || readOnly ? null : revealOf(history, messageId);
@@ -124,7 +128,7 @@
 	class="flex flex-col justify-between px-3.5 mb-3 w-full {($settings?.widescreenMode ?? null) || pick
 		? 'max-w-full'
 		: 'max-w-[58rem]'} mx-auto rounded-lg group message-listitem"
-	class:hidden={shownInReply}
+	class:hidden={shownInReply || !!cloudPair?.hide}
 	class:message-virtualized={!isWebKit && !isFirefox && !wasCurrentTurn}
 	class:petal-picked-glow={$pickGlow === messageId}
 	use:pickGlowOn={messageId}
@@ -135,7 +139,12 @@
 			<DateSeparator timestamp={history.messages[messageId].timestamp * 1000} />
 		{/if}
 
-		{#if history.messages[messageId].role === 'user'}
+		{#if cloudPair?.head}
+			<PetalCloudPair {chatId} bind:history state={cloudPair} />
+		{/if}
+		{#if cloudPair?.head && cloudPair.folded}
+			<!-- ☁️ folded: the row above stands for the pair -->
+		{:else if history.messages[messageId].role === 'user'}
 			<UserMessage
 				{user}
 				{chatId}

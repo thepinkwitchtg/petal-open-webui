@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isRoom } from '$lib/utils/petal-cloud';
 	import { getContext } from 'svelte';
 
 	import { folders, user } from '$lib/stores';
@@ -44,6 +45,7 @@
 			>
 				<div class="shrink-0"><FolderIcon className="size-3.5" /></div>
 				<div class="min-w-0 flex-1 truncate text-start">{folder?.name ?? 'Folder'}</div>
+				{#if isRoom(folder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
 				{#if folder.id === folderId}<Check className="size-3! shrink-0" />{/if}
 			</button>
 		{/each}
