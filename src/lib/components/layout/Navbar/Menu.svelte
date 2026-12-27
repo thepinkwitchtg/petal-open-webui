@@ -44,6 +44,8 @@
 	import MoveIcon from '$lib/components/layout/Sidebar/icons/Move.svelte';
 	import { titlesSheet } from '$lib/utils/petal-titles'; // 📜 A53 · the chat's titles (one sheet, app-wide)
 	import { chatFoldOf, foldRulesOf, setFold, withChatFold, type ChatFold } from '$lib/utils/petal-fold'; // 🪭 A-VIBES-d
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n = getContext('i18n');
 	setContext('exporting', true);
@@ -330,7 +332,7 @@
 						titlesSheet.set(chat.id);
 					}}
 				>
-					<span class="size-3.5 flex items-center justify-center text-[0.75rem] leading-none" aria-hidden="true">📜</span>
+					<span class="size-3.5 flex items-center justify-center" aria-hidden="true"><PetalIcon name="titles" className="size-3.5" /></span>
 					<div class="flex items-center">{$i18n.t('Titles')}</div>
 				</button>
 			{/if}
@@ -428,7 +430,7 @@
 									</div>
 
 									<div class="truncate">{folder.name ?? 'Folder'}</div>
-									{#if isRoom(folder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+									{#if isRoom(folder)}<PetalCloudMark />{/if}
 								</button>
 							{/if}
 						{/each}

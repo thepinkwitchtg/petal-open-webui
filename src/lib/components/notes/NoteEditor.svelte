@@ -1450,6 +1450,7 @@ ${content}
 		}
 	});
 	import PageTitle from '$lib/components/common/PageTitle.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 </script>
 
 <!-- LICENSE covers this Open WebUI browser-title identifier.
@@ -1589,7 +1590,7 @@ ${content}
 										<FolderIcon className="size-3.5 shrink-0" strokeWidth="2" />
 									{/if}
 									<span class="truncate">{folderName}</span>
-									{#if isRoom(noteFolder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+									{#if isRoom(noteFolder)}<PetalCloudMark />{/if}
 								</a>
 								<ChevronRight
 									className="mx-1 size-3.5 shrink-0 text-base-400 rtl:rotate-180 dark:text-base-500"

@@ -37,7 +37,7 @@
 
 	// 🗂 gathering into an OWUI folder. A chat lives in exactly one folder, so this
 	// MOVES the chats (cloning would hand the ledger + Anamnesis duplicate chats).
-	const HARVEST_PARENT = '🌷 harvests';
+	const HARVEST_PARENT = '🌷 harvests'; // her folder's own name (found by it, never renamed): data, not the page's words
 	let pullPlaced = false; // also pull chats already filed elsewhere / pinned
 	let lastGather: { folderId: string; name: string; moved: { id: string; prev: string | null }[] } | null =
 		null;
@@ -119,7 +119,7 @@
 			const res = await plantHarvest(petalToken(), bundle.folder, bundle.files);
 			lastPlanted = res.path;
 			remember();
-			toast.success(`🌷 ${bundle.chats} chats planted`);
+			toast.success(`${bundle.chats} chats planted`);
 		} catch (e) {
 			toast.error(`${e}`);
 		} finally {
@@ -179,7 +179,7 @@
 			lastGather = { folderId: folder.id, name, moved };
 			remember();
 			await refreshSidebar(token).catch(() => {});
-			toast.success(`🗂 ${moved.length} chats gathered into ${name}`);
+			toast.success(`${moved.length} chats gathered into ${name}`);
 		} catch (e) {
 			toast.error(`${e}`);
 		} finally {
@@ -245,7 +245,7 @@
 
 <div class="flex flex-col gap-2 py-1.5">
 	<div>
-		<div class="text-sm font-medium">🌷 {$i18n.t('Garden harvest')}</div>
+		<div class="text-sm font-medium">{$i18n.t('Garden harvest')}</div>
 		<div class="text-xs text-gray-500">
 			{$i18n.t('Store every chat from a time range as md + json, for daemon hygiene.')}
 		</div>
@@ -300,14 +300,14 @@
 			class="{actionClass} bg-gray-900 text-white dark:bg-white dark:text-gray-900"
 			disabled={!bundle?.chats || busy}
 			title={gardenRoot ? `plant into ${gardenRoot}` : 'plant on the Petal rig'}
-			on:click={plant}>🌷 plant on Petal</button
+			on:click={plant}>plant on Petal</button
 		>
 		<button
 			type="button"
 			class="{actionClass} bg-gray-50 dark:bg-gray-850 hover:bg-gray-100 dark:hover:bg-gray-800"
 			disabled={!toGather.length || busy}
 			title="move these chats into {HARVEST_PARENT} / {bundle?.folder ?? '…'}"
-			on:click={gatherFolder}>🗂 gather in OWUI</button
+			on:click={gatherFolder}>gather in OWUI</button
 		>
 		<button
 			type="button"

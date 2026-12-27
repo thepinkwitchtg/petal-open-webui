@@ -22,7 +22,7 @@
 
 <ConfirmDialog
 	bind:show
-	title={`☁️ ${$i18n.t('Move into a cloud room?')}`}
+	title={$i18n.t('Move into a cloud room?')}
 	message={$i18n.t('Her earlier turns would be sent to the cloud.')}
 	confirmLabel={$i18n.t('Move it')}
 	on:confirm={() => answer(true)}

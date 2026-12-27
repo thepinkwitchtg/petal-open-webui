@@ -548,7 +548,7 @@ async def render(rec: dict) -> dict:
     headers = {'Content-Type': 'application/json', **({'Authorization': f'Bearer {key}'} if key else {})}
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as s:
         if gentle.read_stop() is not None and await gentle._ok(s, gentle.LAUNCHER_HEALTH):
-            raise RenderError(503, '🌙 Petal is being tucked in (a gentle stop) · the rendered view waits until she is back')
+            raise RenderError(503, 'Petal is being tucked in (a gentle stop) · the rendered view waits until she is back')
         try:
             async with s.post(f'{root}/tokenize', data=json.dumps(body, ensure_ascii=False).encode('utf-8'), headers=headers) as r:
                 text = await r.text()

@@ -314,12 +314,12 @@
 				if (answer.zip.files) toast.success(unpackedLine(answer));
 				else
 					toast.warning(
-						`📦 ${answer.zip.name}: ${$i18n.t('nothing in it is text')}${answer.skipped_line ? ` · ${answer.skipped_line}` : ''}`
+						`${answer.zip.name}: ${$i18n.t('nothing in it is text')}${answer.skipped_line ? ` · ${answer.skipped_line}` : ''}`
 					);
 				return true;
 			})
 			.catch((error) => {
-				toast.error(`📦 ${file.name}: ${error?.message ?? error}`);
+				toast.error(`${file.name}: ${error?.message ?? error}`);
 				return false;
 			})
 			.finally(() => {

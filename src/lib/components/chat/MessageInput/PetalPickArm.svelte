@@ -15,6 +15,7 @@
 	import { formatChord, keybindings, matchKeybinding, Shortcut } from '$lib/shortcuts';
 	import { settings } from '$lib/stores';
 	import { askPick, pickAsked, pickAskWhy } from '$lib/utils/petal-pick';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n: Writable<any> = getContext('i18n');
 
@@ -69,7 +70,7 @@
 		aria-pressed={$pickAsked}
 		on:click={() => askPick()}
 	>
-		<span class="ppa-cherry" aria-hidden="true">🍒</span>
+		<span class="ppa-cherry" aria-hidden="true"><PetalIcon name="pick" className="size-4" /></span>
 	</button>
 	{/if}
 </span>
@@ -97,6 +98,7 @@
 	}
 	/* at rest: a quiet cherry, there when she wants it */
 	.ppa .ppa-cherry {
+		display: inline-flex;
 		opacity: 0.45;
 		filter: saturate(0.55);
 	}
@@ -105,6 +107,9 @@
 	.ppa-on .ppa-cherry {
 		opacity: 1;
 		filter: none;
+	}
+	.ppa-on .ppa-cherry {
+		color: oklch(0.8 0.14 var(--p-h-accent, 352));
 	}
 	.ppa:hover {
 		background: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.07);

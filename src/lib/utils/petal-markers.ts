@@ -27,6 +27,7 @@ import {
 	type Outcome,
 	type Quality
 } from '$lib/apis/petal-markers';
+import { calm } from '$lib/utils/petal-calm';
 
 export const markersNow = writable<MarkersNow | null>(null);
 export const markersError = writable<string | null>(null);
@@ -382,7 +383,7 @@ const undoGather = async (line: { owui_folder: string | null; moved: Move[] }) =
 	}
 	await refreshSidebar(token).catch(() => {});
 	toast.success(
-		`🌷 ${back} chat${back === 1 ? '' : 's'} back where they lived${left ? ` · ${left} left as they are` : ''}`
+		`${back} chat${back === 1 ? '' : 's'} back where they lived${left ? ` · ${left} left as they are` : ''}`
 	);
 };
 
@@ -402,10 +403,10 @@ export const offerGatherUndo = async () => {
 		if (!fresh.length) return;
 		markSeen(fresh.map((e) => e.id)); // quiet: offered once, the latest only
 		const line = fresh[fresh.length - 1];
-		const where = String(line.folder ?? '').replace(/\//g, ' · ');
-		toast.message(`🌷 trip gathered · ${where}`, {
+		const where = calm(String(line.folder ?? '').replace(/\//g, ' · ')); // 🧹 A-NOEMOJI · its words (the folder keeps its name)
+		toast.message(`trip gathered · ${where}`, {
 			description: `${line.moved.length} chat${line.moved.length === 1 ? '' : 's'} moved into the trip folder`,
-			action: { label: 'undo', onClick: () => undoGather(line).catch((e) => toast.error(`🌷 ${e}`)) }
+			action: { label: 'undo', onClick: () => undoGather(line).catch((e) => toast.error(`undo · ${e}`)) }
 		});
 	} catch {
 		/* offline or not admin: nothing to offer */

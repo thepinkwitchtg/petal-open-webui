@@ -18,6 +18,7 @@
 	import TaskDueDate from './TaskDueDate.svelte';
 	import TaskGroupIcon from './TaskGroupIcon.svelte';
 	import type { TaskGroup } from './groups';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 
@@ -169,7 +170,7 @@
 						<div class="flex min-w-0 flex-1 items-center gap-2">
 							{#if !inFolder && task.folder}
 								<span class="shrink-0 text-xs text-base-400 dark:text-base-500"
-									>{task.folder.name}{#if roomIn($folders, task.folder_id)}<span class="ms-1 leading-none" data-petal-cloud-room>☁️</span>{/if}</span
+									>{task.folder.name}{#if roomIn($folders, task.folder_id)}<PetalCloudMark gap />{/if}</span
 								>
 							{/if}
 							<span

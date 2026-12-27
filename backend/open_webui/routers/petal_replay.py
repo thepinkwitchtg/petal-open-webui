@@ -45,7 +45,7 @@ class BringForm(BaseModel):
 
 def _sha(request_sha: str) -> str:
     if not petal_replay.valid_sha(request_sha):
-        raise HTTPException(status_code=400, detail='🔁 a request is named by its sha256 (64 hex)')
+        raise HTTPException(status_code=400, detail='a request is named by its sha256 (64 hex)')
     return request_sha
 
 
@@ -56,7 +56,7 @@ async def replay_status(keep_days: str = '', user=Depends(get_admin_user)):
         try:
             days = int(keep_days)
         except ValueError:
-            raise HTTPException(status_code=400, detail='🔁 keep_days is a whole number of days')
+            raise HTTPException(status_code=400, detail='keep_days is a whole number of days')
     return petal_replay.status(user, days)
 
 
@@ -73,7 +73,7 @@ async def replay_prune(user=Depends(get_admin_user)):
 async def replay_view(request_sha: str, message_id: Optional[str] = None, user=Depends(get_admin_user)):
     got = await petal_replay.compared(_sha(request_sha), message_id)
     if got is None:
-        raise HTTPException(status_code=404, detail='🔁 this reply\'s request is no longer kept')
+        raise HTTPException(status_code=404, detail='this reply\'s request is no longer kept')
     return got
 
 
@@ -81,7 +81,7 @@ async def replay_view(request_sha: str, message_id: Optional[str] = None, user=D
 async def replay_served(request_sha: str, request: Request, user=Depends(get_admin_user)):
     rec = petal_replay.load(_sha(request_sha))
     if rec is None:
-        raise HTTPException(status_code=404, detail='🔁 this reply\'s request is no longer kept')
+        raise HTTPException(status_code=404, detail='this reply\'s request is no longer kept')
     return await petal_replay.served(request.app, rec)
 
 
@@ -89,26 +89,26 @@ async def replay_served(request_sha: str, request: Request, user=Depends(get_adm
 async def replay_run(request_sha: str, form: RunForm, request: Request, user=Depends(get_admin_user)):
     sha = _sha(request_sha)
     if petal_replay.load(sha) is None:
-        raise HTTPException(status_code=404, detail='🔁 this reply\'s request is no longer kept')
+        raise HTTPException(status_code=404, detail='this reply\'s request is no longer kept')
     names = []
     for n in form.served:
         n = n.strip() if isinstance(n, str) else ''
         if n and len(n) <= 256 and n not in names:
             names.append(n)
     if not names:
-        raise HTTPException(status_code=400, detail='🔁 pick at least one served name')
+        raise HTTPException(status_code=400, detail='pick at least one served name')
     if len(names) > petal_replay.MAX_SERVED:
-        raise HTTPException(status_code=400, detail=f'🔁 at most {petal_replay.MAX_SERVED} at a time')
+        raise HTTPException(status_code=400, detail=f'at most {petal_replay.MAX_SERVED} at a time')
     seeds = form.seeds
     if isinstance(seeds, bool) or not isinstance(seeds, int) or not 1 <= seeds <= petal_replay.MAX_SEEDS:
-        raise HTTPException(status_code=400, detail=f'🔁 seeds is a whole number, 1 to {petal_replay.MAX_SEEDS}')
+        raise HTTPException(status_code=400, detail=f'seeds is a whole number, 1 to {petal_replay.MAX_SEEDS}')
     temp = form.temperature
     if not isinstance(temp, bool) and (temp == '0' or (isinstance(temp, (int, float)) and temp == 0)):
         temp = 0
     elif isinstance(temp, bool) or temp != 'hers':
-        raise HTTPException(status_code=400, detail='🔁 temperature is "hers" (as she sent it) or 0')
+        raise HTTPException(status_code=400, detail='temperature is "hers" (as she sent it) or 0')
     if form.gate not in petal_replay.GATES:
-        raise HTTPException(status_code=400, detail='🔁 the gate is "closed" (fair) or "open"')
+        raise HTTPException(status_code=400, detail='the gate is "closed" (fair) or "open"')
     run = petal_replay.ask(request.app, sha, names, user.id, form.message_id, seeds=seeds, temperature=temp,
                            gate=form.gate)
     return {'run': run.view(), 'queued': [{'id': j.id, 'served': j.served, 'seed': j.seed} for j in run.jobs],

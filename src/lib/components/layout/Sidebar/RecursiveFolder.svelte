@@ -93,6 +93,7 @@
 	import FolderModal from './Folders/FolderModal.svelte';
 	import FolderShareModal from './Folders/FolderShareModal.svelte';
 	import Emoji from '$lib/components/common/Emoji.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	export let folderRegistry = {};
 	export let open = false;
@@ -1035,7 +1036,7 @@
 										</div>
 										{#if isRoom(folders[folderId])}
 											<!-- ☁️ A-CLOUD · a cloud room, quietly -->
-											<span class="shrink-0 text-xs leading-none" data-petal-cloud-room title={$i18n.t('cloud room')}>☁️</span>
+											<PetalCloudMark />
 										{/if}
 
 										{#if folders[folderId]?.machine_id}

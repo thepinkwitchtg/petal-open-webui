@@ -18,10 +18,11 @@ import { WEBUI_API_BASE_URL } from '$lib/constants';
 import { isSavedChatId } from '$lib/utils/chatId';
 
 export type Score = 'flowing' | 'mixed' | 'off';
-export const MOONS: { score: Score; moon: string; label: string }[] = [
-	{ score: 'flowing', moon: '🌕', label: 'flowing' },
-	{ score: 'mixed', moon: '🌗', label: 'ignore' },
-	{ score: 'off', moon: '🌑', label: 'off' }
+// 🧹 A-NOEMOJI · each moon in its word (the folded one wears OWUI's outline fusion picture beside it)
+export const MOONS: { score: Score; label: string }[] = [
+	{ score: 'flowing', label: 'flowing' },
+	{ score: 'mixed', label: 'ignore' },
+	{ score: 'off', label: 'off' }
 ];
 export const ASK = 'how is the fusion so far?';
 export const moonOf = (score: unknown) => MOONS.find((m) => m.score === score) ?? null;

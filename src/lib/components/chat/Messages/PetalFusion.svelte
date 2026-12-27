@@ -25,6 +25,7 @@
 	} from '$lib/utils/petal-fusion';
 	import { typeIn } from '$lib/utils/petal-type';
 	import { sight } from '$lib/utils/petal-sight';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	export let chatId: string;
 	export let message: { id: string; petal_fusion?: FusionStamp | null };
@@ -122,7 +123,8 @@
 				on:click={tapMoon}
 				in:scale={{ duration: 240, start: 0.4 }}
 			>
-				<span aria-hidden="true">{chosen?.moon ?? ''}</span>
+				<span class="pf-moon-ico" aria-hidden="true"><PetalIcon name="fusion" className="size-3" /></span>
+				<span class="pf-moon-word" aria-hidden="true">{chosen?.label ?? ''}</span>
 			</button>
 		{:else}
 			<div
@@ -150,7 +152,6 @@
 							title={m.score === 'mixed' ? 'ignore · the neutral pass' : m.label}
 							on:click={() => choose(m.score)}
 						>
-							<span class="pf-glyph" aria-hidden="true">{m.moon}</span>
 							<span class="pf-label">{m.label}</span>
 						</button>
 					{/each}
@@ -308,23 +309,24 @@
 		border-color: rgb(255 176 221 / 0.35);
 		background-color: rgb(255 91 176 / 0.1);
 	}
-	.pf-glyph {
-		font-family: var(--font-emoji, 'Noto Color Emoji', 'Segoe UI Emoji', sans-serif);
-		font-size: 0.95rem;
-		line-height: 1;
-	}
+	/* 🧹 A-NOEMOJI · the folded moon: its word and OWUI's outline fusion picture, the same height, a little wider */
 	.pf-moon {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 1.5rem;
+		gap: 0.25rem;
+		min-width: 1.5rem;
 		height: 1.5rem;
+		padding: 0 0.5rem;
 		border-radius: 999px;
-		font-family: var(--font-emoji, 'Noto Color Emoji', 'Segoe UI Emoji', sans-serif);
-		font-size: 0.82rem;
+		font-size: 0.7rem;
 		line-height: 1;
+		color: var(--whisper, #a397a7);
 		filter: drop-shadow(0 0 5px rgb(255 159 214 / 0.42));
 		transition: filter 160ms;
+	}
+	.pf-moon-ico {
+		display: inline-flex;
 	}
 	.pf-moon:hover,
 	.pf-moon:focus-visible {

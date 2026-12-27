@@ -162,7 +162,7 @@
 		: asked || state.writing
 			? $i18n.t('Petal is writing its title…')
 			: !state.on
-				? $i18n.t('Titles are off (Settings → 🌸 Petal → 📜 Titles).')
+				? $i18n.t('Titles are off (Settings → Petal → Titles).')
 				: state.ask.silent
 					? $i18n.t('Your title ask is empty, so she writes no titles.')
 					: state.grows
@@ -192,7 +192,7 @@
 	<div class="flex flex-col gap-3 px-5 pt-4 pb-5 max-h-[86dvh] overflow-y-auto" data-petal-titles={chatId}>
 		<div class="flex items-start gap-2">
 			<div class="flex-1 min-w-0">
-				<div class="text-xs text-base-500">📜 {$i18n.t('Titles')}</div>
+				<div class="text-xs text-base-500">{$i18n.t('Titles')}</div>
 				<div class="text-base font-medium break-words" data-petal-titles-current>
 					{state?.title ?? ''}
 				</div>
@@ -228,7 +228,7 @@
 				class="w-full min-h-11 px-4 py-2.5 rounded-2xl text-sm font-medium bg-base-900 text-base-0 dark:bg-base-100 dark:text-base-900 disabled:opacity-40"
 				disabled={busy || asked || state.writing || state.ask.silent}
 				data-petal-titles-now
-				on:click={askNow}>✨ {$i18n.t('Ask Petal for a title now')}</button
+				on:click={askNow}>{$i18n.t('Ask Petal for a title now')}</button
 			>
 
 			{#if canEvolve}

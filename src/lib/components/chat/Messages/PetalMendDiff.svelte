@@ -16,7 +16,7 @@
 	export let count: number | null = null;
 </script>
 
-<div class="petal-mend-diff" data-petal-mend-diff role="group" aria-label={$i18n.t('what the ✂️ mended')}>
+<div class="petal-mend-diff" data-petal-mend-diff role="group" aria-label={$i18n.t('what the mend changed')}>
 	{#if gone}
 		<p class="pmd-note" data-petal-mend-note="gone">
 			{count !== null

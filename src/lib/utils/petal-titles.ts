@@ -61,8 +61,8 @@ export const titlesSheet = writable<string | null>(null);
 
 /** a title row's who, in a word and a mark */
 export const BY_MARK: Record<string, string> = {
-	petal: '🌸',
-	renamed: '✍🏻',
+	petal: '·', // 🧹 A-NOEMOJI · the words beside it say who (was 🌸, ✍🏻)
+	renamed: '✎',
 	restored: '↺',
 	before: '·',
 	changed: '✎'

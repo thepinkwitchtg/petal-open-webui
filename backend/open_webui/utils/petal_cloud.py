@@ -282,7 +282,7 @@ def settle_tick(incoming: Any, stored: Any, *, is_admin: bool, now: Optional[int
     if incoming is None:
         return None
     if not is_admin:
-        raise TickRefused('the ☁️ tick is the admin\'s alone')
+        raise TickRefused('the cloud tick is the admin\'s alone')
     if not isinstance(incoming, dict):
         raise TickRefused('petal_cloud is {on, functions, tools, skills, files, budget}')
     before = stored if isinstance(stored, dict) else {}
@@ -374,7 +374,7 @@ async def shelve_feedback(form_data: Any) -> None:
         if cloud_turn(await Chats.get_message_by_id_and_message_id(chat_id, message_id)):
             from fastapi import HTTPException
 
-            raise HTTPException(status_code=409, detail='☁️ a cloud reply keeps no thumbs')
+            raise HTTPException(status_code=409, detail='a cloud reply keeps no thumbs')
     form_data.meta = {**meta, 'cloud_touched': True}
     if getattr(form_data, 'data', None) is not None:
         setattr(form_data.data, 'cloud_touched', True)
@@ -383,7 +383,7 @@ async def shelve_feedback(form_data: Any) -> None:
 # ── the chat door ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def refusal(detail: str = 'a cloud model lives only in a cloud room ☁️'):
+def refusal(detail: str = 'a cloud model lives only in a cloud room'):
     from fastapi import HTTPException
 
     return HTTPException(status_code=403, detail={'code': REFUSED, 'message': detail})
@@ -412,7 +412,7 @@ async def gate(request, user, *, models: dict, targets: dict, chat_id: str, fold
 
     if cloud_ids:
         if is_temporary or not chat_id or chat_id.startswith('channel:'):
-            raise refusal('a cloud model answers only in a saved chat of a cloud room ☁️')
+            raise refusal('a cloud model answers only in a saved chat of a cloud room')
         if room is None:
             raise refusal()
     elif not touched and room is None:

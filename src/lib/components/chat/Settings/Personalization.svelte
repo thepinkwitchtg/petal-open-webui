@@ -781,11 +781,11 @@
 		</UserSettingSection>
 
 		<!-- 🌸👁 what Petal sees · the climax lines and the trail always ride; these are yours to quiet -->
-		<UserSettingSection title="🌸 what Petal sees">
+		<UserSettingSection title="what Petal sees">
 			<UserSettingRow
 				let:labelId
 				label="your thumbs"
-				description="after a rated reply she reads a quiet 👍🏻 / 👎🏻 note, so an ick you never said aloud can still reach her"
+				description="after a rated reply she reads a quiet thumbs-up or thumbs-down note, so an ick you never said aloud can still reach her"
 			>
 				<Switch ariaLabelledbyId={labelId} bind:state={sightThumbs} on:change={saveSight} />
 			</UserSettingRow>
@@ -801,7 +801,7 @@
 				let:labelId
 				className="mt-2"
 				label="show what was added"
-				description="a 🌸 chip under her reply with exactly what she read about you (debug)"
+				description="a small chip under her reply with exactly what she read about you (debug)"
 			>
 				<Switch ariaLabelledbyId={labelId} bind:state={sightDebug} on:change={saveSight} />
 			</UserSettingRow>

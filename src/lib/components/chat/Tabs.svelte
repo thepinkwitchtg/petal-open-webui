@@ -149,6 +149,7 @@
 		isTemporaryChatId
 	} from '$lib/utils/chatId';
 	import { getChatView } from '$lib/apis/chats/view';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n = getContext<any>('i18n');
 	// Dynamic keys for i18next-parser.
@@ -2900,7 +2901,7 @@
 								<span class="max-w-30 overflow-hidden text-ellipsis"
 									>{tab.id === mainChatTabId ? mainTabTitle : tabLabel(tab)}</span
 								>
-								{#if tab.id === mainChatTabId && mainTabFolder?.cloud}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+								{#if tab.id === mainChatTabId && mainTabFolder?.cloud}<PetalCloudMark />{/if}
 								{#if tab.id === mainChatTabId && mainTabSection}
 									<ChevronRight
 										className="size-3 shrink-0 text-base-400 rtl:rotate-180 dark:text-base-500"

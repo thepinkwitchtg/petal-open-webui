@@ -89,10 +89,10 @@ export const MAX_TRIES = BACKOFF_MS.length;
 const KEY = 'petal-thumbs';
 const SETTLE_MS = 1200; // a landed mark lingers this long (its fade), then leaves
 const SENT_MS = 20_000; // "sent" stays until the answer replaces it (a failure needs ~15 s of tries)
-export const THANKS = 'Thanks for your feedback 💗'; // 💗 A28 · a thumb's tap, once its row lands
+export const THANKS = 'Thanks for your feedback'; // 💗 A28 · a thumb's tap, once its row lands (🧹 A-NOEMOJI: words alone)
 export const SAVED = 'saved ✓'; // 💗 A28 · the note window's save, once that update lands
-export const UNDONE_UP = '👍🏻 undone'; // 👍🏻 A-BLOOM · her 👍🏻 taken back, once that landing lands
-export const UNDONE_DOWN = '👎🏻 undone'; // her 👎🏻 taken back
+export const UNDONE_UP = 'thumbs-up undone'; // 👍🏻 A-BLOOM · her 👍🏻 taken back, once that landing lands
+export const UNDONE_DOWN = 'thumbs-down undone'; // her 👎🏻 taken back
 export const WORD_MS = 1800; // 💗 A28 · both little words are short, whatever their length
 export const NOTE_MAX = 2000; // ✍🏻 HUSH-THUMB · characters of her note that go along to Petal
 

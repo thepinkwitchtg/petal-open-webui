@@ -125,4 +125,4 @@ export function finishDrain(cancel = false) {
 
 /** the report, numbers only */
 export const drainLine = (r: DrainResult) =>
-	`🔋 −${r.drop}% in ${mmss(r.ms)} · visible ${mmss(r.visibleMs)} · ${r.mode}${r.charged ? ' · ⚡' : ''} · ✨ ${r.reveals} · ${r.shines} shines · ${r.stars} stars`;
+	`battery −${r.drop}% in ${mmss(r.ms)} · visible ${mmss(r.visibleMs)} · ${r.mode}${r.charged ? ' · charging' : ''} · ${r.reveals} reveals · ${r.shines} shines · ${r.stars} stars`;

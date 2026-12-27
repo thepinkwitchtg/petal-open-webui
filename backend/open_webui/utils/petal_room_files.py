@@ -509,7 +509,7 @@ def _names(rows: list, most: int = 3) -> str:
 
 def summary_line(s: dict) -> str:
     """what her reply's status says (never silent about what didn't fit)"""
-    line = (f'☁️ whole · {s["count"]} file{"" if s["count"] == 1 else "s"} · ≈{_n(s["used"])} of '
+    line = (f'whole · {s["count"]} file{"" if s["count"] == 1 else "s"} · ≈{_n(s["used"])} of '
             f'{_n(s["budget"])} tokens')
     if s['over']:
         line += f' · {len(s["over"])} didn\'t fit: {_names(s["over"])}'

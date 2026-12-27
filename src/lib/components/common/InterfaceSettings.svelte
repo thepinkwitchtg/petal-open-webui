@@ -92,7 +92,7 @@
 	const quoteFxChoices: { value: QuoteFx; label: string }[] = [
 		{ value: 'still', label: 'still' },
 		{ value: 'shimmer', label: 'shimmer' },
-		{ value: 'auto', label: 'auto 🔋' }
+		{ value: 'auto', label: 'auto · battery' }
 	];
 	const setQuoteFx = (value: QuoteFx) => {
 		quoteFx = value;
@@ -153,7 +153,7 @@
 	onDestroy(() => drainTick && clearInterval(drainTick));
 	const startBatteryTest = async () => {
 		if (!(await startDrain())) toast.error($i18n.t("This browser doesn't share its battery"));
-		else toast.info($i18n.t('🔋 measuring for 10 minutes · read a chat with quotes'));
+		else toast.info($i18n.t('measuring the battery for 10 minutes · read a chat with quotes'));
 	};
 	let collapseCodeBlocks = false;
 	let renderMarkdownInUserMessages = true;
@@ -1211,7 +1211,7 @@
 					class={settingLabelClass}
 					for="petal-landing-recent-label-control"
 				>
-					🌸 Recent activity on a new chat
+					Recent activity on a new chat
 				</label>
 
 				<div class={settingControlClass}>

@@ -139,7 +139,7 @@ const fmtSize = (bytes: number): string =>
 export function budgetLine(view: BudgetView | null | undefined): string {
 	if (!view) return '';
 	const files = `${view.count} file${view.count === 1 ? '' : 's'}`;
-	let line = `☁️ whole · ${files} · ${fmtSize(view.bytes || 0)} · ≈${fmtNumber(view.used)} of ${fmtNumber(view.budget)} tokens`;
+	let line = `whole · ${files} · ${fmtSize(view.bytes || 0)} · ≈${fmtNumber(view.used)} of ${fmtNumber(view.budget)} tokens`; // 🧹 A-NOEMOJI
 	if (view.over?.length) line += ` · ${view.over.length} didn't fit`;
 	const waiting = (view.waiting ?? []).filter((w) => w.why === 'waiting').length;
 	if (waiting) line += ` · ${waiting} still being read`;
@@ -190,6 +190,6 @@ export async function roomBudget(token: string, folderId: string): Promise<Budge
 
 /** the toast after an unpack: what came in, what stayed in the zip */
 export const unpackedLine = (answer: ZipAnswer): string =>
-	`📦 ${answer.zip.name} · ${answer.zip.files} file${answer.zip.files === 1 ? '' : 's'}${
+	`${answer.zip.name} · ${answer.zip.files} file${answer.zip.files === 1 ? '' : 's'}${
 		answer.skipped_line ? ` · set aside: ${answer.skipped_line}` : ''
 	}`;

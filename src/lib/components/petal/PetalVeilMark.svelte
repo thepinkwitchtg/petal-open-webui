@@ -69,9 +69,9 @@
 		closing = true;
 		try {
 			await closeTheVeil();
-			toast.success('🌙 the veil is closed');
+			toast.success('the veil is closed');
 		} catch (e) {
-			toast.error(`🌙 ${e instanceof VeilRefused ? e.message : ((e as Error)?.message ?? e)}`);
+			toast.error(`the veil · ${e instanceof VeilRefused ? e.message : ((e as Error)?.message ?? e)}`);
 		}
 		closing = false;
 	}
@@ -121,7 +121,7 @@
 		<div class="pvm-line" aria-hidden="true"></div>
 		<div class="pvm-tag" role="status">
 			<span class="pvm-words" data-petal-veil-left
-				><span class="pvm-emoji">🌙</span> the veil is open · {words}{#if $veil?.scope === 'groups'}
+				>the veil is open · {words}{#if $veil?.scope === 'groups'}
 					· {$veil.groups.length} group{$veil.groups.length === 1 ? '' : 's'}{/if}</span
 			>
 			<button class="pvm-close" data-petal-veil-close disabled={closing} on:click={closeIt}>close the veil</button>
@@ -162,9 +162,6 @@
 		padding: 0 0.45rem;
 		border-radius: 999px;
 		background: color-mix(in oklab, var(--obsidian, #15111b) 72%, transparent);
-	}
-	.pvm-emoji {
-		font-family: var(--emoji-font, inherit);
 	}
 	.pvm-close {
 		pointer-events: auto;

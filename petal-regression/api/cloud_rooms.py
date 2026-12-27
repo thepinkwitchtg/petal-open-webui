@@ -625,7 +625,7 @@ try:
            not any(w in wraw for w in ('SECRET-PAGE-WORDS', 'JUNK-WORDS', 'PAGE-SYSTEM', 'PIN-LINE', 'ENRICHER', 'SOFT-TOKENS')), wraw[:400])
     wm = msgs_of(WCHAT)
     said = json.dumps(wm.get(tw['reply'], {}).get('statusHistory') or wm.get(tw['reply'], {}).get('statuses') or [], ensure_ascii=False)
-    S.true('whole · her reply\'s status says what went whole and what didn\'t fit', '☁️ whole · 5 files' in said
+    S.true('whole · her reply\'s status says what went whole and what didn\'t fit', 'whole · 5 files' in said and '☁️' not in said
            and "1 didn't fit: big-data.txt" in said, said[:300])
 
     pmark = A.model_mark()

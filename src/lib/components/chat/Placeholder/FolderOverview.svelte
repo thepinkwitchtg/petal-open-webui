@@ -47,6 +47,7 @@
 	import { getGroupInfoById } from '$lib/apis/groups';
 	import Group from '$lib/components/icons/Group.svelte';
 	import { WEBUI_API_BASE_URL } from '$lib/constants';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n = getContext<any>('i18n');
 	const appLayout = getContext<AppLayoutContext | undefined>('appLayout');
@@ -480,7 +481,7 @@
 					</h2>
 					{#if isRoom(folder)}
 						<!-- ☁️ A-CLOUD · a cloud room, quietly -->
-						<span class="shrink-0 text-sm leading-none" data-petal-cloud-room title={$i18n.t('cloud room')}>☁️</span>
+						<PetalCloudMark className="size-4" />
 					{/if}
 				</div>
 				{#if readOnly}

@@ -175,7 +175,7 @@ def _turn_refusal(
         return 'subagent and internal turns never pick'
     headers = getattr(request, 'headers', None) or {}
     if headers.get('x-petal-try') is not None or str(headers.get('user-agent') or '').startswith('petal-'):
-        return '🧪 tries and workers never pick'
+        return 'tries and workers never pick'
     if metadata.get('assistant_message_id') or metadata.get('regeneration_message_id'):
         return 'a continue or a guided regeneration never picks'
     if agent_model is not None or str(message_ids[0].get('model_id') or '').startswith('agent:'):

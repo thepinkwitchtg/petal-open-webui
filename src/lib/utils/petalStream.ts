@@ -842,7 +842,7 @@ async function autoFlag(a: Ask, cause: string, note: string | null): Promise<Aut
 			trace: a.trace,
 			message_id: mid,
 			at_s: last?.at ?? null,
-			note: `🛰️ it flagged itself · ${why}`.slice(0, 2000),
+			note: `it flagged itself · ${why}`.slice(0, 2000),
 			via: 'auto',
 			ring_s,
 			thread: voiceSteps()
@@ -881,7 +881,7 @@ export function speakVoice(o: VoiceAsk): Promise<boolean> {
 		token: o.token || tokenNow(),
 		voice: o.voice ?? '',
 		rate: o.playbackRate ?? 1,
-		title: o.title || 'Petal 💗',
+		title: o.title || 'Petal',
 		began: o.kind,
 		abort: new AbortController(),
 		ticket: null,
@@ -1311,7 +1311,7 @@ function giveUp(a: Ask, from: { parts?: PetalPart[]; first?: number; follow?: Fo
 		a,
 		'broken',
 		`every try failed for ${span} (${a.tries} tries · ${why})`,
-		`her voice couldn't reach that line after ${a.tries} tries: ▶ picks up from it`
+		`her voice couldn't reach that line after ${a.tries} tries: play picks up from it`
 	);
 }
 /** 🧵 A54 · the rig tried one piece for its whole window and stopped her stream there (`stop` · gave_up) */
@@ -1323,7 +1323,7 @@ function rigGaveUp(a: Ask, why: string) {
 		a,
 		'broken',
 		`the rig tried a line until its window ran out (${a.stopSeen ?? why})`,
-		`her voice couldn't reach that line after ${g.tries || 'many'} tries: ▶ picks up from it`
+		`her voice couldn't reach that line after ${g.tries || 'many'} tries: play picks up from it`
 	);
 }
 /** 🧵 A54 · audio for a piece flows again: nothing is failing any more (the next break starts its waits anew) */
@@ -1769,7 +1769,7 @@ function look(a: Ask) {
 		if (cut !== null && t >= cut - 0.05) {
 			// her 💗 kept this reply, and the voice had gone ahead into the next: she ends here, as at a natural end
 			pageEvent(a, 'end');
-			return end(a, 'natural', 'her 💗 kept this reply: she ends where the next one begins');
+			return end(a, 'natural', 'her heart kept this reply: she ends where the next one begins');
 		}
 		if (a.marks.length) {
 			// 🍒 A55 · one mark is enough: a stream healed past the first side holds only the second (her ears are in it)
@@ -1940,7 +1940,7 @@ async function playClip(a: Ask, i: number): Promise<boolean> {
 			return false;
 		}
 		keepResume(a.message_id, idx, why);
-		end(a, 'broken', `every try of a sentence clip failed for ${Math.max(1, Math.round(healWindow() / 60000))} min (${why})`, "her voice couldn't reach that line after its tries: ▶ picks up from it");
+		end(a, 'broken', `every try of a sentence clip failed for ${Math.max(1, Math.round(healWindow() / 60000))} min (${why})`, "her voice couldn't reach that line after its tries: play picks up from it");
 		return false;
 	}
 	if (got.skip) {
@@ -2005,7 +2005,7 @@ function clipBroke(a: Ask) {
 	if (Date.now() - a.failingSince + wait > healWindow()) {
 		if (a.kind === 'line') return end(a, 'broken', 'every try of the line failed', 'her voice could not say this line');
 		keepResume(a.message_id, idx, 'the clip would not play');
-		return end(a, 'broken', `every try of a sentence clip failed (${a.tries} tries)`, "her voice couldn't reach that line after its tries: ▶ picks up from it");
+		return end(a, 'broken', `every try of a sentence clip failed (${a.tries} tries)`, "her voice couldn't reach that line after its tries: play picks up from it");
 	}
 	const retry: VoiceRetry = { message_id: a.message_id, idx, tries: a.tries, wait_s: wait / 1000, why: 'the clip would not play', by: 'page', at: Date.now() };
 	emit({ retry }, `a sentence clip would not play: made again in ${secs(wait)} s (try ${a.tries + 1})`);
@@ -2072,7 +2072,7 @@ function mediaSession(a: Ask) {
 		navigator.mediaSession.metadata = new MediaMetadata({ title: a.title, artist: 'Petal', album: 'Petal Rig', artwork: art });
 		navigator.mediaSession.setActionHandler('play', () => resumeVoice());
 		navigator.mediaSession.setActionHandler('pause', () => pauseVoice());
-		navigator.mediaSession.setActionHandler('stop', () => stopVoice("the lock screen's ⏹"));
+		navigator.mediaSession.setActionHandler('stop', () => stopVoice("the lock screen's stop"));
 		// 🚩 earbuds' "next track" (double press) / the lock screen's ⏭ = flag what she's saying right now
 		navigator.mediaSession.setActionHandler('nexttrack', () => {
 			flagPetalVoice({ via: 'earbud' }).catch(() => {});
@@ -2191,9 +2191,9 @@ export const flagPetalVoice = async (
 	const j = await res.json().catch(() => ({}));
 	if (!res.ok) return { ok: false, error: j?.detail ?? `flag failed (${res.status})` };
 	const mm = at != null ? `${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')}` : '';
-	markLockScreen(`🚩 flagged${mm ? ' at ' + mm : ''}`);
+	markLockScreen(`flagged${mm ? ' at ' + mm : ''}`);
 	// 🎧 A48 · her playback: the ring as it is this instant, sent after the flag landed (memory only until now)
-	const snap = await ringSnapshot(o.via === 'earbud' ? 'her 🚩 (earbuds)' : 'her 🚩').catch(() => null);
+	const snap = await ringSnapshot(o.via === 'earbud' ? 'her flag (earbuds)' : 'her flag').catch(() => null);
 	const playback = snap
 		? { seconds: snap.seconds, sent: sendPlayback(snap, { trace, message_id: o.message_id }, token as string) }
 		: null;

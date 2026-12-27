@@ -21,6 +21,7 @@
 	import Sparkles from '$lib/components/icons/Sparkles.svelte';
 	import Server from '$lib/components/icons/Server.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n: any = getContext('i18n');
 
@@ -68,7 +69,7 @@
 					{/if}
 				</div>
 				<div class="min-w-0 break-words">{folder.name}</div>
-				{#if isRoom(folder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+				{#if isRoom(folder)}<PetalCloudMark />{/if}
 			</div>
 			<div class="flex items-center gap-2 text-xs text-base-500 dark:text-base-400">
 				<ChatBubble className="size-3.5 shrink-0" />

@@ -1505,7 +1505,7 @@ async def chat_completion(
         # refused out loud: the page keeps the other side instead
         pick_again = None
         if petal_pick_again is not None and cloud_turn and cloud_turn['cloud']:  # ☁️ A-CLOUD
-            raise HTTPException(status_code=409, detail='🍒 a cloud reply is never picked')
+            raise HTTPException(status_code=409, detail='a cloud reply is never picked')
         if petal_pick_again is not None and not petal_pick_asked:
             why_not = petal_pick.again_shape(message_ids, petal_pick_again, metadata)
             if why_not is None:
@@ -1517,7 +1517,7 @@ async def chat_completion(
                     log.warning(f'🍒 petal pick: a side could not be written again ({e!r})')
                     pick_again, why_not = None, 'it could not be written again'
             if pick_again is None:
-                raise HTTPException(status_code=409, detail=f'🍒 {why_not}')
+                raise HTTPException(status_code=409, detail=str(why_not))  # 🧹 A-NOEMOJI · its words alone
 
         initial_title_generation = None
         if is_new_chat and tasks and TASKS.TITLE_GENERATION in tasks and model.get('owned_by') != 'router':

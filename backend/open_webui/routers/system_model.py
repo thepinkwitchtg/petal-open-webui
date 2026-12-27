@@ -640,7 +640,7 @@ async def generate_emoji(request: Request, form_data: dict, user=Depends(get_ver
 @router.post('/moa/completions')
 async def generate_moa_response(request: Request, form_data: dict, user=Depends(get_verified_user)):
     if await _petal_cloud_aside(request, form_data):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='☁️ merging steps aside in a cloud room')
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='merging steps aside in a cloud room')
 
     models = await add_tether_model(request, user, form_data.get('model'))
 

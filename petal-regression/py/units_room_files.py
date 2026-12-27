@@ -71,11 +71,11 @@ f = RF.Fit(budget=10_000)
 f.take([waiting, ok])
 S.eq('waiting · a file still being read is named apart (and says so in her status)', (
     [d.path for d in f.waiting], RF.summary_line(RF.summary(f, 2))), (
-    ['scan.pdf'], f'☁️ whole · 1 file · ≈{ok.tokens} of 10,000 tokens · 1 still being read'))
+    ['scan.pdf'], f'whole · 1 file · ≈{ok.tokens} of 10,000 tokens · 1 still being read'))  # 🧹 A-NOEMOJI
 over_line = RF.summary_line({'count': 3, 'used': 61234, 'budget': 96000, 'over': [
     {'path': 'x/big.json'}, {'path': 'b.csv'}, {'path': 'c.log'}, {'path': 'd.bin'}], 'waiting': []})
 S.eq('status · what didn\'t fit, by name (three, then how many more)', over_line,
-     '☁️ whole · 3 files · ≈61,234 of 96,000 tokens · 4 didn\'t fit: big.json, b.csv, c.log +1')
+     'whole · 3 files · ≈61,234 of 96,000 tokens · 4 didn\'t fit: big.json, b.csv, c.log +1')
 
 # ── what a cloud may receive of the attachments ──
 msgs = [

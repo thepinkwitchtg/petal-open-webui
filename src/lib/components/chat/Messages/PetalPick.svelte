@@ -52,6 +52,7 @@
 	} from '$lib/utils/petal-twin';
 
 	import ResponseMessage from './ResponseMessage.svelte';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n: Writable<any> = getContext('i18n');
 
@@ -408,7 +409,7 @@
 	data-pick-seen={$mobile ? seen : undefined}
 >
 	<div class="pp-head">
-		<span aria-hidden="true">🍒</span>
+		<span class="inline-flex" aria-hidden="true"><PetalIcon name="pick" className="size-3.5" /></span>
 		<span>
 			{#if bothDead}
 				{$i18n.t("neither reply finished")}
@@ -500,18 +501,18 @@
 				<div class="pp-foot">
 					{#if pair.ready && !typing && !anyDead}
 						<button type="button" class="pp-this" data-pick-this={id} on:click={() => pick(id)}>
-							<span aria-hidden="true">💗</span>
+							<span class="pp-heart" aria-hidden="true"><PetalIcon name="heart" className="size-3.5" /></span>
 							{$i18n.t('this one')}
 						</button>
 					{:else if anyDead && !dead[slot] && history.messages[id]?.done === true}
 						<button type="button" class="pp-this" data-pick-keep={id} on:click={() => keep(id)}>
-							<span aria-hidden="true">💗</span>
+							<span class="pp-heart" aria-hidden="true"><PetalIcon name="heart" className="size-3.5" /></span>
 							{$i18n.t('keep this one')}
 						</button>
 					{:else if dead[slot]}
 						{#if bothDead && wordsOf(history.messages[id]).trim()}
 							<button type="button" class="pp-this" data-pick-keep={id} on:click={() => keep(id)}>
-								<span aria-hidden="true">💗</span>
+								<span class="pp-heart" aria-hidden="true"><PetalIcon name="heart" className="size-3.5" /></span>
 								{$i18n.t('keep what it wrote')}
 							</button>
 						{/if}
@@ -673,6 +674,11 @@
 		color: var(--pearl, inherit);
 		font-size: 0.85rem;
 		line-height: 1.2;
+	}
+	/* 🧹 A-NOEMOJI · her heart on the choice: OWUI's outline heart in her pink */
+	.pp-heart {
+		display: inline-flex;
+		color: oklch(0.8 0.14 var(--p-h-accent, 352));
 	}
 	.pp-this:hover {
 		border-color: transparent;

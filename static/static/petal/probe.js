@@ -41,7 +41,7 @@
 			try {
 				walk(s.cssRules, null, out);
 			} catch {
-				out.push({ r: null, layer: '⚠ unreadable sheet: ' + (s.href || 'inline') });
+				out.push({ r: null, layer: 'unreadable sheet: ' + (s.href || 'inline') });
 			}
 		}
 		return out;
@@ -122,6 +122,6 @@
 			requestAnimationFrame(() => b.style.removeProperty('background-position'));
 		});
 
-		return btns.length + ' probed — open the groups above 💗';
+		return btns.length + ' probed — open the groups above';
 	};
 })();

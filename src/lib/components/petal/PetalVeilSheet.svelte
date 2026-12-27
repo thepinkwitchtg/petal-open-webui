@@ -49,7 +49,7 @@
 <div class="pvs-back" data-petal-veil-sheet role="presentation" on:click|self={() => !busy && dispatch('close')}>
 	<div class="pvs" role="dialog" aria-modal="true" aria-labelledby="pvs-title">
 		<header class="pvs-head">
-			<h2 id="pvs-title"><span class="pvs-emoji">🌙</span> prepare the veil</h2>
+			<h2 id="pvs-title">prepare the veil</h2>
 			<button class="pvs-x" aria-label="not now" disabled={busy} on:click={() => dispatch('close')}>✕</button>
 		</header>
 		<p class="pvs-words">
@@ -150,9 +150,6 @@
 		flex: 1;
 		font-size: 1rem;
 		font-weight: 600;
-	}
-	.pvs-emoji {
-		font-family: var(--emoji-font, inherit);
 	}
 	.pvs-x {
 		width: 2rem;

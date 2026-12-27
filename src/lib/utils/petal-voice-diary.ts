@@ -10,10 +10,11 @@ export const VALENCE_META: Record<Valence, { glyph: string; label: string; hint:
 	unsure: { glyph: '?', label: 'unsure', hint: 'not named yet' }
 };
 
-export const KIND_META: Record<IncidentRow['kind'], { glyph: string; label: string }> = {
-	gate: { glyph: '🎙️', label: 'her voice, flagged' },
-	diary: { glyph: '📝', label: 'a page from her phone' },
-	field: { glyph: '🌾', label: 'a field note (read only)' }
+// 🧹 A-NOEMOJI · each kind wears an outline picture (PetalIcon's names), never an emoji
+export const KIND_META: Record<IncidentRow['kind'], { icon: 'mic' | 'note' | 'book'; label: string }> = {
+	gate: { icon: 'mic', label: 'her voice, flagged' },
+	diary: { icon: 'note', label: 'a page from her phone' },
+	field: { icon: 'book', label: 'a field note (read only)' }
 };
 
 const MAX_CATEGORY = 60;

@@ -35,7 +35,7 @@
 	import { pictureLine, pinPictures, type PictureState } from '$lib/utils/petal-pictures'; // 🖼️ A58
 	import { hands, holdsLine, loadHands } from '$lib/utils/petal-hands'; // 🖐️ A59 · what she holds now
 	import { isSavedChatId } from '$lib/utils/chatId';
-	import { heartAsk, heartOpen, heartPins, placeSheet, togglePin, type HeartPin, type Place } from '$lib/utils/petal-heart';
+	import { heartAsk, heartOpen, heartPins, isHeartMark, placeSheet, togglePin, type HeartPin, type Place } from '$lib/utils/petal-heart';
 	import { placeOf, resetPlaces, ROW_ACTS, rowPlaces, tallyOf, togglePlace } from '$lib/utils/petal-row'; // 🎀 ROW-TIDY
 	import { keepMode, leadOf, modeOf, modes, modeTick } from '$lib/utils/petal-mode';
 	import { askPick, pickAsked, pickAskWhy, rulesOf as pickRulesOf } from '$lib/utils/petal-pick';
@@ -68,6 +68,8 @@
 	import { currentLook, deviceOf, lookLine, vibesOf } from '$lib/utils/petal-vibes'; // 💅🏻 A-VIBES · her looks
 	import { vibeFonts } from '$lib/utils/petal-vibes-live';
 	import PetalVibes from './PetalVibes.svelte';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI · outline pictures, no emoji
+	import PetalActIcon from '$lib/components/petal/PetalActIcon.svelte';
 
 	type PinnedFilter = { id: string; emoji: string; name: string; on: boolean; valves: boolean };
 
@@ -75,7 +77,7 @@
 	export let admin = false;
 	export let filters: PinnedFilter[] = [];
 	export let onFilter: (id: string, what: 'toggle' | 'valves') => void = () => {};
-	export let trip: { emoji: string; text: string } | null = null; // the trip chip's words (null: no markers here)
+	export let trip: { text: string } | null = null; // the trip chip's words (null: no markers here)
 	export let vow: { text: string } | null = null;
 	export let onTrip: (which: 'trip' | 'vow', anchor: HTMLElement) => void = () => {};
 
@@ -164,10 +166,10 @@
 	$: wayNow = ways.find((w) => w.value === $autoMode)?.label ?? '';
 	$: title = [
 		$i18n.t('Petal'),
-		offMode && current ? `${current.emoji} ${current.name}`.trim() : '',
+		offMode && current ? current.name : '',
 		$pickAsked ? $i18n.t('next reply: a pick') : '',
-		stream?.on ? `🌊 ${stream.title ?? stream.profile ?? ''}`.trim() : '',
-		trailDot ? `🛰️ ${$i18n.t('the trail drifted just now')}` : ''
+		stream?.on ? `${$i18n.t('her stream')}: ${stream.title ?? stream.profile ?? ''}`.trim() : '',
+		trailDot ? $i18n.t('the trail drifted just now') : ''
 	]
 		.filter(Boolean)
 		.join(' · ');
@@ -309,7 +311,7 @@
 		settings.set({ ...$settings, petalPick: rules } as unknown as typeof $settings);
 		await updateUserSettings(petalToken(), { ui: { petalPick: rules } }).catch(() => null);
 	};
-	const heartEmoji = (e: string) => (e ?? '').replace(/\uFE0F/g, '') === '💗';
+	const heartEmoji = isHeartMark; // her heart filter, told by its data mark (petal-heart)
 	// ✂️ A-ECHO · this chat's own off switch for mending at once
 	$: mendAll = mendRulesOf($settings);
 	$: mendHere = autoMendOn(mendAll, chatId);
@@ -358,7 +360,7 @@
 		min === undefined ? '' : min < 1 ? `${Math.round(min * 60)} s` : min < 90 ? `${Math.round(min)} min` : `${Math.round(min / 6) / 10} h`;
 	const subOf = (p: LoungeProfile) =>
 		p.problems?.length
-			? `⚠ ${p.problems[0]}`
+			? `${$i18n.t('needs a look')} · ${p.problems[0]}`
 			: [
 					`≈ ${every(p.mean_min)}`,
 					p.voice === 'off' ? $i18n.t('text only') : p.voice === 'always' ? $i18n.t('voice, always') : $i18n.t('voice'),
@@ -390,7 +392,7 @@
 	aria-expanded={open}
 	on:click|preventDefault={toggle}
 >
-	<span class="phh-glyph" aria-hidden="true">💗</span>
+	<span class="phh-glyph" aria-hidden="true"><PetalIcon name="heart" className="size-[1.05rem]" strokeWidth="1.75" /></span>
 	{#if dot}<span class="phh-dot" aria-hidden="true"></span>{/if}
 </button>
 
@@ -411,7 +413,7 @@
 			{#if admin && current}
 				<div class="phh-row" data-petal-heart-row="mode">
 					<button type="button" class="phh-go" data-petal-heart-go on:click={() => go('mode')}>
-						<span class="phh-ico" aria-hidden="true">{current.emoji || '🌀'}</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="mode" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{current.name}</span>
 							<span class="phh-sub">{$i18n.t('the mode')}{!phone && modeKey ? ` · ${modeKey}` : ''}</span>
@@ -420,13 +422,13 @@
 					</button>
 					<button type="button" class="phh-pin" class:on={pinned('mode', $heartPins)} data-petal-heart-pin="mode"
 						aria-pressed={pinned('mode', $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
-						on:click={() => togglePin('mode')}>📌</button>
+						on:click={() => togglePin('mode')}><PetalIcon name="pin" className="size-3.5" /></button>
 				</div>
 			{/if}
 
 			<div class="phh-row" data-petal-heart-row="pick">
 				<button type="button" class="phh-go" data-petal-heart-go aria-pressed={$pickAsked} on:click={() => askPick()}>
-					<span class="phh-ico" aria-hidden="true">🍒</span>
+					<span class="phh-ico" aria-hidden="true"><PetalIcon name="pick" /></span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('next reply: a pick')}</span>
 						<span class="phh-sub"
@@ -441,14 +443,14 @@
 				</button>
 				<button type="button" class="phh-pin" class:on={pinned('pick', $heartPins)} data-petal-heart-pin="pick"
 					aria-pressed={pinned('pick', $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
-					on:click={() => togglePin('pick')}>📌</button>
+					on:click={() => togglePin('pick')}><PetalIcon name="pin" className="size-3.5" /></button>
 			</div>
 
 			<!-- 🤍 A-ECHO · picks without heartstrings: both replies of a pick go with no pull -->
 			<div class="phh-row" data-petal-heart-row="bare">
 				<button type="button" class="phh-go" data-petal-heart-go data-petal-picks-bare aria-pressed={picksBare}
 					on:click={() => setBare(!picksBare)}>
-					<span class="phh-ico" aria-hidden="true">🤍</span>
+					<span class="phh-ico" aria-hidden="true"><PetalIcon name="bare" /></span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('picks without heartstrings')}</span>
 						<span class="phh-sub">{picksBare ? $i18n.t('picks bare · no pull on either reply') : $i18n.t("picks wear what's on")}</span>
@@ -460,7 +462,7 @@
 
 			<div class="phh-row" data-petal-heart-row="ear">
 				<button type="button" class="phh-go" data-petal-heart-go on:click={() => go('voice')}>
-					<span class="phh-ico" aria-hidden="true">🎧</span>
+					<span class="phh-ico" aria-hidden="true"><PetalIcon name="voice" /></span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('her voice')}</span>
 						<span class="phh-sub">{wayNow}{phone && $autoMode !== 'off' ? ` · ${inEars ? $i18n.t('earphones in') : $i18n.t('no earphones')}` : ''}</span>
@@ -470,7 +472,7 @@
 				{#if phone}
 					<button type="button" class="phh-pin" class:on={pinned('ear', $heartPins)} data-petal-heart-pin="ear"
 						aria-pressed={pinned('ear', $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
-						on:click={() => togglePin('ear')}>📌</button>
+						on:click={() => togglePin('ear')}><PetalIcon name="pin" className="size-3.5" /></button>
 				{:else}
 					<span class="phh-pin-gap" aria-hidden="true"></span>
 				{/if}
@@ -479,7 +481,7 @@
 			<!-- 💅🏻 A-VIBES · her looks: the face Petal writes in, its weights, her picture, the whisper, the voice a look carries -->
 			<div class="phh-row" data-petal-heart-row="vibes">
 				<button type="button" class="phh-go" data-petal-heart-go data-petal-vibes-open on:click={() => go('vibes')}>
-					<span class="phh-ico" aria-hidden="true">💅🏻</span>
+					<span class="phh-ico" aria-hidden="true"><PetalIcon name="vibes" /></span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('vibes')}</span>
 						<span class="phh-sub">{lookNow.name} · {lookLine(lookNow, lookDevice)}</span>
@@ -493,7 +495,7 @@
 				<div class="phh-row" data-petal-heart-row="trail">
 					<button type="button" class="phh-go" class:phh-odd={$trailDrifted} data-petal-heart-go data-petal-trail-send="heart"
 						data-trail-odd={$trailDrifted ? '' : undefined} disabled={$trailSending} on:click={sendTrailRow}>
-						<span class="phh-ico" aria-hidden="true">🛰️</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="trail" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{$i18n.t('send the trail')}</span>
 							<span class="phh-sub"
@@ -507,17 +509,17 @@
 					</button>
 					<button type="button" class="phh-pin" class:on={pinned('trail', $heartPins)} data-petal-heart-pin="trail"
 						aria-pressed={pinned('trail', $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
-						on:click={() => togglePin('trail')}>📌</button>
+						on:click={() => togglePin('trail')}><PetalIcon name="pin" className="size-3.5" /></button>
 				</div>
 			{/if}
 
 			{#if admin}
 				<div class="phh-row" data-petal-heart-row="stream">
 					<button type="button" class="phh-go" data-petal-heart-go aria-pressed={!!stream?.on} on:click={openStream}>
-						<span class="phh-ico" aria-hidden="true">🌊</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="stream" /></span>
 						<span class="phh-main">
 							<span class="phh-name"
-								>{stream?.on ? `${stream.emoji ?? ''} ${stream.title ?? stream.profile ?? ''}`.trim() : $i18n.t('her stream')}</span
+								>{stream?.on ? `${stream.title ?? stream.profile ?? ''}`.trim() : $i18n.t('her stream')}</span
 							>
 							<span class="phh-sub"
 								>{stream?.on
@@ -536,7 +538,7 @@
 			{#if admin && trip}
 				<div class="phh-row" data-petal-heart-row="trip">
 					<button type="button" class="phh-go" data-petal-heart-go on:click={() => toTrip('trip')}>
-						<span class="phh-ico" aria-hidden="true">{trip.emoji}</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="trip" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{trip.text}</span>
 							<span class="phh-sub">{$i18n.t('what I’m on')}</span>
@@ -545,12 +547,12 @@
 					</button>
 					<button type="button" class="phh-pin" class:on={pinned('trip', $heartPins)} data-petal-heart-pin="trip"
 						aria-pressed={pinned('trip', $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
-						on:click={() => togglePin('trip')}>📌</button>
+						on:click={() => togglePin('trip')}><PetalIcon name="pin" className="size-3.5" /></button>
 				</div>
 				{#if vow}
 					<div class="phh-row" data-petal-heart-row="vow">
 						<button type="button" class="phh-go" data-petal-heart-go on:click={() => toTrip('vow')}>
-							<span class="phh-ico" aria-hidden="true">🔥</span>
+							<span class="phh-ico" aria-hidden="true"><PetalIcon name="vow" /></span>
 							<span class="phh-main">
 								<span class="phh-name">{vow.text}</span>
 								<span class="phh-sub">{$i18n.t('my vow')}</span>
@@ -564,7 +566,7 @@
 
 			<div class="phh-row" data-petal-heart-row="fusion">
 				<button type="button" class="phh-go" data-petal-heart-go aria-pressed={fusionOn} on:click={() => setFusion(!fusionOn)}>
-					<span class="phh-ico" aria-hidden="true">🌕</span>
+					<span class="phh-ico" aria-hidden="true"><PetalIcon name="fusion" /></span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('the fusion check')}</span>
 						<span class="phh-sub">{fusionOn ? $i18n.t('asks now and then, under a reply') : $i18n.t('off')}</span>
@@ -578,7 +580,7 @@
 				<!-- 😴 A61b · the sleep check: a heart row, nothing in the bar -->
 				<div class="phh-row" data-petal-heart-row="sleep">
 					<button type="button" class="phh-go" data-petal-heart-go aria-pressed={sleepOn} on:click={() => setSleep(!sleepOn)}>
-						<span class="phh-ico" aria-hidden="true">😴</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="sleep" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{$i18n.t('the sleep check')}</span>
 							<span class="phh-sub">{sleepOn ? $i18n.t('asks when the watcher thinks you sleep') : $i18n.t('off')}</span>
@@ -593,7 +595,7 @@
 				<!-- 🖐️ A59 · what Petal holds now (messages · pictures · rough tokens): a quiet count, a tap reads it again -->
 				<div class="phh-row" data-petal-heart-row="holds">
 					<button type="button" class="phh-go" data-petal-heart-go data-petal-holds on:click={() => loadHands(chatId)}>
-						<span class="phh-ico" aria-hidden="true">🖐️</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="holds" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{$i18n.t('what she holds')}</span>
 							<span class="phh-sub phh-sub-wrap" data-petal-holds-line>{holds}</span>
@@ -605,7 +607,7 @@
 				<div class="phh-row" data-petal-heart-row="pictures">
 					<button type="button" class="phh-go" data-petal-heart-go data-petal-pictures-keep aria-pressed={!!pics?.keep}
 						disabled={picsBusy} on:click={togglePictures}>
-						<span class="phh-ico" aria-hidden="true">🖼️</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="pictures" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{$i18n.t('keep every picture')}</span>
 							<span class="phh-sub" data-petal-pictures-line>{pictureLine(pics, $i18n.t)}</span>
@@ -619,7 +621,7 @@
 			{#each filters as f (f.id)}
 				<div class="phh-row" data-petal-heart-row="filter:{f.id}">
 					<button type="button" class="phh-go" data-petal-heart-go aria-pressed={f.on} on:click={() => onFilter(f.id, 'toggle')}>
-						<span class="phh-ico phh-emoji" aria-hidden="true">{f.emoji}</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name={heartEmoji(f.emoji) ? 'heart' : 'filter'} /></span>
 						<span class="phh-main">
 							<span class="phh-name">{f.name}</span>
 							<span class="phh-sub" data-petal-heart-filter-line
@@ -636,7 +638,7 @@
 					{/if}
 					<button type="button" class="phh-pin" class:on={pinned(`filter:${f.id}`, $heartPins)} data-petal-heart-pin="filter:{f.id}"
 						aria-pressed={pinned(`filter:${f.id}`, $heartPins)} aria-label={$i18n.t('Keep on the bar')} title={$i18n.t('Keep on the bar')}
-						on:click={() => togglePin(`filter:${f.id}`)}>📌</button>
+						on:click={() => togglePin(`filter:${f.id}`)}><PetalIcon name="pin" className="size-3.5" /></button>
 				</div>
 			{/each}
 
@@ -645,7 +647,7 @@
 				<div class="phh-row" data-petal-heart-row="mend">
 					<button type="button" class="phh-go" data-petal-heart-go data-petal-mend-here aria-pressed={mendHere}
 						on:click={() => setMendHere(!mendHere)}>
-						<span class="phh-ico" aria-hidden="true">✂️</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="mend" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{$i18n.t('mend broken marks at once')}</span>
 							<span class="phh-sub">{mendHere ? $i18n.t('on in this chat') : $i18n.t('off in this chat')}</span>
@@ -660,11 +662,11 @@
 			<div class="phh-row" data-petal-heart-row="mend-show">
 				<button type="button" class="phh-go" data-petal-heart-go data-petal-mend-show aria-pressed={mendShow}
 					on:click={() => setMendShow(!mendShow)}>
-					<span class="phh-ico" aria-hidden="true">✂️</span>
+					<span class="phh-ico" aria-hidden="true"><PetalIcon name="mend" /></span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('show mends in the chat')}</span>
 						<span class="phh-sub" data-petal-mend-show-line
-							>{mendShow ? $i18n.t('a quiet ✂️ by each mended reply’s name') : $i18n.t('kept in each reply’s ⋯')}</span
+							>{mendShow ? $i18n.t('a quiet mark by each mended reply’s name') : $i18n.t('kept in each reply’s ⋯')}</span
 						>
 					</span>
 					<span class="phh-switch" class:on={mendShow} aria-hidden="true"></span>
@@ -675,7 +677,7 @@
 			<!-- 🎀 ROW-TIDY · which actions live on a reply's row, which wait in its ⋯ (this device) -->
 			<div class="phh-row" data-petal-heart-row="row">
 				<button type="button" class="phh-go" data-petal-heart-go on:click={() => go('row')}>
-					<span class="phh-ico" aria-hidden="true">🎀</span>
+					<span class="phh-ico" aria-hidden="true"><PetalIcon name="row" /></span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t("the reply's row")}</span>
 						<span class="phh-sub">{rowTally.row} {$i18n.t('on the row')} · {rowTally.more} {$i18n.t('in ⋯')}</span>
@@ -685,7 +687,7 @@
 			</div>
 
 			<button type="button" class="phh-foot" data-petal-heart-go on:click={toSettings}>
-				{$i18n.t('more in Settings → 🌸 Petal')} · 📌 {$i18n.t('keeps two on the bar')}
+				{$i18n.t('more in Settings → Petal')} · {$i18n.t('a pin keeps two on the bar')}
 			</button>
 		{:else if view === 'row'}
 			<button type="button" class="phh-back" data-petal-heart-go on:click={() => go('main')}>‹ {$i18n.t("the reply's row")}</button>
@@ -695,7 +697,7 @@
 				<div class="phh-row" data-petal-heart-row="row:{a.id}">
 					<button type="button" class="phh-go" data-petal-heart-go data-petal-row-place={a.id} aria-pressed={here}
 						on:click={() => togglePlace(a.id)}>
-						<span class="phh-ico" aria-hidden="true">{a.emoji}</span>
+						<span class="phh-ico" aria-hidden="true"><PetalActIcon id={a.id} /></span>
 						<span class="phh-main"><span class="phh-name">{$i18n.t(a.name)}</span></span>
 						<span class="phh-check" aria-hidden="true">{here ? '✓' : '⋯'}</span>
 					</button>
@@ -709,7 +711,7 @@
 			{#each $modes as m (m.key)}
 				<div class="phh-row" data-petal-heart-row="mode:{m.key}">
 					<button type="button" class="phh-go" data-petal-heart-go aria-pressed={current?.key === m.key} on:click={() => pickMode(m.key)}>
-						<span class="phh-ico" aria-hidden="true">{m.emoji || '·'}</span>
+						<span class="phh-ico" aria-hidden="true">·</span>
 						<span class="phh-main"><span class="phh-name">{m.name}</span>
 							{#if lead?.key === m.key}<span class="phh-sub">{$i18n.t('where a chat begins')}</span>{/if}</span>
 						<span class="phh-check" aria-hidden="true">{current?.key === m.key ? '✓' : ''}</span>
@@ -748,7 +750,7 @@
 				<div class="phh-row" data-petal-heart-row="stream:{p.name}">
 					<button type="button" class="phh-go" data-petal-heart-go aria-pressed={stream?.profile === p.name}
 						disabled={!chatId || !p.ok} on:click={() => streamOn(p.name)}>
-						<span class="phh-ico phh-emoji" aria-hidden="true">{p.emoji}</span>
+						<span class="phh-ico" aria-hidden="true">·</span>
 						<span class="phh-main">
 							<span class="phh-name">{p.title}</span>
 							<span class="phh-sub">{subOf(p)}</span>
@@ -765,7 +767,7 @@
 				</div>
 				<div class="phh-row" data-petal-heart-row="stream:knobs">
 					<button type="button" class="phh-go" data-petal-heart-go on:click={openKnobs}>
-						<span class="phh-ico" aria-hidden="true">📖</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="book" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{$i18n.t('the knobs')}</span>
 							<span class="phh-sub">{$i18n.t('what a profile can say')}</span>
@@ -793,7 +795,7 @@
 			{#if phone && $autoMode !== 'off'}
 				<div class="phh-row" data-petal-heart-row="voice:ear">
 					<button type="button" class="phh-go" data-petal-heart-go aria-pressed={inEars} disabled={routed} on:click={() => setEarphones(!$earphones)}>
-						<span class="phh-ico" aria-hidden="true">🎧</span>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="earphones" className="size-3.5" /></span>
 						<span class="phh-main">
 							<span class="phh-name">{$i18n.t('earphones in')}</span>
 							<span class="phh-sub">{routed ? $i18n.t('the rig says so') : $i18n.t('remembered on this phone')}</span>
@@ -804,8 +806,8 @@
 			{/if}
 			{#if speaking}
 				<div class="phh-row" data-petal-heart-row="voice:stop">
-					<button type="button" class="phh-go" data-petal-heart-go on:click={() => (stopAllVoice('her ⏹ (the heart)'), close())}>
-						<span class="phh-ico" aria-hidden="true">⏹</span>
+					<button type="button" class="phh-go" data-petal-heart-go on:click={() => (stopAllVoice('her stop (the heart)'), close())}>
+						<span class="phh-ico" aria-hidden="true"><PetalIcon name="stop" /></span>
 						<span class="phh-main"><span class="phh-name">{$i18n.t('Stop her voice')}</span></span>
 					</button>
 				</div>
@@ -844,10 +846,16 @@
 		outline: 2px solid oklch(0.711 0.214 var(--p-h-accent, 352) / 0.7);
 		outline-offset: 2px;
 	}
+	/* 🧹 A-NOEMOJI · OWUI's outline heart in the old emoji's place: the bar's own colour, her pink when it's open */
 	.phh-glyph {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
-		font-size: 0.98rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		line-height: 1;
+	}
+	.phh:hover .phh-glyph,
+	.phh-open .phh-glyph {
+		color: oklch(0.8 0.14 var(--p-h-accent, 352));
 	}
 	/* the quiet state: a still dot, never a pulse */
 	.phh-dot {
@@ -966,9 +974,10 @@
 	.phh-ico {
 		width: 1.4rem;
 		flex-shrink: 0;
-		text-align: center;
-		font-size: 1.05em;
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		opacity: 0.85;
 	}
 	.phh-main {
 		display: flex;
@@ -1074,6 +1083,7 @@
 	.phh-pin.on {
 		filter: none;
 		opacity: 1;
+		color: oklch(0.8 0.14 var(--p-h-accent, 352));
 	}
 	.phh-knob {
 		filter: none;

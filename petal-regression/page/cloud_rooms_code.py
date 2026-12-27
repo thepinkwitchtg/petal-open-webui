@@ -113,7 +113,7 @@ async def code_out(p):
     assert dl.suggested_filename == f'code-out-test-{TAG}-code.zip', dl.suggested_filename
     assert files == {'src/app.ts': 'export const app = "CODE-APP";\n', 'tools/run.py': '# tools/run.py\nprint("CODE-RUN")\n',
                      'snippet-01.sh': 'npm test\n'}, files
-    await p.until("document.body.innerText.includes('📦 3 files · 2 named by the reply · 1 numbered')", 10, what='the toast')
+    await p.until("document.body.innerText.includes('3 files in the zip · 2 named by the reply · 1 numbered')", 10, what='the toast')
     plain, pid = seeded(f'no code {TAG}', 'Only words here, nothing to zip.')
     await open_chat(p, plain, pid)
     assert not await p.js(f"!!document.querySelector('#message-{pid} [data-row-act=\"code\"]')"), 'no code: no 📦'
@@ -133,7 +133,7 @@ async def the_room(p):
     await p.until("!!document.querySelector('[role=tab][data-tab-id=\"knowledge\"]')", 40, what='the files tab')
     await tap(p, '[role=tab][data-tab-id="knowledge"]')
     line = await p.until("document.querySelector('[data-petal-room-budget]')?.innerText", 30, what="the room's line")
-    assert line.startswith('☁️ whole · 3 files · ') and "1 didn't fit" in line and 'of 4,000 tokens' in line, line
+    assert line.startswith('whole · 3 files · ') and "1 didn't fit" in line and 'of 4,000 tokens' in line, line
     await tap(p, '[data-petal-room-budget] button')
     over = await p.until("document.querySelector('[data-petal-room-over]')?.innerText", 5, what='what didn\'t fit')
     assert 'big-data.txt' in over, over

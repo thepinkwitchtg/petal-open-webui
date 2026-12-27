@@ -11,6 +11,8 @@
 	import { ROW_ACTS } from '$lib/utils/petal-row';
 	import type { MendDiff } from '$lib/utils/petal-mend';
 	import PetalMendDiff from './PetalMendDiff.svelte';
+	import PetalActIcon from '$lib/components/petal/PetalActIcon.svelte';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte';
 
 	const i18n: Writable<any> = getContext('i18n');
 	const dispatch = createEventDispatcher<{ close: void }>();
@@ -30,14 +32,15 @@
 		placeIt(); // a little wider and taller while it shows what changed (the desktop's panel)
 	};
 
-	type Entry = { key: string; act: string; emoji: string; name: string; toggle: boolean; pressed: boolean; disabled: boolean; button: HTMLButtonElement };
+	type Entry = { key: string; act: string; icon: string; name: string; toggle: boolean; pressed: boolean; disabled: boolean; button: HTMLButtonElement };
 
 	const phone = phoneLike();
 	let menu: HTMLDivElement;
 	let entries: Entry[] = [];
 	let place = '';
 
-	const THUMB: Record<string, string> = { 'Good Response': '👍🏻', 'Bad Response': '👎🏻' };
+	/** 🧹 A-NOEMOJI · an entry wears its row button's own picture (its thumb, its action's icon), as it is right now */
+	const iconOf = (b: HTMLButtonElement): string => b.querySelector('svg, img')?.outerHTML ?? '';
 
 	/** what waits in ⋯ on this reply, read from its row as it is now (a button the row doesn't show here never shows) */
 	const read = (): Entry[] => {
@@ -54,7 +57,7 @@
 				out.push({
 					key: `${id}:${i}`,
 					act: id,
-					emoji: THUMB[label] ?? act?.emoji ?? '·',
+					icon: iconOf(b),
 					name: buttons.length > 1 ? $i18n.t(label || act?.name || id) : $i18n.t(act?.name ?? (label || id)),
 					toggle: b.hasAttribute('aria-pressed'), // a thumb or a mark: it says whether it's on
 					pressed: b.getAttribute('aria-pressed') === 'true',
@@ -166,7 +169,7 @@
 			aria-expanded={mendOpen}
 			on:click={toggleMend}
 		>
-			<span class="prm-ico" aria-hidden="true">✂️</span>
+			<span class="prm-ico" aria-hidden="true"><PetalIcon name="mend" /></span>
 			<span class="prm-name">{mendLine}</span>
 			<span class="prm-fold" aria-hidden="true">{mendOpen ? '▾' : '▸'}</span>
 		</button>
@@ -186,7 +189,7 @@
 			disabled={e.disabled}
 			on:click={() => run(e)}
 		>
-			<span class="prm-ico" aria-hidden="true">{e.emoji}</span>
+			<span class="prm-ico" aria-hidden="true">{#if e.icon}{@html e.icon}{:else}<PetalActIcon id={e.act} />{/if}</span>
 			<span class="prm-name">{e.name}</span>
 		</button>
 	{/each}
@@ -194,7 +197,7 @@
 		<div class="prm-empty">{$i18n.t('nothing waits here on this reply')}</div>
 	{/if}
 	<button type="button" role="menuitem" class="prm-item prm-foot" data-row-more-item="arrange" on:click={arrange}>
-		<span class="prm-ico" aria-hidden="true">💗</span>
+		<span class="prm-ico" aria-hidden="true"><PetalIcon name="heart" /></span>
 		<span class="prm-name">{$i18n.t('choose what lives on the row')}</span>
 	</button>
 </div>
@@ -275,11 +278,18 @@
 		opacity: 0.5;
 		cursor: default;
 	}
+	/* 🧹 A-NOEMOJI · an outline picture in the old emoji's place, the same width, centred */
 	.prm-ico {
 		width: 1.4rem;
 		flex-shrink: 0;
-		text-align: center;
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.prm-ico :global(svg),
+	.prm-ico :global(img) {
+		width: 1rem;
+		height: 1rem;
 	}
 	.prm-name {
 		min-width: 0;

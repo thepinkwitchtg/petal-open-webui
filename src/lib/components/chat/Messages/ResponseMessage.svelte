@@ -107,6 +107,7 @@
 	import OutputEditView from './OutputEditView.svelte';
 	import { getOutputText, replaceOutputMessageText, type OutputItem } from './structuredOutput';
 	import { getChatContext } from '$lib/components/chat/context';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI · outline pictures, no emoji
 
 	const { audioQueue, models } = getChatContext();
 
@@ -287,7 +288,7 @@
 			const line = await downloadCode(visibleResponseContent, $petalChatTitle);
 			if (line) toast.success(line);
 		} catch (e) {
-			toast.error(`📦 ${(e as Error)?.message ?? e}`);
+			toast.error(`${$i18n.t('code as a zip')} · ${(e as Error)?.message ?? e}`);
 		} finally {
 			codeBusy = false;
 		}
@@ -516,13 +517,13 @@
 				marksOnly(wordsOf(src), wordsOf(made)) &&
 				(made.content === undefined || marksOnly(src.content, made.content));
 			if (!made || !proven) {
-				toast.error(`✂️ ${$i18n.t('this mend would touch more than the marks · left as it is')}`);
+				toast.error($i18n.t('this mend would touch more than the marks · left as it is'));
 				return;
 			}
 			// ✂️ A-MEND-b · the copy's own ✂️ by its name says it now (a mark, not a toast)
 			await editMessage(message.id, { ...made, mend: true });
 		} catch (e) {
-			toast.error(`✂️ ${e}`);
+			toast.error(`${$i18n.t('mend')} · ${e}`);
 		} finally {
 			mending = false;
 		}
@@ -551,10 +552,10 @@
 	$: mendCount = mendTold?.whole ? mendTold.marks : typeof mendStamp.marks === 'number' ? mendStamp.marks : null;
 	$: mendTip =
 		mendCount === null
-			? $i18n.t('✂️ mended · tap to see what changed')
+			? $i18n.t('mended · tap to see what changed')
 			: mendCount === 1
-				? $i18n.t('✂️ 1 mark mended · tap to see what changed')
-				: $i18n.t('✂️ {{n}} marks mended · tap to see what changed', { n: mendCount });
+				? $i18n.t('1 mark mended · tap to see what changed')
+				: $i18n.t('{{n}} marks mended · tap to see what changed', { n: mendCount });
 	let mendOpen = false;
 
 	// 🚩 flag the voice: plants this reply's stream as an incident on the rig · A-VOICE-REPORT: the 🚩 asks first what
@@ -562,7 +563,7 @@
 	let flaggingVoice = false;
 	let reportOpen = false;
 	let flagBtn: HTMLButtonElement | null = null;
-	const KIND_WORDS: Record<string, string> = { intrusion: '😈 intrusion', cut_short: '✂️ cut short', other: 'other' };
+	const KIND_WORDS: Record<string, string> = { intrusion: 'intrusion', cut_short: 'cut short', other: 'other' }; // 🧹 A-NOEMOJI
 	const flagVoice = async (kinds: ('intrusion' | 'cut_short' | 'other')[] = []) => {
 		if (flaggingVoice) return;
 		flaggingVoice = true;
@@ -580,11 +581,11 @@
 		const open = r.incident
 			? { action: { label: 'open', onClick: () => petalGoto(`/petal/voice?i=${encodeURIComponent(r.incident ?? '')}`) } }
 			: {};
-		if (!r.ok) toast.error(`🚩 ${r.error ?? 'could not flag the voice'}`);
-		else if (r.planted) toast.success(`🚩 voice incident kept · ${r.incident}${what}${ride}`, open);
-		else toast.success(`🚩 flagged~ she\'ll be kept once she finishes speaking${what}${ride}`);
+		if (!r.ok) toast.error(r.error ? `her flag · ${r.error}` : 'could not flag the voice');
+		else if (r.planted) toast.success(`voice incident kept · ${r.incident}${what}${ride}`, open);
+		else toast.success(`flagged~ she\'ll be kept once she finishes speaking${what}${ride}`);
 		r.playback?.sent.then((p) => {
-			if (!p.ok) toast.error(`🎧 ${p.error ?? 'her playback could not be sent'}`);
+			if (!p.ok) toast.error(p.error ? `her playback · ${p.error}` : 'her playback could not be sent');
 		});
 	};
 
@@ -637,7 +638,7 @@
 			meta: () => ({
 				chat_id: chatId,
 				model: message?.model,
-				title: model?.name ? `${model.name} 💗` : 'Petal 💗',
+				title: model?.name || 'Petal', // 🧹 A-NOEMOJI · her lock screen reads her name alone
 				artwork: model?.info?.meta?.profile_image_url,
 				playbackRate: $settings.audio?.tts?.playbackRate ?? 1
 			}),
@@ -669,7 +670,7 @@
 		runawayHushed = message.id;
 		const t = get(threadAll); // the thread itself (the screen's gate aside)
 		if (writingNow()?.id === message.id || (t.message_id === message.id && t.state !== 'idle' && t.state !== 'ended'))
-			stopAllVoice('🌀 the reply ran away');
+			stopAllVoice('the reply ran away');
 	}
 
 	// 🧵 A46 · her voice from this reply's first sentence, through the one thread: her petal stream (its sentence clips
@@ -686,7 +687,7 @@
 			content,
 			modelVoice: modelVoice(),
 			model: message.model,
-			title: model?.name ? `${model.name} 💗` : 'Petal 💗',
+			title: model?.name || 'Petal', // 🧹 A-NOEMOJI · her lock screen reads her name alone
 			artwork: model?.info?.meta?.profile_image_url,
 			playbackRate: $settings.audio?.tts?.playbackRate ?? 1,
 			plain, // 🎙️ A51 · all in her voice: every voice tag ignored, this once
@@ -1061,8 +1062,10 @@
 						<span class="truncate text-base-500">{selectedModelName}</span>
 					{/if}
 					</Name>
-					{#if streamed}<span class="text-xs opacity-70 select-none" data-petal-stream-mark
-							title={`${$i18n.t('she spoke on her own')} · ${streamed.profile ?? ''}`}>🌊</span>{/if}
+					{#if streamed}<span class="inline-flex shrink-0 items-center opacity-70 select-none" data-petal-stream-mark role="img"
+							aria-label={$i18n.t('she spoke on her own')}
+							title={`${$i18n.t('she spoke on her own')} · ${streamed.profile ?? ''}`}><PetalIcon name="stream" className="size-3.5" /></span
+						>{/if}
 					<!-- 🍒 A60 · the pull it wore (0 included), quiet · who chose it in its hover · never inside an open pick,
 					     never in a shared view (her pulls are hers, as the pick's reveal) -->
 					{#if wore && !pickOpen && !readOnly}
@@ -1090,7 +1093,7 @@
 							aria-label={mendTip}
 							title={mendTip}
 							on:click|stopPropagation={() => (mendOpen = !mendOpen)}
-							><span class="pmm-ico" aria-hidden="true">✂️</span>{#if mendCount !== null}<span class="pmm-n"
+							><span class="pmm-ico" aria-hidden="true"><PetalIcon name="mend" className="size-3" /></span>{#if mendCount !== null}<span class="pmm-n"
 									>{mendCount}</span
 								>{/if}</button
 						>
@@ -1279,7 +1282,7 @@
 							{#if message.error !== true && runawayNow && !runawayOpen}
 								<!-- 🌀 A-ECHO · the collapse guard: folded, one tap opens it -->
 								<div class="petal-runaway" data-petal-runaway={runawayNow.why}>
-									<span class="petal-runaway-ico" aria-hidden="true">🌀</span>
+									<span class="petal-runaway-ico" aria-hidden="true"><PetalIcon name="warning" className="size-4" /></span>
 									<span class="petal-runaway-main">
 										<span class="petal-runaway-name">
 											{$i18n.t('this reply ran away')} ·
@@ -1293,13 +1296,13 @@
 							{:else if message.error !== true && runawayPlain}
 								<!-- 🌀 opened past ~30k characters: her words as one piece of plain text -->
 								<button type="button" class="petal-runaway-fold" data-petal-runaway-fold on:click={() => (runawayOpen = false)}
-									>🌀 {$i18n.t('fold it again')}</button
+									>{$i18n.t('fold it again')}</button
 								>
 								<div class="petal-runaway-plain" dir={firstStrong(visibleResponseContent ?? '')} data-petal-runaway-plain>{visibleResponseContent ?? ''}</div>
 							{:else if message.error !== true}
 								{#if runawayNow}
 									<button type="button" class="petal-runaway-fold" data-petal-runaway-fold on:click={() => (runawayOpen = false)}
-										>🌀 {$i18n.t('fold it again')}</button
+										>{$i18n.t('fold it again')}</button
 									>
 								{/if}
 								<!-- Mount before the first chunk so preview detection can recognize new content. -->
@@ -1554,7 +1557,7 @@
 								{#if canMend}
 									<!-- ✂️ A-MEND · only on a reply whose marks are broken: one tap, a mended copy beside it -->
 									<span class="petal-row-act" data-row-act="mend" data-row-in={rowIn('mend')}>
-										<Tooltip content={$i18n.t('✂️ mend the marks · a copy beside it')} placement="bottom">
+										<Tooltip content={$i18n.t('mend the marks · a copy beside it')} placement="bottom">
 											<button
 												aria-label={$i18n.t('Mend the marks')}
 												class="visible petal-mend inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg transition {mending
@@ -1563,11 +1566,7 @@
 												disabled={mending}
 												on:click={mendTap}
 											>
-												<span
-													class="text-[0.95rem] leading-none"
-													style="font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif"
-													aria-hidden="true">✂️</span
-												>
+												<PetalIcon name="mend" className="size-4" />
 											</button>
 										</Tooltip>
 									</span>
@@ -1601,7 +1600,7 @@
 												disabled={codeBusy}
 												on:click={codeOut}
 											>
-												<span class="text-[0.8125rem] leading-none" aria-hidden="true">📦</span>
+												<PetalIcon name="zip" className="size-4" />
 											</button>
 										</Tooltip>
 									</span>
@@ -1756,11 +1755,11 @@
 									<span class="petal-row-act" data-row-act="orbit" data-row-in={rowIn('orbit')}>
 										<Tooltip
 											content={mark?.climax
-												? `🌊 climax${mark.climax.quality ? ` · ${mark.climax.quality}` : ''} · tap for the ✧ menu`
+												? `climax${mark.climax.quality ? ` · ${mark.climax.quality}` : ''} · tap for the ✧ menu`
 												: mark?.orbit
 													? `✧ orbit · ${mark.orbit.outcome ?? 'open'} · tap for the ✧ menu`
 													: vowBrakes($markersNow?.vow, markMoment(message.timestamp) ?? nowS())
-														? `🔥 your ${$markersNow?.vow?.vow ?? ''} vow holds today's ✧ and 🌊`
+														? `your ${$markersNow?.vow?.vow ?? ''} vow holds today's orbits and climaxes`
 														: marksSaved
 															? '✧ an orbit · one tap'
 															: '✧ an orbit · kept without a link (temp chat)'}
@@ -1779,11 +1778,7 @@
 												on:click={tapOrbit}
 											>
 												{#if mark?.climax && !mark?.orbit}
-													<span
-														class="text-[0.95rem] leading-none"
-														style="font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif"
-														aria-hidden="true">🌊</span
-													>
+													<PetalIcon name="climax" className="size-4" />
 												{:else}
 													<svg
 														class="size-4"
@@ -1830,7 +1825,7 @@
 
 								{#if $user?.role === 'admin' && message.done && !cloudReply}
 									<span class="petal-row-act" data-row-act="eyes" data-row-in={rowIn('eyes')}>
-										<Tooltip content="👁 what Petal received" placement="bottom">
+										<Tooltip content="what Petal received" placement="bottom">
 											<button
 												aria-label="What Petal received"
 												class="{isLastMessage || ($settings?.highContrastMode ?? false)
@@ -1865,7 +1860,7 @@
 											marks={[
 												...(mark?.orbit ? [`✧ an orbit on this reply · ${mark.orbit.outcome ?? 'open'}`] : []),
 												...(mark?.climax
-													? [`🌊 a climax on this reply${mark.climax.quality ? ` · ${mark.climax.quality}` : ''}${mark.climax.after ? ` · after: ${mark.climax.after}` : ''}`]
+													? [`a climax on this reply${mark.climax.quality ? ` · ${mark.climax.quality}` : ''}${mark.climax.after ? ` · after: ${mark.climax.after}` : ''}`]
 													: [])
 											]}
 											on:close={() => (eyesOpen = false)}
@@ -1877,7 +1872,7 @@
 								     what it wore) · never in a shared view -->
 								{#if $user?.role === 'admin' && message.done && replayStamp && !pickOpen && !readOnly}
 									<span class="petal-row-act" data-row-act="replay" data-row-in={rowIn('replay')}>
-										<Tooltip content="🔁 replay on…" placement="bottom">
+										<Tooltip content="replay on…" placement="bottom">
 											<button
 												aria-label="Replay on"
 												data-petal-replay-open
@@ -2039,7 +2034,7 @@
 												content={(thumbRating ?? '').toString() === '1' && thumbMark?.state === 'failed'
 													? $i18n.t('Not saved yet · tap to try again')
 													: (thumbRating ?? '').toString() === '1'
-														? $i18n.t('👍🏻 · tap again to take it back')
+														? $i18n.t('Good Response · tap again to take it back')
 														: $i18n.t('Good Response')}
 												placement="bottom"
 											>
@@ -2097,7 +2092,7 @@
 												content={(thumbRating ?? '').toString() === '-1' && thumbMark?.state === 'failed'
 													? $i18n.t('Not saved yet · tap to try again')
 													: (thumbRating ?? '').toString() === '-1'
-														? $i18n.t('👎🏻 · tap again to take it back')
+														? $i18n.t('Bad Response · tap again to take it back')
 														: $i18n.t('Bad Response')}
 												placement="bottom"
 											>
@@ -2492,7 +2487,7 @@
 					{#if looseN}
 						<!-- 🔊 a line spoken on its last chance: it stays on the reply, quiet, after her voice moves on -->
 						<div class="petal-voice-retry petal-voice-loose" data-petal-voice-loose={message.id}>
-							<span aria-hidden="true">🔊</span>
+							<span class="petal-voice-ico" aria-hidden="true"><PetalIcon name="voice" className="size-3.5" /></span>
 							<span>{looseWords(looseN)}</span>
 						</div>
 					{/if}
@@ -2545,8 +2540,9 @@
 		line-height: 1.35;
 	}
 	.petal-runaway-ico {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
-		line-height: 1.35;
+		display: inline-flex;
+		padding-top: 0.1rem;
+		color: var(--candy, #ec4899);
 	}
 	.petal-runaway-main {
 		display: flex;
@@ -2622,7 +2618,7 @@
 		cursor: pointer;
 	}
 	.petal-mend-mark .pmm-ico {
-		font-size: 0.72rem;
+		display: inline-flex;
 	}
 	.petal-mend-mark[aria-expanded='true'] {
 		background: color-mix(in srgb, var(--candy, #f472b6) 14%, transparent);
@@ -2650,6 +2646,10 @@
 	/* 🔊 a line spoken on its last chance: the same quiet tones, a touch softer (it is a note, not a state) */
 	.petal-voice-loose {
 		opacity: 0.85;
+	}
+	.petal-voice-ico {
+		display: inline-flex;
+		align-self: center;
 	}
 	/* 👍🏻 A23 · the thumb's quiet mark. saving: a gradient dot that only appears if the save takes longer than
 	   a blink (most land before it shows). failed: a hollow ring; tapping the thumb tries again */

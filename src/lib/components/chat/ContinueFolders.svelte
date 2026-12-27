@@ -6,6 +6,7 @@
 	import { shortenHome } from '$lib/utils/machines';
 	import FolderIcon from '$lib/components/icons/Folder.svelte';
 	import Spinner from '$lib/components/common/Spinner.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	/** How many folders to show at most. */
 	export let limit = Infinity;
@@ -52,7 +53,7 @@
 					</span>
 					<span class="flex flex-1 min-w-0 items-center gap-2">
 						<span dir="auto" class="min-w-0 truncate text-base-800 dark:text-base-200">
-							{folder.name}{#if isRoom(folder) || roomIn($folders, folder.id)}<span class="ms-1 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+							{folder.name}{#if isRoom(folder) || roomIn($folders, folder.id)}<PetalCloudMark gap />{/if}
 						</span>
 						{#if unread > 0}
 							<span

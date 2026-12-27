@@ -1117,7 +1117,7 @@ async def _one_run(app, run: Run) -> None:
         from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a replay never reaches a cloud
 
         if not petal_cloud.is_loopback_url(url) or (api_config or {}).get('petal_cloud') is True:
-            raise PermissionError('☁️ a replay never reaches a cloud')
+            raise PermissionError('a replay never reaches a cloud')
         headers, cookies = await _headers(url, key, api_config)
     except Exception as e:
         why = str(e) if isinstance(e, PermissionError) else f'its connection is gone ({type(e).__name__})'
@@ -1498,22 +1498,22 @@ async def bring(app, user, sha: str, run_id: str, message_id: Any = None) -> tup
 
     rec = load(sha)
     if rec is None or rec.get('user_id') not in (None, getattr(user, 'id', None)):
-        return 404, {'detail': '🔁 this reply\'s request is no longer kept'}
+        return 404, {'detail': 'this reply\'s request is no longer kept'}
     row = await asyncio.to_thread(_run_row, sha, run_id)
     if row is None:
-        return 404, {'detail': '🔁 no such replay of this reply'}
+        return 404, {'detail': 'no such replay of this reply'}
     if row.get('state') != 'done':
-        return 409, {'detail': '🔁 it is still on its way' if row.get('state') in ('queued', 'waiting', 'running')
-                     else '🔁 it ended without a reply to bring'}
+        return 409, {'detail': 'it is still on its way' if row.get('state') in ('queued', 'waiting', 'running')
+                     else 'it ended without a reply to bring'}
     content = row.get('content') if isinstance(row.get('content'), str) else ''
     if not content.strip():
-        return 409, {'detail': '🔁 it came back empty'}
+        return 409, {'detail': 'it came back empty'}
     if row.get('cut') or ('cut' not in row and not row.get('finish')):
-        return 409, {'detail': '🔁 it was cut short: bring a whole one'}
+        return 409, {'detail': 'it was cut short: bring a whole one'}
     chat_id = rec.get('chat_id')
     of = message_id or row.get('message_id') or rec.get('message_id')
     if not is_saved_chat_id(chat_id) or not isinstance(of, str):
-        return 409, {'detail': '🔁 only a saved chat takes a reply in'}
+        return 409, {'detail': 'only a saved chat takes a reply in'}
     was = await asyncio.to_thread(_brought_of, sha, run_id)
     if was and await Chats.get_message_by_id_and_message_id(chat_id, was.get('message_id')):
         return 200, {'message_id': was['message_id'], 'of': was.get('of'), 'already': True}
@@ -1524,15 +1524,15 @@ async def bring(app, user, sha: str, run_id: str, message_id: Any = None) -> tup
     routes, _ = petal_route_tag.read_map()
     async with Chats._chat_transaction(chat_id) as (session, chat):
         if chat is None or chat.user_id != user.id:
-            return 404, {'detail': '🔁 not her chat'}
+            return 404, {'detail': 'not her chat'}
         got = await ChatMessages.get_messages_map_by_message_ids(chat_id, [of], db=session)
         original = got.get(of)
         if not isinstance(original, dict) or original.get('role') != 'assistant' or not original.get('parentId'):
-            return 409, {'detail': '🔁 the reply it replayed is no longer in the chat'}
+            return 409, {'detail': 'the reply it replayed is no longer in the chat'}
         parent_id = original['parentId']
         parent = (await ChatMessages.get_messages_map_by_message_ids(chat_id, [parent_id], db=session)).get(parent_id)
         if not isinstance(parent, dict):
-            return 409, {'detail': '🔁 the message it answered is no longer in the chat'}
+            return 409, {'detail': 'the message it answered is no longer in the chat'}
         model_id = owui_model_for(app, served, rec, original)
         route, _ = petal_route_tag.route_of([served, model_id], routes)
         message = {

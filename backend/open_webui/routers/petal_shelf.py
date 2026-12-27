@@ -97,18 +97,18 @@ async def pick_end(request: Request, form: PickEndForm, user=Depends(get_verifie
     if not is_saved_chat_id(form.chat_id):
         return {'ok': False, 'stamped': 0, 'why': 'temporary chats keep nothing'}
     if form.how not in HOWS or len(form.pair) != 2 or len(set(form.pair)) != 2:
-        raise HTTPException(status_code=400, detail='🍒 a pick ends kept or dissolved, between its two replies')
+        raise HTTPException(status_code=400, detail='a pick ends kept or dissolved, between its two replies')
     from open_webui.models.chats import Chats
 
     if not await Chats.get_chat_by_id_and_user_id(form.chat_id, user.id):
-        raise HTTPException(status_code=404, detail='🍒 not her chat')
+        raise HTTPException(status_code=404, detail='not her chat')
     messages = {mid: await Chats.get_message_by_id_and_message_id(form.chat_id, mid) for mid in form.pair}
     for mid, message in messages.items():
         record = (message or {}).get('petal_pick') if isinstance(message, dict) else None
         if not isinstance(record, dict) or sorted(map(str, record.get('pair') or [])) != sorted(form.pair):
-            raise HTTPException(status_code=409, detail='🍒 those two replies are not one pick')
+            raise HTTPException(status_code=409, detail='those two replies are not one pick')
     if form.how == 'kept' and form.kept not in form.pair:
-        raise HTTPException(status_code=400, detail='🍒 kept: one of the pair')
+        raise HTTPException(status_code=400, detail='kept: one of the pair')
     stamp = {'how': form.how, 'why': (form.why or '').strip()[:200] or None, 'at': int(time.time())}
     if form.kept:
         stamp['kept'] = form.kept
@@ -146,11 +146,11 @@ async def pick_stop(request: Request, form: PickStopForm, user=Depends(get_verif
     from open_webui.models.chats import Chats
 
     if not await Chats.get_chat_by_id_and_user_id(form.chat_id, user.id):
-        raise HTTPException(status_code=404, detail='🍒 not her chat')
+        raise HTTPException(status_code=404, detail='not her chat')
     message = await Chats.get_message_by_id_and_message_id(form.chat_id, form.message_id)
     record = (message or {}).get('petal_pick') if isinstance(message, dict) else None
     if not isinstance(record, dict) or not isinstance(record.get('pair'), list):
-        raise HTTPException(status_code=409, detail='🍒 that reply is no side of a pick')
+        raise HTTPException(status_code=409, detail='that reply is no side of a pick')
     return {'stopped': await petal_pick.stop_side(request.app.state.redis, form.chat_id, message)}
 
 

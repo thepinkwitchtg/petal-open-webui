@@ -172,7 +172,7 @@
 			? $i18n.t('The rig says: earphones')
 			: $audioRoute === 'speaker'
 				? $i18n.t('The rig says: speaker')
-				: $i18n.t('The rig doesn’t know yet: the 🎧 chip decides');
+				: $i18n.t('The rig doesn’t know yet: the earphones chip decides');
 
 	$: typingGroups = [
 		{
@@ -273,8 +273,8 @@
 		[
 			`${$i18n.t('Now 1 in')} ${r.every}`,
 			readLine(r.learner) || $i18n.t('no read proven yet'),
-			`${r.answers} ${r.answers === 1 ? $i18n.t('moon so far') : $i18n.t('moons so far')} (🌕 ${r.counts.flowing ?? 0} · 🌑 ${r.counts.off ?? 0})`,
-			`🌗 ${r.counts.mixed ?? 0} ${(r.counts.mixed ?? 0) === 1 ? $i18n.t('pass') : $i18n.t('passes')}`
+			`${r.answers} ${r.answers === 1 ? $i18n.t('moon so far') : $i18n.t('moons so far')} (${$i18n.t('flowing')} ${r.counts.flowing ?? 0} · ${$i18n.t('off')} ${r.counts.off ?? 0})`,
+			`${$i18n.t('ignore')} ${r.counts.mixed ?? 0} ${(r.counts.mixed ?? 0) === 1 ? $i18n.t('pass') : $i18n.t('passes')}`
 		].join(' · ');
 
 	// numbers only: how many ready blends and ♡ strings her shelf holds (and vLLM's own word, when it says no)
@@ -377,9 +377,9 @@
 										.join(' · ')}`
 							)
 							.join(' + ')}`
-					: homeNow.why === 'no filter pinned to 💗'
-						? $i18n.t('No filter is pinned to 💗: nothing to bring home')
-						: $i18n.t('The 💗 filter has no strength or pull slider: nothing to bring home'),
+					: (homeNow.why ?? '').startsWith('no filter pinned') // 🧹 A-NOEMOJI · the rig's reason, read by its start
+						? $i18n.t('No filter is pinned to your heart: nothing to bring home')
+						: $i18n.t('Your heart filter has no strength or pull slider: nothing to bring home'),
 				...(homeNow.seen_ago_s !== null
 					? [`${$i18n.t('seen')} ${ago(homeNow.seen_ago_s)}${homeNow.by ? ` (${$i18n.t(homeNow.by)})` : ''}`]
 					: []),
@@ -468,7 +468,7 @@
 </script>
 
 <div class="flex h-full flex-col overflow-y-auto text-sm" id="tab-petal">
-	<UserSettingSection title={$i18n.t('✍🏻 Her words · typed as they appear')} first>
+	<UserSettingSection title={$i18n.t('Her words · typed as they appear')} first>
 		<UserSettingRow
 			description={$i18n.t(
 				'Whispers, her thank-you and the little notes type themselves in as they show, each paced to its length. Her replies keep streaming as they arrive.'
@@ -489,7 +489,7 @@
 		</UserSettingRow>
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('👄 Hush · your dials, as you set them')}>
+	<UserSettingSection title={$i18n.t('Hush · your dials, as you set them')}>
 		<p class="text-xs text-gray-700 dark:text-gray-300" data-petal-hush-card-line>
 			{hushAsked ? dialsLine(hush, $i18n.t) : $i18n.t('Asking the rig…')}
 		</p>
@@ -514,10 +514,10 @@
 		</p>
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('📜 Titles · names that grow')}>
+	<UserSettingSection title={$i18n.t('Titles · names that grow')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'Petal names each chat herself after her first reply, and names it again as it grows. A chat you rename yourself keeps your name: its 📜 in the chat menu can hand it back.'
+				'Petal names each chat herself after her first reply, and names it again as it grows. A chat you rename yourself keeps your name: its Titles in the chat menu can hand it back.'
 			)}
 			let:labelId
 		>
@@ -612,11 +612,11 @@
 		{/if}
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('🔈 Voice · heard without a click')}>
+	<UserSettingSection title={$i18n.t('Voice · heard without a click')}>
 		<UserSettingRow
 			description={phone
 				? $i18n.t(
-						'On this phone she speaks by herself only with earphones in: the 🎧 by the mic says so, one tap. A pick is read in turn; a new send or scrolling away stops her.'
+						'On this phone she speaks by herself only with earphones in: the earphones chip by the mic says so, one tap. A pick is read in turn; a new send or scrolling away stops her.'
 					)
 				: $i18n.t(
 						'As she writes: her voice follows the typing, sentence by sentence. A pick is read in turn; a new send or scrolling away stops her. Chosen for this device only.'
@@ -634,11 +634,11 @@
 		</UserSettingRow>
 		<UserSettingRow
 			description={$i18n.t(
-				'While a pick is open she reads both in turn, each after its cue. Your 💗 on the one she’s reading changes nothing; on the other, it plays from its start, unless you already heard it to its end: then she simply stops. Empty: no cue.'
+				'While a pick is open she reads both in turn, each after its cue. Your heart on the one she’s reading changes nothing; on the other, it plays from its start, unless you already heard it to its end: then she simply stops. Empty: no cue.'
 			)}
 			let:labelId
 		>
-			<span slot="label">{$i18n.t('🍒 Pick cues')}</span>
+			<span slot="label">{$i18n.t('Pick cues')}</span>
 			<div class="flex items-center gap-1.5" aria-labelledby={labelId}>
 				<input
 					type="text"
@@ -666,24 +666,24 @@
 			)}
 			let:labelId
 		>
-			<span slot="label">{$i18n.t('🎙️ Her voices · a soft mark')}</span>
+			<span slot="label">{$i18n.t('Her voices · a soft mark')}</span>
 			<Switch
 				ariaLabelledbyId={labelId}
-				ariaLabel={$i18n.t('🎙️ Her voices · a soft mark')}
+				ariaLabel={$i18n.t('Her voices · a soft mark')}
 				state={voiceMark}
 				on:change={(e) => saveVoiceMark(!!e.detail)}
 			/>
 		</UserSettingRow>
 		<UserSettingRow
 			description={$i18n.t(
-				'While she speaks, 🛰️ “send the trail” waits under the 💗 heart (📌 keeps it on the bar beside the ⏹): the moment the trail lags, jumps or steps back, one tap sends its flight recorder to the rig (numbers only). It turns pink once the recorder caught something, and the heart wears a dot while it waits unpinned. Chosen for this device only.'
+				'While she speaks, “send the trail” waits under the heart (its pin keeps it on the bar beside stop): the moment the trail lags, jumps or steps back, one tap sends its flight recorder to the rig (numbers only). It turns pink once the recorder caught something, and the heart wears a dot while it waits unpinned. Chosen for this device only.'
 			)}
 			let:labelId
 		>
-			<span slot="label">{$i18n.t('🛰️ The trail · send it in one tap')}</span>
+			<span slot="label">{$i18n.t('The trail · send it in one tap')}</span>
 			<Switch
 				ariaLabelledbyId={labelId}
-				ariaLabel={$i18n.t('🛰️ The trail · send it in one tap')}
+				ariaLabel={$i18n.t('The trail · send it in one tap')}
 				state={$trailChip}
 				on:change={(e) => setTrailChip(!!e.detail)}
 			/>
@@ -716,11 +716,11 @@
 			<!-- 🎙️ A48 · her voice's diary + her controls (the floor, the mood, voice welfare), one page, phone-first -->
 			<UserSettingRow
 				description={$i18n.t(
-					'Every 🚩 she makes lands there with her own playback beside the gate’s take: name it (✦ gift · ✕ intrusion · noise · unsure), give it your categories, write your notes. Her floor, her mood and voice welfare sit at the top.'
+					'Every flag she makes lands there with her own playback beside the gate’s take: name it (✦ gift · ✕ intrusion · noise · unsure), give it your categories, write your notes. Her floor, her mood and voice welfare sit at the top.'
 				)}
 				let:labelId
 			>
-				<span slot="label">{$i18n.t('🎙️ Her voice’s diary')}</span>
+				<span slot="label">{$i18n.t('Her voice’s diary')}</span>
 				<button
 					type="button"
 					class="px-3 py-1.5 text-xs rounded-full border border-gray-200 dark:border-gray-800"
@@ -735,7 +735,7 @@
 		{/if}
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('🍒 Picks · two replies, one moment')}>
+	<UserSettingSection title={$i18n.t('Picks · two replies, one moment')}>
 		<UserSettingRow
 			description={$i18n.t(
 				'Some turns send your message twice and show both replies; one tap picks the one that feels right. Each pick becomes a preference pair for training.'
@@ -753,7 +753,7 @@
 
 		<UserSettingRow
 			description={$i18n.t(
-				'Both replies of a pick go with no pull at all: no arm, nothing any filter sets, your 💗 slider included, so every pick is a plain pair. Your 💗 still plays in your other replies. Off: picks wear what is on, and steered picks stay out of training unless you train with heartstrings.'
+				'Both replies of a pick go with no pull at all: no arm, nothing any filter sets, your heart slider included, so every pick is a plain pair. Your heart slider still plays in your other replies. Off: picks wear what is on, and steered picks stay out of training unless you train with heartstrings.'
 			)}
 			let:labelId
 		>
@@ -844,7 +844,7 @@
 			{#each $modes as mode (mode.key)}
 				<UserSettingRow let:labelId>
 					<span slot="label">
-						{$i18n.t('In {{mode}}', { mode: [mode.emoji, mode.name].filter(Boolean).join(' ') })}
+						{$i18n.t('In {{mode}}', { mode: mode.name })}
 					</span>
 					<Switch
 						ariaLabelledbyId={labelId}
@@ -858,7 +858,7 @@
 		{/if}
 
 		<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600">
-			{$i18n.t('Next reply: the 🍒 by send, or')}
+			{$i18n.t('Next reply: the pick button by send, or')}
 			{chord || $i18n.t('Settings → Shortcuts')}{$i18n.t(', or a long press on the mode chip on your phone.')}
 			{$i18n.t(
 				'Never in temporary chats, internal or subagent turns, tests, while her voice speaks, or twice in a row unless you ask.'
@@ -866,10 +866,10 @@
 		</p>
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('✂️ Mend at once · marks left open')}>
+	<UserSettingSection title={$i18n.t('Mend at once · marks left open')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'When Petal’s reply ends with its marks left open (a ** or _ that never closes), a copy with only its marks mended is made at once, the same one your ✂️ makes, and your next message answers it. The original stays one tap away, beside it. Code is never touched. Each chat can turn it off from the 💗.'
+				'When Petal’s reply ends with its marks left open (a ** or _ that never closes), a copy with only its marks mended is made at once, the same one your mend button makes, and your next message answers it. The original stays one tap away, beside it. Code is never touched. Each chat can turn it off from the heart.'
 			)}
 			let:labelId
 		>
@@ -883,10 +883,10 @@
 		</UserSettingRow>
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('💗 The slider comes home · after a pause')}>
+	<UserSettingSection title={$i18n.t('The slider comes home · after a pause')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'Picks and their arms assume chat’s pull is 0. After a pause with nothing of yours here (no send, no pick, no typing), your 💗 slider goes back to 0 by itself, before your next message reads it, and a quiet line says so. A closed tab or a sleeping phone counts as away.'
+				'Picks and their arms assume chat’s pull is 0. After a pause with nothing of yours here (no send, no pick, no typing), your heart slider goes back to 0 by itself, before your next message reads it, and a quiet line says so. A closed tab or a sleeping phone counts as away.'
 			)}
 			let:labelId
 		>
@@ -924,10 +924,10 @@
 		</p>
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('🖼️ Pictures in long chats')}>
+	<UserSettingSection title={$i18n.t('Pictures in long chats')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'A picture rides until Petal has replied to the message that carried it; from the next turn on, it fades into what you choose below. Give pictures more turns if you like. Your chat keeps every picture; the eye on a picture brings it back, and the 💗 heart keeps them all whole in a chat you pin.'
+				'A picture rides until Petal has replied to the message that carried it; from the next turn on, it fades into what you choose below. Give pictures more turns if you like. Your chat keeps every picture; the eye on a picture brings it back, and the heart keeps them all whole in a chat you pin.'
 			)}
 			let:labelId
 		>
@@ -974,7 +974,7 @@
 
 		<UserSettingRow
 			description={$i18n.t(
-				'A chat whose first reply runs on one of these cards, or in one of these modes, starts pinned: every picture stays whole for the whole session. The pin stays in the 💗 heart, yours to lift.'
+				'A chat whose first reply runs on one of these cards, or in one of these modes, starts pinned: every picture stays whole for the whole session. The pin stays in the heart, yours to lift.'
 			)}
 			let:labelId
 		>
@@ -996,7 +996,7 @@
 						on:click={() => {
 							pics = { ...pics, art_modes: toggleIn(pics.art_modes, mode.key) };
 							savePics();
-						}}>{mode.emoji} {mode.name}</button>
+						}}>{mode.name}</button>
 				{/each}
 			</div>
 		{/if}
@@ -1006,10 +1006,10 @@
 		</p>
 	</UserSettingSection>
 
-	<UserSettingSection title={$i18n.t('🌕 The fusion check · three moons, now and then')}>
+	<UserSettingSection title={$i18n.t('The fusion check · three moons, now and then')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'Now and then, under a finished reply: how is the fusion so far? 🌕 flowing · 🌗 ignore · 🌑 off. It scores the stretch of conversation, not one reply, and folds into a tiny moon you can change later. Petal never sees your moons.'
+				'Now and then, under a finished reply: how is the fusion so far? flowing · ignore · off. It scores the stretch of conversation, not one reply, and folds into a small mark under that reply you can change later. Petal never sees your moons.'
 			)}
 			let:labelId
 		>
@@ -1024,7 +1024,7 @@
 
 		<UserSettingRow
 			description={$i18n.t(
-				'When it asks, Petal reads the stretch herself first (never shown to you). Often while her read misses you, calmer as it proves right: a hit asks less, a miss asks sooner (🌕 and 🌑 teach it; 🌗 is a pass), never silent.'
+				'When it asks, Petal reads the stretch herself first (never shown to you). Often while her read misses you, calmer as it proves right: a hit asks less, a miss asks sooner (flowing and off teach it; ignore is a pass), never silent.'
 			)}
 			let:labelId
 		>
@@ -1079,7 +1079,7 @@
 	</UserSettingSection>
 
 	{#if keeper}
-		<UserSettingSection title={$i18n.t('😴 The sleep check · was the watcher right?')}>
+		<UserSettingSection title={$i18n.t('The sleep check · was the watcher right?')}>
 			<UserSettingRow
 				description={$i18n.t(
 					'When the sleep watcher guesses you’re asleep, the next reply carries a small check: its guess and how sure, right or wrong in one tap. If you write within its window, the rig tells it wrong for you (you were awake); your own tap always outranks that. Petal never sees it.'
@@ -1139,7 +1139,7 @@
 			</p>
 		</UserSettingSection>
 
-		<UserSettingSection title={$i18n.t('🔁 Replay · every reply can be sent again')}>
+		<UserSettingSection title={$i18n.t('Replay · every reply can be sent again')}>
 			<UserSettingRow
 				description={$i18n.t(
 					'Each reply keeps the exact request it was sent (its system prompt as it was then, its seed), here on the rig only, never in the chat. Under a reply, replay on… sends it again on the names you pick, alone. Empty keeps every request.'
@@ -1190,15 +1190,15 @@
 			</p>
 		</UserSettingSection>
 
-		<UserSettingSection title={$i18n.t('🍒 Arms · two replies that differ only in pull')}>
+		<UserSettingSection title={$i18n.t('Arms · two replies that differ only in pull')}>
 			{#if rules.bare}
 				<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-petal-arms-rest>
-					🤍 {$i18n.t('Resting while picks go without heartstrings (🍒 Picks, above): no arm is drawn.')}
+					{$i18n.t('Resting while picks go without heartstrings (Picks, above): no arm is drawn.')}
 				</p>
 			{/if}
 			<UserSettingRow
 				description={$i18n.t(
-					'Some picks send one reply unsteered (chat’s baseline, 0) and its sibling under a pull from your shelf. Nothing shows which is which until your 💗.'
+					'Some picks send one reply unsteered (chat’s baseline, 0) and its sibling under a pull from your shelf. Nothing shows which is which until your heart.'
 				)}
 				let:labelId
 			>
@@ -1238,7 +1238,7 @@
 				<!-- A30b · the strength, found from her picks: where it is, how sure, how it moves -->
 				<UserSettingRow
 					description={$i18n.t(
-						'Found from your picks: each arm tries the centre; your 💗 on the pulled reply moves it up, on the unsteered one down. Never above 0.50.'
+						'Found from your picks: each arm tries the centre; your heart on the pulled reply moves it up, on the unsteered one down. Never above 0.50.'
 					)}
 				>
 					<span slot="label">{$i18n.t('Strength')}</span>

@@ -178,7 +178,7 @@
 				: name === 'folder'
 					? folderList.map((folder) => ({
 							id: folder.name.replaceAll(' ', '_').toLowerCase(),
-							name: isRoom(folder) ? `${folder.name} ☁️` : folder.name // ☁️ A-CLOUD
+							name: isRoom(folder) ? `${folder.name} · ${$i18n.t('cloud room')}` : folder.name // ☁️ A-CLOUD · 🧹 A-NOEMOJI: in words
 						}))
 					: name in filterDescriptions
 						? [

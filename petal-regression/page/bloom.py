@@ -103,7 +103,7 @@ async def thumb_again(p):
     dark_ms = round((time.monotonic() - t0) * 1000)
     row = await until_row(rid, lambda d: d.get('rating') is None and (d.get('petal_cleared') or {}).get('was') == 1, 'no verdict on the row')
     await p.until(f"!document.getElementById('message-feedback-{rid}')", 5, what='the note window closed')
-    await p.until("document.body.innerText.includes('👍🏻 undone')", 10, what='"👍🏻 undone" said')
+    await p.until("document.body.innerText.includes('thumbs-up undone')", 10, what='"thumbs-up undone" said')
     rows = rows_for(rid)
     assert len(rows) == 1, f'the very same row: {len(rows)}'
     await p.p.wait_for_timeout(600)
@@ -194,7 +194,7 @@ async def voice_report(p):
     await tap(p, flag)
     await p.until("!!document.querySelector('[data-petal-voice-report]')", 5, what='the chooser again')
     await tap(p, '[data-petal-voice-report] [data-kinds="intrusion cut_short"]')
-    await p.until("document.body.innerText.includes('😈 intrusion + ✂️ cut short')", 20, what='her report said back')
+    await p.until("document.body.innerText.includes('intrusion + cut short')", 20, what='her report said back')
     t0 = time.monotonic()
     while True:
         new = [i for i in incidents() if i['id'] not in known and i.get('kind') == 'flag']

@@ -6785,7 +6785,7 @@
 				.at(0);
 			// ☁️ A-CLOUD · a cloud's reply goes on only in its room (the server refuses it anywhere else)
 			if (model && !pickable([model], get(petalCloud)).length) {
-				toast.error($i18n.t('☁️ A cloud reply goes on only in its cloud room'));
+				toast.error($i18n.t('A cloud reply goes on only in its cloud room'));
 				return;
 			}
 

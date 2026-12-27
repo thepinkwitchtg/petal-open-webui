@@ -20,6 +20,7 @@
 	import UserMessage from './UserMessage.svelte';
 	import PetalCloudPair from './PetalCloudPair.svelte'; // ☁️ A-CLOUD · Petal summoned in a room: one pair behind an 👁
 	import { pairOpen, pairState } from '$lib/utils/petal-cloud';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	export let chatId;
 	export let selectedModels: string[] = [];
@@ -231,20 +232,24 @@
 			{#if reveal}
 				<!-- under the reply's own words: past its avatar where the chat is wide enough to show one -->
 				<div class="petal-pull-reveal pl-1 @lg:pl-10" data-pick-reveal={messageId}>
-					<span aria-hidden="true">🍒</span>
+					<span class="pr-ico" aria-hidden="true"><PetalIcon name="pick" className="size-3" /></span>
 					<span class:pr-chosen={reveal.chosen === 'mine'} data-pull-side="mine"
-						>{reveal.chosen === 'mine' ? '💗 ' : ''}{reveal.mine}</span
+						>{#if reveal.chosen === 'mine'}<span class="pr-ico pr-heart" role="img" aria-label={$i18n.t('your pick')}
+								><PetalIcon name="heart" className="size-3" /></span
+							>{' '}{/if}{reveal.mine}</span
 					>
 					<span class="pr-dot" aria-hidden="true">·</span>
 					<span class="pr-dim">{$i18n.t('its sibling')}</span>
 					<span class:pr-chosen={reveal.chosen === 'other'} data-pull-side="other"
-						>{reveal.chosen === 'other' ? '💗 ' : ''}{reveal.other}</span
+						>{#if reveal.chosen === 'other'}<span class="pr-ico pr-heart" role="img" aria-label={$i18n.t('your pick')}
+								><PetalIcon name="heart" className="size-3" /></span
+							>{' '}{/if}{reveal.other}</span
 					>
 				</div>
 			{/if}
 			{#if pickEnd}
 				<div class="petal-pick-end pl-1 @lg:pl-10" data-pick-end={messageId}>
-					<span aria-hidden="true">🍒</span>
+					<span class="pr-ico" aria-hidden="true"><PetalIcon name="pick" className="size-3" /></span>
 					<span>{pickEnd}</span>
 				</div>
 			{/if}
@@ -294,7 +299,7 @@
 			{#if pickEnd}
 				<!-- 🍒 A52 · the pick dissolved into the side-by-side view: why, once, under the pair -->
 				<div class="petal-pick-end pl-1" data-pick-end={messageId}>
-					<span aria-hidden="true">🍒</span>
+					<span class="pr-ico" aria-hidden="true"><PetalIcon name="pick" className="size-3" /></span>
 					<span>{pickEnd}</span>
 				</div>
 			{/if}
@@ -353,6 +358,15 @@
 	}
 	.petal-pull-reveal .pr-chosen {
 		color: var(--pearl, inherit);
+	}
+	/* 🧹 A-NOEMOJI · the outline pictures in these quiet lines sit on the words' middle */
+	.pr-ico {
+		display: inline-flex;
+		align-self: center;
+		vertical-align: middle;
+	}
+	.pr-heart {
+		color: oklch(0.8 0.14 var(--p-h-accent, 352));
 	}
 	/* 🍒 A29 · the chosen reply glows once, quietly: one opacity fade on a still ring (compositor only),
 	   paused while the page is hidden or off her screen (A35, it glows on from there), gone when it ends */

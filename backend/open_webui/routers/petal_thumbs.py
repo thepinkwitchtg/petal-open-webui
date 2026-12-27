@@ -180,7 +180,7 @@ async def land_thumb(
         if not isinstance(stored, dict):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND)
         if petal_cloud.cloud_turn(stored):  # ☁️ A-CLOUD · a cloud's reply carries no thumbs
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='☁️ a cloud reply keeps no thumbs')
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='a cloud reply keeps no thumbs')
         shelved = await petal_cloud.cloud_context(form.chat_id)  # ☁️ a room's thumbs and picks: quarantined
 
         stored_annotation = stored.get('annotation') if isinstance(stored.get('annotation'), dict) else {}
@@ -349,7 +349,7 @@ async def _land_fusion(request: Request, form: ThumbForm, user, db: AsyncSession
         if not isinstance(reply, dict):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ERROR_MESSAGES.NOT_FOUND)
         if petal_cloud.cloud_turn(reply):  # ☁️ A-CLOUD
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='☁️ a cloud reply keeps no moons')
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='a cloud reply keeps no moons')
         stamp = reply.get('petal_fusion')
         if not isinstance(stamp, dict) or not stamp.get('asked_at'):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='no fusion check was asked here')
@@ -422,7 +422,7 @@ async def fusion_ask(
         if not chat:
             return {'ask': False, 'why': 'not her chat'}
         if petal_cloud.chat_touched(chat.chat) or (await petal_cloud.chat_state(form.chat_id))['in_room']:
-            return {'ask': False, 'why': 'a cloud room ☁️: Petal never asks here'}
+            return {'ask': False, 'why': 'a cloud room: Petal never asks here'}
         context = await petal_fusion.context_for(user, chat, form.message_id, form.rules, db=db)
         ask, why = petal_pick.ask_fusion(context)
         if not ask:

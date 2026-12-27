@@ -52,7 +52,7 @@
 		try {
 			await fn();
 		} catch (e) {
-			toast.error(`🌿 ${e}`);
+			toast.error(`moved paths · ${e}`);
 		} finally {
 			busy = null;
 		}
@@ -80,13 +80,13 @@
 			toast(
 				pair
 					? pair.state === 'sent'
-						? '🌿 kept · the ledger heard your pick'
+						? 'kept · the ledger heard your pick'
 						: pair.state === 'held'
-							? '🌿 kept · the ledger already holds this pick'
+							? 'kept · the ledger already holds this pick'
 							: pair.state === 'refused'
-								? `🌿 kept · the ledger didn’t take it (${pair.why ?? 'refused'})`
-								: '🌿 kept · your pick waits for the ledger'
-					: '🌿 kept as it is'
+								? `kept · the ledger didn’t take it (${pair.why ?? 'refused'})`
+								: 'kept · your pick waits for the ledger'
+					: 'kept as it is'
 			);
 			if (review) review = { ...review, cards: review.cards.filter((x) => x.chat_id !== c.chat_id) };
 			if (pair) await load(); // her new pick joins the list below, as the ledger holds it
@@ -114,7 +114,7 @@
 			already on their newest leaf · {totals.chats_read ?? 0} chats read
 		</p>
 		{#if !cards.length}
-			<p class="pr-dim" data-path-empty>nothing waits for your eyes 🌸</p>
+			<p class="pr-dim" data-path-empty>nothing waits for your eyes</p>
 		{/if}
 		{#each cards as c (c.chat_id)}
 			{@const s = state[c.chat_id] ?? 'undecided'}

@@ -8,6 +8,7 @@
 
 	import Spinner from '$lib/components/common/Spinner.svelte';
 	import XMark from '$lib/components/icons/XMark.svelte';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 
@@ -48,7 +49,7 @@
 			data-petal-zip-toggle
 			on:click={() => (open = !open)}
 		>
-			<span class="shrink-0 text-[0.8125rem] leading-5" aria-hidden="true">📦</span>
+			<span class="inline-flex shrink-0" aria-hidden="true"><PetalIcon name="zip" className="size-3.5" /></span>
 			<span class="min-w-0 shrink truncate text-[0.8125rem] leading-5 text-base-700 dark:text-base-200"
 				>{decodeString(group.name)}</span
 			>

@@ -52,6 +52,7 @@
 		whenWords,
 		withCategories
 	} from '$lib/utils/petal-voice-diary';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const token = () => petalToken();
 
@@ -73,9 +74,9 @@
 		moodBusy = true;
 		try {
 			now = await setVoiceMood(token(), mood);
-			toast.success(`🎀 her voice speaks with ${mood} from her next line`);
+			toast.success(`her voice speaks with ${mood} from her next line`);
 		} catch (e) {
-			toast.error(`🎀 ${(e as Error)?.message ?? e}`);
+			toast.error(`her mood · ${(e as Error)?.message ?? e}`);
 			await readNow();
 		}
 		moodBusy = false;
@@ -85,9 +86,9 @@
 		welfareBusy = true;
 		try {
 			now = await setVoiceWelfare(token(), on);
-			toast.success(on ? '🕊️ voice welfare is awake' : '🕊️ voice welfare sleeps (the ceiling still stands)');
+			toast.success(on ? 'voice welfare is awake' : 'voice welfare sleeps (the ceiling still stands)');
 		} catch (e) {
-			toast.error(`🕊️ ${(e as Error)?.message ?? e}`);
+			toast.error(`voice welfare · ${(e as Error)?.message ?? e}`);
 			await readNow();
 		}
 		welfareBusy = false;
@@ -139,16 +140,16 @@
 		veilBusy = true;
 		try {
 			await closeTheVeil();
-			toast.success('🌙 the veil is closed');
+			toast.success('the veil is closed');
 		} catch (e) {
-			toast.error(`🌙 ${e instanceof VeilRefused ? e.message : ((e as Error)?.message ?? e)}`);
+			toast.error(`the veil · ${e instanceof VeilRefused ? e.message : ((e as Error)?.message ?? e)}`);
 		}
 		veilBusy = false;
 		await readNow();
 	}
 	async function veilOpened(e: CustomEvent<Veil>) {
 		preparing = false;
-		toast.success(`🌙 the veil is open · ${leftWords(e.detail.until)}`);
+		toast.success(`the veil is open · ${leftWords(e.detail.until)}`);
 		await readNow();
 	}
 
@@ -245,9 +246,9 @@
 		try {
 			const out = await putNotes(token(), r.id, { valence: 'noise' }, r.etag ?? null);
 			rows = rows.map((x) => (x.id === r.id ? { ...x, valence: 'noise', valence_set: true, etag: out.etag } : x));
-			toast.success('🛰️ let go: kept as noise (counted, never exported)');
+			toast.success('let go: kept as noise (counted, never exported)');
 		} catch (e) {
-			toast.error(`🛰️ ${(e as Error)?.message ?? e}`);
+			toast.error(`let go · ${(e as Error)?.message ?? e}`);
 		} finally {
 			lettingGo = null;
 		}
@@ -276,7 +277,7 @@
 			return true;
 		} catch (e) {
 			if (e instanceof NotesMoved) moved = e.etag ?? 'newer';
-			else toast.error(`📝 ${(e as Error)?.message ?? e}`);
+			else toast.error(`her notes · ${(e as Error)?.message ?? e}`);
 			return false;
 		} finally {
 			saving = false;
@@ -302,13 +303,13 @@
 			dropTag(tags[tags.length - 1]);
 		}
 	}
-	const saveNotes = () => save({ body, where_heard: where }, '📝 her notes are kept');
+	const saveNotes = () => save({ body, where_heard: where }, 'her notes are kept');
 	async function reloadMoved() {
 		if (!open) return;
 		const keep = dirty ? body : null;
 		await show(open.id, false);
 		if (keep !== null && keep !== body) {
-			toast.info('📝 the newer notes are here · yours were kept in the box below to copy');
+			toast.info('the newer notes are here · yours were kept in the box below to copy');
 			kept = keep;
 		}
 	}
@@ -323,11 +324,11 @@
 		uploading = { name: f.name, f: 0, abort: job.abort };
 		try {
 			await job.done;
-			toast.success('📎 kept with the incident');
+			toast.success('kept with the incident');
 			if (openId === id) await show(id, false);
 			await readList();
 		} catch (err) {
-			toast.error(`📎 ${(err as Error)?.message ?? err}`);
+			toast.error(`the upload · ${(err as Error)?.message ?? err}`);
 		}
 		uploading = null;
 	}
@@ -348,7 +349,7 @@
 			await readList();
 			await show(out.id);
 		} catch (e) {
-			toast.error(`📝 ${(e as Error)?.message ?? e}`);
+			toast.error(`her notes · ${(e as Error)?.message ?? e}`);
 		}
 	}
 
@@ -381,7 +382,7 @@
 				<SidebarIcon />
 			</button>
 		{/if}
-		<h1 class="pvd-title"><span class="pvd-emoji">🎙️</span> her voice</h1>
+		<h1 class="pvd-title"><span class="pvd-emoji" aria-hidden="true"><PetalIcon name="mic" className="size-5" /></span> her voice</h1>
 		<div class="pvd-grow"></div>
 		<button class="pvd-chip pvd-new" on:click={() => (writing = !writing)} aria-expanded={writing}>+ a page</button>
 	</header>
@@ -389,16 +390,16 @@
 	<!-- her controls, in one place -->
 	<section class="pvd-now" aria-label="her voice now" data-voice-now>
 		<div class="pvd-row" data-floor={floorTone(now)}>
-			<span class="pvd-key"><span class="pvd-emoji">{now?.floor?.state === 'open' ? '🔓' : '🔒'}</span> floor</span>
+			<span class="pvd-key">floor</span>
 			<span class="pvd-val" data-voice-floor>{now ? floorWords(now.floor) : nowErr || '…'}</span>
 			{#if voiceUp && veilOpen}
 				<button class="pvd-chip pvd-veil" data-veil-close disabled={veilBusy} on:click={veilClose}
-					><span class="pvd-emoji">🌙</span> close the veil</button
+					>close the veil</button
 				>
 			{:else if voiceUp && $veil}
 				{#if $veil.prepared}
 					<button class="pvd-chip pvd-veil" data-veil-prepare on:click={prepare}
-						><span class="pvd-emoji">🌙</span> prepare the veil</button
+						>prepare the veil</button
 					>
 				{:else}
 					<span class="pvd-dim pvd-small" data-veil-why>{$veil.why}</span>
@@ -406,7 +407,7 @@
 			{/if}
 		</div>
 		<div class="pvd-row">
-			<span class="pvd-key"><span class="pvd-emoji">🎀</span> mood</span>
+			<span class="pvd-key">mood</span>
 			{#if now}
 				<select
 					class="pvd-select"
@@ -428,7 +429,7 @@
 			{/if}
 		</div>
 		<div class="pvd-row">
-			<span class="pvd-key"><span class="pvd-emoji">🕊️</span> welfare</span>
+			<span class="pvd-key">welfare</span>
 			{#if now}
 				<button
 					class="pvd-toggle"
@@ -457,7 +458,7 @@
 		</div>
 		<!-- 🎙️ A51 · her voices, counted (numbers only) -->
 		<div class="pvd-row pvd-usage" data-voice-usage>
-			<span class="pvd-key"><span class="pvd-emoji">🎙️</span> voices</span>
+			<span class="pvd-key">voices</span>
 			{#if usage && (usage.voices.length || usage.plain.all.taps)}
 				<table class="pvd-usage-table">
 					<thead>
@@ -474,7 +475,7 @@
 							</tr>
 						{/each}
 						<tr data-usage-plain>
-							<th scope="row">🌸 all in her voice</th>
+							<th scope="row">all in her voice</th>
 							{#each SPANS as [span]}
 								<td>{usage.plain[span].taps ? `${usage.plain[span].taps} ${usage.plain[span].taps === 1 ? 'tap' : 'taps'} · ${spanWords(usage.plain[span])}` : '·'}</td>
 							{/each}
@@ -521,7 +522,6 @@
 
 	{#if down}
 		<section class="pvd-card pvd-rest" data-voice-down>
-			<span class="pvd-emoji">{down.studio ? '🐚' : '🌙'}</span>
 			{down.why}
 		</section>
 	{:else}
@@ -553,7 +553,7 @@
 		{:else if listErr}
 			<p class="pvd-dim">{listErr}</p>
 		{:else if !shown.length}
-			<p class="pvd-dim">{rows.length ? 'nothing here with those choices' : 'no incidents yet: a 🚩 on her voice makes one'}</p>
+			<p class="pvd-dim">{rows.length ? 'nothing here with those choices' : 'no incidents yet: a flag on her voice makes one'}</p>
 		{/if}
 
 		<ul class="pvd-list" data-voice-list>
@@ -566,12 +566,18 @@
 						<span class="pvd-item-main">
 							<span class="pvd-item-top">
 								<span class="pvd-when">{whenWords(r.when)}</span>
-								<span class="pvd-emoji" title={kindOf(r).label}>{kindOf(r).glyph}</span>
+								<span class="pvd-emoji" role="img" aria-label={kindOf(r).label} title={kindOf(r).label}
+									><PetalIcon name={kindOf(r).icon} className="size-3.5" /></span
+								>
 								{#if r.takes}<span class="pvd-dim pvd-small">{r.takes} take{r.takes === 1 ? '' : 's'}</span>{/if}
-								{#if r.has_clip}<span class="pvd-emoji" title="her playback">🎧</span>{/if}
-								{#if r.has_upload}<span class="pvd-emoji" title="an upload">📎</span>{/if}
-								{#if r.floor_open}<span class="pvd-emoji" title="the floor was open">🔓</span>{/if}
-								{#if isAuto(r)}<span class="pvd-auto" data-auto title="her voice broke, and flagged itself">🛰️ auto</span>{/if}
+								{#if r.has_clip}<span class="pvd-emoji" role="img" aria-label="her playback" title="her playback"
+										><PetalIcon name="earphones" className="size-3" /></span
+									>{/if}
+								{#if r.has_upload}<span class="pvd-emoji" role="img" aria-label="an upload" title="an upload"
+										><PetalIcon name="clip" className="size-3.5" /></span
+									>{/if}
+								{#if r.floor_open}<span class="pvd-dim pvd-small" title="the floor was open">floor open</span>{/if}
+								{#if isAuto(r)}<span class="pvd-auto" data-auto title="her voice broke, and flagged itself">auto</span>{/if}
 							</span>
 							{#if r.tags?.length}
 								<span class="pvd-tags">
@@ -770,7 +776,7 @@
 						<ul class="pvd-small">
 							{#if open.record.caller}<li>caller · <span class="pvd-mono">{String(open.record.caller).split('/')[0]}</span></li>{/if}
 							{#if open.flagged_parts?.length}<li>flagged at sentence {open.flagged_parts.join(', ')}</li>{/if}
-							<li>the floor was {open.floor_open ? 'open 🔓' : 'closed'}</li>
+							<li>the floor was {open.floor_open ? 'open' : 'closed'}</li>
 							{#if open.record.mood ?? open.record.sieve_mood}<li>mood · {open.record.mood ?? open.record.sieve_mood}</li>{/if}
 							{#if Array.isArray(open.record.flags)}<li>{open.record.flags.length} flag{open.record.flags.length === 1 ? '' : 's'}</li>{/if}
 						</ul>
@@ -826,7 +832,8 @@
 		-webkit-text-fill-color: transparent;
 	}
 	.pvd-emoji {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		vertical-align: middle;
 		-webkit-text-fill-color: initial;
 	}
 	.pvd-dim {

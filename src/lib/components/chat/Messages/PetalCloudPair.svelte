@@ -8,6 +8,7 @@
 
 	import { getAccessToken } from '$lib/stores/session';
 	import { pairPeek, showPair, togglePair, type PairState } from '$lib/utils/petal-cloud';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n = getContext('i18n') as Writable<{ t: (s: string) => string }>;
 
@@ -49,7 +50,7 @@
 		aria-expanded={!state.folded}
 		on:click={() => togglePair(state.key)}
 	>
-		<span aria-hidden="true">👁</span>
+		<span class="inline-flex shrink-0" aria-hidden="true"><PetalIcon name="eye" className="size-3.5" /></span>
 		<span class="shrink-0">{$i18n.t('Petal')}</span>
 		{#if state.folded && peek}<span class="min-w-0 truncate">· {peek}</span>{/if}
 	</button>
@@ -63,6 +64,6 @@
 		disabled={busy}
 		on:click={tick}
 	>
-		☁️ {state.shown ? $i18n.t('shown to the cloud') : $i18n.t('show to the cloud')}
+		{state.shown ? $i18n.t('shown to the cloud') : $i18n.t('show to the cloud')}
 	</button>
 </div>

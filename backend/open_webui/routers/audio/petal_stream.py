@@ -1246,7 +1246,7 @@ if __name__ != "__main__":
         ring_s = body.get("ring_s")
         ring_s = float(ring_s) if isinstance(ring_s, (int, float)) and not isinstance(ring_s, bool) and ring_s > 0 else 0.0
         if auto and tr.cloud:
-            raise HTTPException(409, "nothing was filed: a cloud room's voice keeps nothing by itself ☁️")
+            raise HTTPException(409, "nothing was filed: a cloud room's voice keeps nothing by itself")
         if auto and voice_trace.is_auto(tr):
             raise HTTPException(409, "this reply already flagged itself (once per reply)")
         if auto and voice_trace.auto_today(user.id) >= voice_trace.AUTO_PER_DAY:
@@ -1286,7 +1286,7 @@ if __name__ != "__main__":
         if not tr:
             raise HTTPException(404, "no recent petal stream for this playback")
         if not tr.flags:
-            raise HTTPException(409, "her playback rides only with a 🚩: flag first")
+            raise HTTPException(409, "her playback rides only with a flag: flag first")
         length = request.headers.get("content-length")
         if length and length.isdigit() and int(length) > voice_trace.CLIP_MAX:
             raise HTTPException(413, "her playback is too long for the clip door (40 MB)")
@@ -1309,7 +1309,7 @@ if __name__ != "__main__":
         if not tr:
             raise HTTPException(404, "no recent petal stream for this playback")
         if not tr.flags:
-            raise HTTPException(409, "her playback rides only with a 🚩: flag first")
+            raise HTTPException(409, "her playback rides only with a flag: flag first")
         raw = await request.body()
         if len(raw) > voice_trace.TIMELINE_MAX:
             raise HTTPException(413, "timeline too long")

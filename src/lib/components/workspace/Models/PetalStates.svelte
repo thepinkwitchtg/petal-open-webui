@@ -29,7 +29,7 @@
 	const READOUT = '{{readout}}';
 	const FOOTNOTE = 'footnote'; // rides under her latest message, never in a prompt
 	const tokenOf = (slot: string) =>
-		slot === 'states' ? STATES : slot === 'readout' ? READOUT : slot === FOOTNOTE ? '🪶 footnote' : `{{slot:${slot}}}`;
+		slot === 'states' ? STATES : slot === 'readout' ? READOUT : slot === FOOTNOTE ? 'footnote' : `{{slot:${slot}}}`;
 	const slotRank = (s: string) => (s === 'states' ? 0 : s === FOOTNOTE ? 2 : 1);
 	const clone = (x: any) => (x == null ? x : JSON.parse(JSON.stringify(x)));
 	const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
@@ -261,7 +261,7 @@
 		try {
 			const r = await call('/save', {
 				doc: draft,
-				note: note.trim() || `📱 ${changes(saved, draft).join(', ')}`,
+				note: note.trim() || `from the page · ${changes(saved, draft).join(', ')}`, // 🧹 A-NOEMOJI · was 📱
 				base: saved,
 				...(prefer ? { prefer } : {})
 			});
@@ -401,8 +401,8 @@
 	};
 	const whereWords = (g: any, w: any) =>
 		g.key != null
-			? `;${g.key} at the start of her message picks it · 🪶 under her message`
-			: `when ${w?.words ?? (g.when ? '…' : 'always')} · ${slotOf(g) === FOOTNOTE ? '🪶 under her message' : tokenOf(slotOf(g))}`;
+			? `;${g.key} at the start of her message picks it · under her message`
+			: `when ${w?.words ?? (g.when ? '…' : 'always')} · ${slotOf(g) === FOOTNOTE ? 'under her message' : tokenOf(slotOf(g))}`;
 	const jewel = (state: string | undefined, retired: boolean) =>
 		retired
 			? 'border border-dashed border-gray-400 dark:border-gray-600'
@@ -427,7 +427,7 @@
 			aria-expanded={open}
 			on:click={() => (open = !open)}
 		>
-			<ModelSettingsLabel label="🌙 States" description={DESCRIPTION} />
+			<ModelSettingsLabel label="States" description={DESCRIPTION} />
 			<span class="truncate text-gray-400 dark:text-gray-600">
 				{#if installed === null}…{:else if !installed}quiet{:else if empty}the forge is empty{:else}
 					{liveHere} live of {here.length} here
@@ -497,7 +497,7 @@
 									aria-checked={on}
 									class="rounded-full px-2.5 py-1 {on ? 'bg-pink-500/10 text-gray-900 shadow-[inset_0_0_0_1px_rgba(236,72,153,0.5)] dark:text-gray-100' : 'hover:bg-gray-50 hover:text-gray-900 dark:hover:bg-gray-850 dark:hover:text-gray-100'}"
 									title={m.lead ? `${m.name} · leads a new chat` : m.name}
-									on:click={() => (previewMode = m.lead ? null : m.key)}>{m.emoji ? `${m.emoji} ` : ''}{m.name}</button
+									on:click={() => (previewMode = m.lead ? null : m.key)}>{m.name}</button
 								>
 							{/each}
 							{#if preview?.mode && preview.mode.why !== 'asked' && previewMode}<span class="text-pink-600 dark:text-pink-400">· {preview.mode.name ?? preview.mode.key} instead</span>{/if}
@@ -510,7 +510,7 @@
 							<div class={g.retired ? 'opacity-60' : ''}>
 								<div class="flex items-center gap-2">
 									<span class="inline-block size-2.5 shrink-0 rounded-full {jewel(w?.state, !!g.retired)}" title={w?.state ?? ''}></span>
-									<span class="font-medium text-gray-900 dark:text-gray-100">{g.emoji || '✧'} {g.name || g.id}</span>
+									<span class="font-medium text-gray-900 dark:text-gray-100">{g.name || g.id}</span>
 									<span class="truncate text-[0.6875rem] text-gray-400 dark:text-gray-600">
 										{g.retired ? 'retired · kept' : stateWords(w)}{w?.state === 'live' && w?.flip_in_s != null ? ` · ${left(w.flip_in_s)}` : ''}
 									</span>
@@ -524,7 +524,7 @@
 									{whereWords(g, w)}
 								</div>
 								<Textarea
-									ariaLabel={`🌙 ${g.name || g.id}`}
+									ariaLabel={`${g.name || g.id}`}
 									className="mt-1 min-h-10 w-full resize-none overflow-y-hidden rounded-md bg-gray-50 px-2 py-1 text-[0.8125rem] outline-hidden dark:bg-gray-850 text-gray-900 dark:text-gray-100"
 									placeholder="empty: Petal reads nothing from it"
 									rows={2}
@@ -620,7 +620,7 @@
 
 							{#if noteLines.length}
 								<div class="space-y-1.5 border-t border-gray-100/60 pt-2 dark:border-gray-850/60">
-									<div class="text-[0.6875rem] text-gray-600 dark:text-gray-400">🪶 under her latest message · lines of the footnote</div>
+									<div class="text-[0.6875rem] text-gray-600 dark:text-gray-400">under her latest message · lines of the footnote</div>
 									{#each noteLines as l (l.id)}
 										{@const r = (preview?.readout ?? []).find((x: any) => x.id === l.id)}
 										<div class={l.retired ? 'opacity-60' : ''}>
@@ -657,13 +657,13 @@
 						</div>
 						<pre class="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-gray-50 p-2 text-[0.75rem] text-gray-700 dark:bg-gray-850 dark:text-gray-300">{#each segs as s}{#if s.kind === 'gem'}<mark class="rounded-sm bg-pink-500/10 text-gray-900 shadow-[inset_2px_0_0_rgba(236,72,153,0.7)] dark:text-gray-100" title={names.get(s.gem ?? '')?.name ?? s.gem}>{s.text}</mark>{:else if s.kind === 'readout'}<mark class="rounded-sm bg-violet-500/10 text-gray-900 shadow-[inset_2px_0_0_rgba(139,92,246,0.7)] dark:text-gray-100">{s.text}</mark>{:else if s.kind === 'label'}<span class="text-pink-500 dark:text-pink-400">{s.text}</span>{:else if s.kind === 'slot'}<mark class="rounded-sm bg-pink-500/10 text-gray-900 dark:text-gray-100">{s.text}</mark>{:else}{s.text}{/if}{:else}{preview ? 'nothing from the forge right now' : '…'}{/each}</pre>
 						{#if under.length}
-							<div class="mt-2 mb-1 text-[0.6875rem] text-gray-600 dark:text-gray-400">🪶 under her latest message · never in the prompt</div>
+							<div class="mt-2 mb-1 text-[0.6875rem] text-gray-600 dark:text-gray-400">under her latest message · never in the prompt</div>
 							<pre class="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-gray-50 p-2 text-[0.75rem] text-gray-700 dark:bg-gray-850 dark:text-gray-300"><span class="italic text-gray-400 dark:text-gray-500">⟨her latest message⟩</span>{'\n\n'}{#each under as s}{#if s.kind === 'gem'}<mark class="rounded-sm bg-pink-500/10 text-gray-900 shadow-[inset_2px_0_0_rgba(236,72,153,0.7)] dark:text-gray-100" title={names.get(s.gem ?? '')?.name ?? s.gem}>{s.text}</mark>{:else if s.kind === 'note'}<mark class="rounded-sm bg-violet-500/10 text-gray-900 shadow-[inset_2px_0_0_rgba(196,181,253,0.8)] dark:text-gray-100">{s.text}</mark>{:else}<span class="text-gray-400 dark:text-gray-500">{s.text}</span>{/if}{/each}</pre>
 						{/if}
 					</div>
 
 					{#if meta?.petal_states}
-						<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600">this card still holds its old 🌙 blocks · kept as they were, no longer read (the forge carries them now)</p>
+						<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600">this card still holds its old state blocks · kept as they were, no longer read (the forge carries them now)</p>
 					{/if}
 
 					{#if dirty || clash || message}
@@ -677,7 +677,7 @@
 							{:else if dirty}
 								<input
 									class="w-full rounded-md bg-gray-50 px-2 py-1 outline-hidden dark:bg-gray-850"
-									placeholder={`📱 ${changes(saved, draft).join(', ')}`}
+									placeholder={`from the page · ${changes(saved, draft).join(', ')}`}
 									bind:value={note}
 								/>
 								<div class="flex flex-wrap gap-1.5">

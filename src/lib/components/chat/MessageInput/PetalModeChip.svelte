@@ -16,6 +16,7 @@
 	import { settings } from '$lib/stores';
 	import { loadModes, modeOf, modes, modeTick, stepMode } from '$lib/utils/petal-mode';
 	import { askPick } from '$lib/utils/petal-pick';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	export let chatId: string | null = null;
 	export let shown = true; // 💗 A39 · unpinned: the chip hides under the heart, its key still steps the mode
@@ -25,7 +26,7 @@
 
 	$: current = $modeTick >= 0 ? modeOf($modes, chatId) : null; // the tick: another chip (or the hotkey) stepped it
 	$: hint = formatChord($keybindings[Shortcut.CYCLE_MODE] ?? '');
-	$: label = current ? [current.emoji, current.name].filter(Boolean).join(' ') : '';
+	$: label = current ? current.name : ''; // 🧹 A-NOEMOJI · its words, never the forge's emoji
 	$: title = current ? `${label} · tap${hint ? ` or ${hint}` : ''} for the next mode · hold for a pick` : '';
 
 	const step = () => {
@@ -93,8 +94,8 @@
 			on:contextmenu|preventDefault
 		>
 			{#key turned}
-				<span class="pmc-face" class:pmc-turn={turned > 0} class:with-emoji={!!current.emoji}>
-					{#if current.emoji}<span class="pmc-emoji" aria-hidden="true">{current.emoji}</span>{/if}
+				<span class="pmc-face" class:pmc-turn={turned > 0}>
+					<span class="pmc-ico" aria-hidden="true"><PetalIcon name="mode" className="size-3.5" /></span>
 					<span class="pmc-name">{current.name}</span>
 				</span>
 			{/key}
@@ -143,8 +144,9 @@
 		align-items: center;
 		gap: 0.3rem;
 	}
-	.pmc-emoji {
-		font-size: 0.95rem;
+	.pmc-ico {
+		display: inline-flex;
+		opacity: 0.8;
 	}
 	/* the one movement: a step settles in once, then everything rests */
 	.pmc-turn {
@@ -165,13 +167,18 @@
 			animation: none;
 		}
 	}
-	/* on the phone her emoji is enough (a mode without one keeps its name) */
+	/* 🧹 A-NOEMOJI · on the phone its name alone (the picture steps aside for it), cut short when it's long */
 	@media (max-width: 640px) {
 		.pmc {
 			padding: 0 0.5rem;
 		}
-		.pmc-face.with-emoji .pmc-name {
+		.pmc-ico {
 			display: none;
+		}
+		.pmc-name {
+			max-width: 6.5rem;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 	}
 </style>

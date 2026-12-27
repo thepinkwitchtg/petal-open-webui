@@ -51,9 +51,9 @@ async def put_ask(form: AskForm, user=Depends(get_admin_user)):
     try:
         return _ask_out(titles.save_ask(form.text))
     except ValueError as e:
-        raise HTTPException(status_code=413, detail=f'📜 {e}')
+        raise HTTPException(status_code=413, detail=str(e))
     except OSError as e:
-        raise HTTPException(status_code=500, detail=f'📜 her copy could not be written ({type(e).__name__})')
+        raise HTTPException(status_code=500, detail=f'her copy could not be written ({type(e).__name__})')
 
 
 @router.delete('/titles/ask')
@@ -61,15 +61,15 @@ async def delete_ask(user=Depends(get_admin_user)):
     try:
         return _ask_out(titles.let_go())
     except OSError as e:
-        raise HTTPException(status_code=500, detail=f'📜 her copy could not be moved aside ({type(e).__name__})')
+        raise HTTPException(status_code=500, detail=f'her copy could not be moved aside ({type(e).__name__})')
 
 
 async def _her_chat(chat_id: str, user):
     if not is_saved_chat_id(chat_id):
-        raise HTTPException(status_code=404, detail='📜 a temporary chat keeps no titles')
+        raise HTTPException(status_code=404, detail='a temporary chat keeps no titles')
     chat = await Chats.get_chat_by_id_and_user_id(chat_id, user.id)
     if chat is None:
-        raise HTTPException(status_code=404, detail='📜 no such chat')
+        raise HTTPException(status_code=404, detail='no such chat')
     return chat
 
 
@@ -84,7 +84,7 @@ async def restore_title(chat_id: str, form: RestoreForm, user=Depends(get_admin_
     try:
         await titles.restore(chat, user, form.index)
     except LookupError as e:
-        raise HTTPException(status_code=404, detail=f'📜 {e}')
+        raise HTTPException(status_code=404, detail=str(e))
     return await titles.state_of(await _her_chat(chat_id, user), user)
 
 
@@ -101,10 +101,10 @@ async def title_now(request: Request, chat_id: str, user=Depends(get_admin_user)
     from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · Petal never reads a room's chat for a title
 
     if await petal_cloud.cloud_context(chat_id):
-        raise HTTPException(status_code=409, detail='📜 a cloud room ☁️: its titles are its own')
+        raise HTTPException(status_code=409, detail='a cloud room: its titles are its own')
     out = await titles.ask_now(request.app, user, chat)
     if out.get('state') == 'busy':
-        raise HTTPException(status_code=409, detail='📜 she is writing its title already')
+        raise HTTPException(status_code=409, detail='she is writing its title already')
     return out
 
 

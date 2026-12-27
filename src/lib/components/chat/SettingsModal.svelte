@@ -41,6 +41,7 @@
 	import KeyCommand from '../icons/KeyCommand.svelte';
 	import StatUp from '../icons/StatUp.svelte';
 	import AdminTabIcon from '$lib/components/admin/Settings/AdminTabIcon.svelte';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n: Writable<any> = getContext('i18n');
 
@@ -271,8 +272,8 @@
 		},
 		{
 			id: 'petal', // 🌸 A29 · picks (her rhythm)
-			titleKey: '🌸 Petal',
-			title: '🌸 Petal',
+			titleKey: 'Petal',
+			title: 'Petal',
 			searchPrefixes: ['petal.']
 		},
 		{
@@ -1013,7 +1014,7 @@
 										selectTab('petal');
 									}}
 								>
-									<span class="size-3.5 leading-none text-[0.8rem]" aria-hidden="true">🌸</span>
+									<span class="inline-flex size-3.5 items-center" aria-hidden="true"><PetalIcon name="heart" className="size-3.5" /></span>
 									<span>Petal</span>
 								</button>
 							{:else if tabId === 'data_controls'}

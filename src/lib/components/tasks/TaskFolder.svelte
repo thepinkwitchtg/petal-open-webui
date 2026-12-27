@@ -10,6 +10,7 @@
 	import Emoji from '$lib/components/common/Emoji.svelte';
 	import Check from '$lib/components/icons/Check.svelte';
 	import FolderIcon from '$lib/components/icons/Folder.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 
@@ -56,7 +57,7 @@
 {#if disabled}
 	<span class="flex min-w-0 items-center gap-1.5 text-xs">
 		{@render icon(folder)}<span class="truncate">{folder?.name ?? ''}</span>
-		{#if roomIn($folders, folder?.id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+		{#if roomIn($folders, folder?.id)}<PetalCloudMark />{/if}
 	</span>
 {:else}
 	<Dropdown bind:show align="start" onOpenChange={() => (query = '')}>
@@ -69,7 +70,7 @@
 		>
 			{@render icon(folder)}
 			<span class="truncate">{folder?.name ?? $i18n.t('Choose a folder')}</span>
-			{#if roomIn($folders, folder?.id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+			{#if roomIn($folders, folder?.id)}<PetalCloudMark />{/if}
 		</button>
 		<DropdownMenu slot="content" className="w-56 max-h-72 overflow-y-auto">
 			<div class="flex h-[1.6875rem] items-center gap-2 px-2">
@@ -105,7 +106,7 @@
 				>
 					{@render icon(item)}
 					<span class="min-w-0 flex-1 truncate text-start">{item.name}</span>
-					{#if roomIn($folders, item.id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+					{#if roomIn($folders, item.id)}<PetalCloudMark />{/if}
 					{#if folder?.id === item.id}<Check className="size-3! shrink-0" />{/if}
 				</button>
 			{:else}

@@ -324,7 +324,7 @@ export function timelineOf(list: RingEvent[], playedNow: number, clipS: number, 
 }
 
 /** a 🚩: the ring as it is right now (oldest first) + its timeline · null when there is nothing to carry */
-export async function ringSnapshot(cause = 'her 🚩'): Promise<RingSnap | null> {
+export async function ringSnapshot(cause = 'her flag'): Promise<RingSnap | null> {
 	if (!tapped || !node || cap !== 'on') return null;
 	ringNote('flag', { cause });
 	const id = ++snapN;

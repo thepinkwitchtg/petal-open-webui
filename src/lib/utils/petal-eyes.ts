@@ -135,7 +135,7 @@ const entryName = (e: unknown): string => {
 	if (!e || typeof e !== 'object') return '';
 	const o = e as Record<string, unknown>;
 	const name = ['name', 'label', 'title', 'key', 'id', 'gem'].map((k) => o[k]).find((v) => typeof v === 'string' && v);
-	return [typeof o.emoji === 'string' ? o.emoji : '', (name as string | undefined) ?? ''].filter(Boolean).join(' ');
+	return (name as string | undefined) ?? ''; // 🧹 A-NOEMOJI · its name, never the forge's emoji
 };
 
 /** what spoke where she points, from the part's own extras: the entry of a list (gems, lines…)

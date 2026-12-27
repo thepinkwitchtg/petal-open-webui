@@ -1022,8 +1022,8 @@ def _brake(view: 'View', at: int, now: int) -> None:
     midnight on) hold back both a climax and an orbit; a past day stays open for annotation."""
     v = view.vow_at(now)
     if v and at >= _local_midnight(now):
-        raise MarkerError(f"🔥 your {v['vow']} vow is alive (day {v['day']} of {v['total_days']}): today's moments "
-                          'hold their ✧ and 🌊 until it ends, or until you release it, a conscious act')
+        raise MarkerError(f"your {v['vow']} vow is alive (day {v['day']} of {v['total_days']}): today's moments "
+                          'hold their orbits and climaxes until it ends, or until you release it, a conscious act')
 
 
 def new_lines(view: View, body: dict, now: int) -> list[dict]:

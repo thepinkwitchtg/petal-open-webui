@@ -39,7 +39,7 @@ LOCAL_HOSTS = {
 LAUNCHER_HEALTH = os.getenv('PETAL_LAUNCHER_HEALTH') or 'http://127.0.0.1:8770/health'
 CEILING_S = int(os.getenv('PETAL_GENTLE_STOP_WAIT_S') or 20 * 60)
 POLL_S = 2.0
-WAITING = '🌙 Petal is finishing a thought, your message waits for her'
+WAITING = 'Petal is finishing a thought, your message waits for her'
 
 
 def stop_file() -> Path:
@@ -133,7 +133,7 @@ async def wait_for_petal(request, model: Optional[dict], metadata: Optional[dict
                     return
                 if time.monotonic() - t0 > CEILING_S:
                     raise Exception(
-                        f'🌙 Petal didn\'t come back within {max(1, round(CEILING_S / 60))} min ({why}). '
+                        f'Petal didn\'t come back within {max(1, round(CEILING_S / 60))} min ({why}). '
                         'your message is safe here — send it again once she\'s up'
                     )
                 await asyncio.sleep(POLL_S)

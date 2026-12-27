@@ -2776,7 +2776,7 @@
 				: 'resting (the placeholder holds the line)',
 			'open lens': sources?.open_lens ?? null,
 			'reply lens': sources?.reply_lens ?? null,
-			'still exposed': sources?.exposed?.length ? sources.exposed.join(', ') : 'none 🌸',
+			'still exposed': sources?.exposed?.length ? sources.exposed.join(', ') : 'none',
 			'live open/reply': `${live}/${replyLive}`,
 			'live line': flowing ? `${flowing.text.length} chars so far` : 'none', // v0.16 · numbers only
 			'live steps drawn': flowSteps,
@@ -2845,7 +2845,7 @@
 
 	const verdict = (f) => {
 		if (!f['html.petal'])
-			return `skin off — <html> has no "petal" class (theme is "${f.theme}"). pick 🌸 Petal in Settings → General → Theme`;
+			return `skin off — <html> has no "petal" class (theme is "${f.theme}"). pick Petal in Settings → General → Theme`;
 		if (!f['chat field']) return 'no chat field on this page — open a chat';
 		if (!f['field empty']) return 'the field has text in it — the whisper only shows when it is empty';
 		if (!f['skin css loaded'])
@@ -2861,7 +2861,7 @@
 			return `Petal answered but no line survived — ${f['last reason'] ?? 'see petalHush.peek()'}`;
 		if (replyFor) return `waiting for Petal's reply in chat ${short(replyFor.chatId)} — her whisper follows it`;
 		if (!lastAsk) return 'live has not asked yet — petalHush.ask() asks now';
-		return `all well 🌸 — the field shows a line from ${shown.from}`;
+		return `all well — the field shows a line from ${shown.from}`;
 	};
 
 	/* ── the reflex: a line that takes the field at once, whole (v0.13 · v0.16) ──── */
@@ -2883,7 +2883,7 @@
 		const root = document.documentElement;
 		if (!line) return false;
 		if (!root.classList.contains('petal') || getComputedStyle(root).getPropertyValue('--abyss').trim() === '')
-			return note('reflex not seen', { why: 'no 🌸 skin' }), false;
+			return note('reflex not seen', { why: 'no Petal skin' }), false;
 		const el = field();
 		if (!el) return note('reflex not seen', { why: 'no chat field' }), false;
 		if (!fieldIsEmpty()) return note('reflex not seen', { why: 'words already in the field' }), false;
@@ -2942,7 +2942,7 @@
 	const canWhisper = () => {
 		const root = document.documentElement;
 		if (!root.classList.contains('petal') || getComputedStyle(root).getPropertyValue('--abyss').trim() === '')
-			return 'no 🌸 skin';
+			return 'no Petal skin';
 		if (!field()) return 'no chat field';
 		if (!fieldIsEmpty()) return 'words already in the field';
 		return null;
@@ -3305,7 +3305,7 @@
 			console.log('whisper that survived:', res.data?.whisper ?? `(none — ${res.data?.reason ?? res.data?.detail ?? 'no answer'})`);
 			console.groupEnd();
 			if (res.data?.whisper) paint(res.data.whisper, 'live (petal, peeked)', chatId ? 'reply' : 'open', 0, Date.now(), { quote: res.data?.quote === true, marks: res.data?.marks ?? [] });
-			return 'peeked — open the 🔒 group above';
+			return 'peeked — open the locked group above';
 		},
 		roll() {
 			enter();

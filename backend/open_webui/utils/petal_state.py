@@ -537,9 +537,9 @@ async def _debug_chip(metadata: dict, added: dict) -> None:
             doc += f'\n\n── before {where} ──\n{n["text"]}'
         sid = f"petal-state-{metadata['message_id']}"
         data = {
-            'source': {'name': '🌸 what Petal saw', 'id': sid},
+            'source': {'name': 'what Petal saw', 'id': sid},  # 🧹 A-NOEMOJI · the chip under her reply, in words
             'document': [doc],
-            'metadata': [{'source': sid, 'name': '🌸 what Petal saw'}],
+            'metadata': [{'source': sid, 'name': 'what Petal saw'}],
         }
         await emit({'type': 'source', 'data': data})
         _shown(metadata, data)

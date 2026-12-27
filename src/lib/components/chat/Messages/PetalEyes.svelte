@@ -46,6 +46,8 @@
 	} from '$lib/utils/petal-eyes';
 	import { loadModes, modes } from '$lib/utils/petal-mode'; // 🌀 the mode a reply was dressed in (A15)
 	import { BLIND, blinded } from '$lib/utils/petal-pick'; // 🍒 A30 · an open pick keeps its pull hidden
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
+	import { calm } from '$lib/utils/petal-calm'; // 🧹 A-NOEMOJI · a part's name, its words alone (the code stays)
 
 	export let chatId: string;
 	export let messageId: string;
@@ -307,7 +309,7 @@
 	}
 	// 🌀 the mode this round was dressed in: the forge's emoji + name now, else the key as sent
 	$: modeHit = rec?.mode ? $modes.find((x) => x.key === rec?.mode) : undefined;
-	$: modeLabel = !rec?.mode ? '' : modeHit ? [modeHit.emoji, modeHit.name].filter(Boolean).join(' ') : rec.mode;
+	$: modeLabel = !rec?.mode ? '' : modeHit ? modeHit.name : rec.mode; // 🧹 A-NOEMOJI · its name alone
 
 	// ── 🧵 the rendered tab: asked of the live vLLM once per round, when she opens it ──
 	let rendered: Rendered | null = null;
@@ -400,7 +402,7 @@
 		<div class="pe-bar">
 			<!-- the wordmark carries the gradient alone, so its words walk the whole way: white · candy · iris -->
 			<div class="pe-title">
-				<span class="pe-emoji" aria-hidden="true">👁</span> <span class="pe-word">what Petal received</span>
+				<span class="pe-emoji" aria-hidden="true"><PetalIcon name="eye" className="size-4" /></span> <span class="pe-word">what Petal received</span>
 			</div>
 			<button bind:this={closeEl} class="pe-x" aria-label="close" on:click={close}>✕</button>
 		</div>
@@ -455,14 +457,14 @@
 		{:else if rec && view}
 			<div class="pe-tabs" role="tablist" aria-label="how to see it">
 				<button role="tab" aria-selected={tab === 'sent'} class="pe-tab" class:on={tab === 'sent'} on:click={() => (tab = 'sent')}
-					><span class="pe-emoji">👁</span> as sent</button
+					>as sent</button
 				>
 				<button
 					role="tab"
 					aria-selected={tab === 'rendered'}
 					class="pe-tab"
 					class:on={tab === 'rendered'}
-					on:click={() => (tab = 'rendered')}><span class="pe-emoji">🧵</span> rendered</button
+					on:click={() => (tab = 'rendered')}>rendered</button
 				>
 			</div>
 
@@ -534,7 +536,7 @@
 							<summary>
 								<span class="pe-caret"></span>
 								<span class="pe-sw pe-c{sources.indexOf(p.source) % TINTS}"></span>
-								<span class="pe-psrc">{p.source}</span>
+								<span class="pe-psrc">{calm(p.source)}</span>
 								{#if pl}
 									<span class="pe-where">{pl.where}</span>{#if pl.role && /^turn \d+$/.test(pl.where)}<span class="pe-dim">· {pl.role}</span>{/if}
 								{:else if kind !== 'text'}
@@ -589,7 +591,7 @@
 							{#if !m.above}
 								{#each m.pieces as p, pi (pi)}
 									{#if p.kind === 'image'}
-										<div class="pe-img">🖼 {p.text}</div>
+										<div class="pe-img"><span class="pe-emoji" aria-hidden="true"><PetalIcon name="pictures" className="size-3.5" /></span> {p.text}</div>
 									{:else if p.segs}
 										<pre class="pe-text">{#each p.segs as g}{#if g.src === null}{g.text}{:else}<mark class="pe-tint pe-c{g.src % TINTS}" data-part={g.part}>{g.text}</mark>{/if}{/each}</pre>
 									{:else}
@@ -629,7 +631,7 @@
 					</div>
 					{#each pulls as p, i (i)}
 						<div class="pe-pull">
-							<div class="pe-sub">{p.source}</div>
+							<div class="pe-sub">{calm(p.source)}</div>
 							{#if p.text}<pre class="pe-text">{p.text}</pre>{/if}
 							{#each extras(p) as [k, v] (k)}
 								<div class="pe-param">
@@ -642,7 +644,7 @@
 				</details>
 
 				<details class="pe-sec" bind:open={opened.wellspring}>
-					<summary><span class="pe-caret"></span><span class="pe-emoji">🫗</span> petal-wellspring · raw at the source</summary>
+					<summary><span class="pe-caret"></span>petal-wellspring · raw at the source</summary>
 					{#if marks.length}
 						<div class="pe-marks">{#each marks as mk (mk)}<span class="pe-mark">{mk}</span>{/each}</div>
 					{/if}
@@ -713,7 +715,7 @@
 			role="tooltip"
 			style="left:{popPos.left}px; top:{popPos.top}px"
 		>
-			<div class="pe-pop-src"><span class="pe-sw pe-c{sources.indexOf(p.source) % TINTS}"></span>{p.source}</div>
+			<div class="pe-pop-src"><span class="pe-sw pe-c{sources.indexOf(p.source) % TINTS}"></span>{calm(p.source)}</div>
 			{#each said as sp, k (k)}
 				<div class="pe-pop-row"><span class="pe-dim">{sp.what}</span> {sp.who}</div>
 			{/each}
@@ -782,8 +784,10 @@
 		background-clip: text;
 		-webkit-text-fill-color: transparent;
 	}
+	/* 🧹 A-NOEMOJI · an outline picture beside the wordmark (it keeps its own colour, never the gradient's fill) */
 	.pe-emoji {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		vertical-align: middle;
 		-webkit-text-fill-color: initial;
 	}
 	.pe-x {

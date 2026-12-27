@@ -502,7 +502,7 @@ export function revealOf(history: History, id: string): Reveal | null {
 }
 
 /** what the eyes show while the pick is open: every pull hidden (the request's, the wellspring's), nothing else */
-export const BLIND = '🙈 hidden until your 💗';
+export const BLIND = 'hidden until your heart'; // 🧹 A-NOEMOJI
 const PULL_KEYS = new Set(['petal_steer', 'petal_pin', 'petal_blend', 'petal_strength', 'petal_tag', 'steer']);
 export function blinded<T>(value: T): T {
 	if (Array.isArray(value)) return value.map((v) => blinded(v)) as T;

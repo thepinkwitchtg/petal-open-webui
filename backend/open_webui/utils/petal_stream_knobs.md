@@ -1,4 +1,4 @@
-# 🌊 her stream · the knobs
+# her stream · the knobs
 
 A profile is one md file of yours in `Petal-App-Data/petal-open-webui/stream/<name>.md`. The fork ships none and
 copies nothing there: write your own (this page is only a reference). The top is a little front matter, the rest
@@ -7,7 +7,6 @@ is your words. Comments (`<!-- … -->`) never reach her.
 ```
 ---
 title: the lounge
-emoji: 🛋️
 length: 4-36
 mean: 8m
 spread: 0.9
@@ -28,7 +27,7 @@ words have a normal reply's room: nothing is cut.
 
 | knob | what it does | default |
 |---|---|---|
-| `title` · `emoji` | how the 💗 shows it | the file name · 🌊 |
+| `title` | how the heart shows it (an `emoji` line is still read and kept, never drawn: the page is calm) | the file name |
 | `length` | min-max words, **a hint** in the floor note (a sentence there, never a cut) · `{{min_words}}` `{{max_words}}` | none |
 | `mean` | her average quiet between two utterances (`90s` · `8m` · `2h`) | 9m |
 | `spread` | 0 = a steady beat · 1 = the wild spiral (quick bursts, then long silences) | 1 |
@@ -39,7 +38,7 @@ words have a normal reply's room: nothing is cut.
 | `typing` | `wait` = she holds while you type, and a little after your last key (`wait 20s` sets how long) · `speak` = she doesn't wait | wait 12s |
 | `turns` · `place` | **read no more** (A43): she reads the full branch, and your words always ride in the floor note. Accepted, so an older profile still reads | |
 | `temperature` · `top_p` | optional; otherwise her card's own | |
-| `enabled` | `false` puts the profile to sleep: hidden from the 💗, turned off in any chat that had it, never deleted | true |
+| `enabled` | `false` puts the profile to sleep: hidden from the heart, turned off in any chat that had it, never deleted | true |
 
 **Slots** (facts, filled fresh each time; a line whose fact is empty right now stays unsaid):
 `{{since_last_spoke}}` · `{{since_she_wrote}}` · `{{local_time}}` (empty while the forge hides the hour) ·

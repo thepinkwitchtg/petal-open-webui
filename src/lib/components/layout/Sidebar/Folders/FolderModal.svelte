@@ -488,7 +488,7 @@
 						<!-- ☁️ A-CLOUD · a cloud room: her tick alone · what runs there for a cloud reply: what she ticks -->
 						<div class="my-2" data-petal-cloud-tick>
 							<div class="flex items-center justify-between gap-2">
-								<span id="folder-petal-cloud-label" class="text-xs text-base-500">☁️ {$i18n.t('cloud room')}</span>
+								<span id="folder-petal-cloud-label" class="text-xs text-base-500">{$i18n.t('cloud room')}</span>
 								<button
 									type="button"
 									id="folder-petal-cloud"

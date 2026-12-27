@@ -4,16 +4,18 @@
 	// choice files it (the incident carries `kinds`, and the take when it's known) · opens beside the 🚩 (or its ⋯),
 	// closes on a tap outside, Escape, a scroll · static: nothing moves
 	import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	export let anchor: HTMLElement;
 	export let busy = false;
 
 	type ReportKind = 'intrusion' | 'cut_short' | 'other';
-	const CHOICES: { kinds: ReportKind[]; emoji: string; label: string; hint: string }[] = [
-		{ kinds: ['intrusion'], emoji: '😈', label: 'intrusion', hint: 'a sound that isn’t her line' },
-		{ kinds: ['cut_short'], emoji: '✂️', label: 'cut short', hint: 'her line ended before its words did' },
-		{ kinds: ['intrusion', 'cut_short'], emoji: '😈✂️', label: 'both', hint: 'an intrusion, and cut short' },
-		{ kinds: ['other'], emoji: '🚩', label: 'other', hint: 'something else' }
+	// 🧹 A-NOEMOJI · each choice in its words alone
+	const CHOICES: { kinds: ReportKind[]; label: string; hint: string }[] = [
+		{ kinds: ['intrusion'], label: 'intrusion', hint: 'a sound that isn’t her line' },
+		{ kinds: ['cut_short'], label: 'cut short', hint: 'her line ended before its words did' },
+		{ kinds: ['intrusion', 'cut_short'], label: 'both', hint: 'an intrusion, and cut short' },
+		{ kinds: ['other'], label: 'other', hint: 'something else' }
 	];
 
 	const dispatch = createEventDispatcher<{ close: void; pick: { kinds: ReportKind[] } }>();
@@ -77,7 +79,7 @@
 	data-petal-voice-report
 	style="left:{pos.left}px; top:{pos.top}px"
 >
-	<div class="pvr-head"><span class="pvr-emoji">🚩</span> her voice · what went wrong?</div>
+	<div class="pvr-head"><span class="pvr-emoji" aria-hidden="true"><PetalIcon name="flag" className="size-3.5" /></span> her voice · what went wrong?</div>
 	<div class="pvr-choices" role="group" aria-label="what went wrong">
 		{#each CHOICES as c (c.label)}
 			<button
@@ -86,7 +88,7 @@
 				disabled={busy}
 				title={c.hint}
 				on:click={() => dispatch('pick', { kinds: c.kinds })}
-				><span class="pvr-emoji">{c.emoji}</span> {c.label}<span class="pvr-dim">· {c.hint}</span></button
+				>{c.label}<span class="pvr-dim">· {c.hint}</span></button
 			>
 		{/each}
 	</div>
@@ -125,7 +127,8 @@
 		font-size: 0.95rem;
 	}
 	.pvr-emoji {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		vertical-align: middle;
 	}
 	.pvr-dim {
 		margin-left: auto;

@@ -40,6 +40,7 @@
 		type Tally,
 		type Temperature
 	} from '$lib/utils/petal-replay';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	export let stamp: ReplayStamp;
 	export let messageId: string;
@@ -215,7 +216,7 @@
 	<header class="pr-head">
 		<div class="pr-bar">
 			<div class="pr-title">
-				<span class="pr-emoji" aria-hidden="true">🔁</span> <span class="pr-word">replay this reply</span>
+				<span class="pr-emoji" aria-hidden="true"><PetalIcon name="replay" className="size-4" /></span> <span class="pr-word">replay this reply</span>
 			</div>
 			<button
 				class="pr-view"
@@ -459,7 +460,8 @@
 		-webkit-text-fill-color: transparent;
 	}
 	.pr-emoji {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		vertical-align: middle;
 	}
 	.pr-x {
 		width: 2.25rem;

@@ -70,7 +70,7 @@ describe('the reply’s files', () => {
 			['a.py', 'v = 2\n']
 		]);
 		expect([out.named, out.numbered, out.replaced]).toEqual([2, 0, 1]);
-		expect(O.codeLine(out)).toBe('📦 2 files · 2 named by the reply · 1 path named twice: the later kept');
+		expect(O.codeLine(out)).toBe('2 files in the zip · 2 named by the reply · 1 path named twice: the later kept'); // 🧹 A-NOEMOJI
 	});
 
 	it('finds fences under list items, inside longer fences, and one left open at the end', () => {
@@ -104,7 +104,7 @@ describe('the page’s pieces', () => {
 	const reply = read('src/lib/components/chat/Messages/ResponseMessage.svelte');
 
 	it('one tap from the reply’s ⋯ (its row act waits there until she moves it), only on a reply with code', () => {
-		expect(row).toContain("{ id: 'code', emoji: '📦', name: 'code as a zip', row: false }");
+		expect(row).toContain("{ id: 'code', name: 'code as a zip', row: false }"); // 🧹 A-NOEMOJI · its picture is the row's own
 		expect(reply).toMatch(/\{#if replyCode\.files\.length\}[\s\S]*?data-row-act="code" data-row-in=\{rowIn\('code'\)\}/);
 		expect(reply).toContain('downloadCode(visibleResponseContent, $petalChatTitle)');
 	});

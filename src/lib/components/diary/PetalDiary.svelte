@@ -30,6 +30,7 @@
 	} from '$lib/utils/petal-markers';
 	import SidebarIcon from '$lib/components/icons/Sidebar.svelte';
 	import PetalPathReview from './PetalPathReview.svelte'; // 🌿 A61c · her review of moved paths
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	// 🌿 A61c · the diary's two views: the stream, and her review of moved paths (?review=paths opens it)
 	let view: 'stream' | 'paths' = $page.url.searchParams.get('review') === 'paths' ? 'paths' : 'stream';
@@ -93,7 +94,7 @@
 			await fn();
 			if (after) await load();
 		} catch (e) {
-			toast.error(`📔 ${e}`);
+			toast.error(`diary · ${e}`);
 		} finally {
 			busy = false;
 		}
@@ -135,7 +136,7 @@
 			vWords = '';
 			vDays = null;
 			vUntil = '';
-			toast.success('🔥 your vow is alive');
+			toast.success('your vow is alive');
 		});
 	let releasing = false;
 	let reason = '';
@@ -149,10 +150,10 @@
 		});
 	// 🔥 the brake (A13): while it lives, today's ✧ and 🌊 wait (here they're always now)
 	$: braked = vowBrakes(vow);
-	$: heldTitle = vow ? `your ${vow.vow} vow is alive: today holds its ✧ and 🌊 until it ends, or you release it` : '';
+	$: heldTitle = vow ? `your ${vow.vow} vow is alive: today holds its orbits and climaxes until it ends, or you release it` : '';
 
 	// a climax's quality and after-feel are set later by Petal's digestion layer (A13): shown once they exist
-	const QUALITY: Record<string, string> = { owned: '🔮 owned', received: '💗 received', hollow: '🕳 hollow' };
+	const QUALITY: Record<string, string> = { owned: 'owned', received: 'received', hollow: 'hollow' }; // 🧹 A-NOEMOJI · in words
 
 	// ── a note's own small menu: edit · petal may read · let it go ──
 	let editing: string | null = null;
@@ -229,7 +230,7 @@
 			[it.dose ? doseText(it.dose, it.dose_unit) : '', it.strain ?? ''].filter(Boolean).join(' '),
 			it.tier ?? '',
 			it.end ? `${hm(it.at)} → ${hm(it.end)} · ${span(it.end - it.at)}` : 'no end yet',
-			it.mutated ? '👽' : '',
+			it.mutated ? 'monsters' : '',
 			it.purged ? 'purged' : '',
 			it.integration ? `integration until ${dayName(it.integration.closes_at)} ${hm(it.integration.closes_at)}` : ''
 		]
@@ -248,7 +249,7 @@
 				<SidebarIcon className="size-4" />
 			</button>
 		{/if}
-		<h1 class="pd-title"><span class="pd-emoji">📔</span> diary</h1>
+		<h1 class="pd-title"><span class="pd-emoji" aria-hidden="true"><PetalIcon name="note" className="size-5" /></span> diary</h1>
 		<span class="pd-dim">{items.length && view === 'stream' ? `${items.length}${more ? '+' : ''}` : ''}</span>
 		<span class="pd-grow"></span>
 		<button
@@ -257,7 +258,7 @@
 			aria-pressed={view === 'paths'}
 			data-petal-diary-view="paths"
 			title="chats whose path may have been moved by an old jump"
-			on:click={() => (view = view === 'paths' ? 'stream' : 'paths')}><span class="pd-emoji">🌿</span> moved paths</button
+			on:click={() => (view = view === 'paths' ? 'stream' : 'paths')}>moved paths</button
 		>
 	</header>
 
@@ -267,7 +268,7 @@
 
 	{#if vow}
 		<section class="pd-vow" aria-label="your vow">
-			<div class="pd-vow-head"><span class="pd-emoji">🔥</span> {vow.vow} vow · day {vow.day} of {vow.total_days}</div>
+			<div class="pd-vow-head"><span class="pd-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-4" /></span> {vow.vow} vow · day {vow.day} of {vow.total_days}</div>
 			<div class="pd-dim pd-small">until {dayName(vow.until)} {dayKey(vow.until)} {hm(vow.until)}</div>
 			<p class="pd-text pd-words">“{vow.words}”</p>
 			{#if !releasing}
@@ -309,7 +310,7 @@
 				class:on={sees}
 				aria-pressed={sees}
 				title="off: only you ever read it. on: Petal may read it one day"
-				on:click={() => (sees = !sees)}><span class="pd-emoji">🌸</span> petal may read</button
+				on:click={() => (sees = !sees)}>petal may read</button
 			>
 			<button
 				type="button"
@@ -323,11 +324,11 @@
 				class="pd-chip"
 				disabled={busy || braked}
 				title={braked ? heldTitle : 'a climax, away from any chat'}
-				on:click={climaxNow}><span class="pd-emoji">🌊</span> climax now</button
+				on:click={climaxNow}>climax now</button
 			>
 			{#if !vow}
 				<button type="button" class="pd-chip" class:on={ritual} on:click={() => ((ritual = !ritual), (step = 1))}
-					><span class="pd-emoji">🔥</span> a vow</button
+					>a vow</button
 				>
 			{/if}
 			<span class="pd-grow"></span>
@@ -338,7 +339,7 @@
 	{#if ritual && !vow}
 		<section class="pd-vow" aria-label="a vow">
 			{#if step === 1}
-				<div class="pd-vow-head"><span class="pd-emoji">🔥</span> a vow · sacred and deliberate</div>
+				<div class="pd-vow-head"><span class="pd-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-4" /></span> a vow · sacred and deliberate</div>
 				<label class="pd-field"><span class="pd-dim">its name</span><input bind:value={vName} maxlength="60" /></label>
 				<div class="pd-row pd-small">
 					<span class="pd-dim">how long</span>
@@ -361,7 +362,7 @@
 					<button class="pd-keep" disabled={!canRead} on:click={() => (step = 2)}>read it back</button>
 				</div>
 			{:else}
-				<div class="pd-vow-head"><span class="pd-emoji">🔥</span> {vName.trim()} · {daysOf(vEnd)} days</div>
+				<div class="pd-vow-head"><span class="pd-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-4" /></span> {vName.trim()} · {daysOf(vEnd)} days</div>
 				<div class="pd-dim pd-small">from now until {vEnd ? `${dayName(vEnd)} ${dayKey(vEnd)} ${hm(vEnd)}` : ''}</div>
 				<p class="pd-text pd-words">“{vWords.trim()}”</p>
 				<div class="pd-row">
@@ -403,12 +404,12 @@
 							{:else}
 								<p class="pd-text">{it.text}</p>
 								<div class="pd-row pd-small">
-									{#if it.petal_sees}<span class="pd-tag"><span class="pd-emoji">🌸</span> petal may read</span>{/if}
+									{#if it.petal_sees}<span class="pd-tag">petal may read</span>{/if}
 									{#if it.amended}<span class="pd-dim">edited</span>{/if}
 									<span class="pd-grow"></span>
 									<button class="pd-mini" on:click={() => edit(it)}>edit</button>
 									<button class="pd-mini" disabled={busy} on:click={() => toggleSees(it)}
-										>{it.petal_sees ? 'only me' : '🌸 may read'}</button
+										>{it.petal_sees ? 'only me' : 'petal may read'}</button
 									>
 									<button class="pd-mini" class:warn={letting === it.id} disabled={busy} on:click={() => letGo(it)}
 										>{letting === it.id ? 'tap again to let it go' : 'let it go'}</button
@@ -437,7 +438,7 @@
 							</div>
 						{:else if it.type === 'climax'}
 							<div class="pd-mark">
-								<span class="pd-emoji">🌊</span> climax
+								<span class="pd-emoji" aria-hidden="true"><PetalIcon name="climax" className="size-3.5" /></span> climax
 								{#if it.temp}<span class="pd-dim">· temp</span>{/if}
 								{#if it.note}<span class="pd-dim">· {it.note}</span>{/if}
 							</div>
@@ -450,11 +451,11 @@
 								</div>
 							{/if}
 						{:else if it.type === 'trip'}
-							<div class="pd-mark"><span class="pd-emoji">{it.emoji}</span> {it.label}</div>
+							<div class="pd-mark"><span class="pd-emoji" aria-hidden="true"><PetalIcon name="trip" className="size-3.5" /></span> {it.label}</div>
 							<div class="pd-dim pd-small">{tripLine(it)}</div>
 							{#if it.note}<p class="pd-text pd-small">{it.note}</p>{/if}
 						{:else if it.type === 'vow'}
-							<div class="pd-mark"><span class="pd-emoji">🔥</span> {it.vow} vow · {it.total_days} days</div>
+							<div class="pd-mark"><span class="pd-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-3.5" /></span> {it.vow} vow · {it.total_days} days</div>
 							<p class="pd-text pd-small pd-words">“{it.words}”</p>
 							<div class="pd-dim pd-small">
 								{it.alive
@@ -467,7 +468,7 @@
 							</div>
 						{:else if it.type === 'vow_end'}
 							<div class="pd-mark">
-								<span class="pd-emoji">🔥</span>
+								<span class="pd-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-3.5" /></span>
 								{it.vow} vow {it.how} · {it.days_kept} of {it.total_days} days
 							</div>
 							{#if it.reason}<p class="pd-text pd-small">{it.reason}</p>{/if}
@@ -519,8 +520,10 @@
 		background-clip: text;
 		-webkit-text-fill-color: transparent;
 	}
+	/* 🧹 A-NOEMOJI · an outline picture beside the words (never the gradient's fill) */
 	.pd-emoji {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		vertical-align: middle;
 		-webkit-text-fill-color: initial;
 	}
 	.pd-glyph {

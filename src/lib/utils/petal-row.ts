@@ -18,28 +18,28 @@
 import { writable, get } from 'svelte/store';
 
 export type RowPlace = 'row' | 'more';
-export type RowAct = { id: string; emoji: string; name: string; row: boolean };
+export type RowAct = { id: string; name: string; row: boolean }; // 🧹 A-NOEMOJI · its picture is its row button's own (PetalActIcon)
 
 /** every action the row knows, in its own order · `row`: where it lives until she moves it */
 export const ROW_ACTS: readonly RowAct[] = [
-	{ id: 'note', emoji: '📝', name: 'insert into a note', row: false },
-	{ id: 'edit', emoji: '✏️', name: 'edit', row: true },
-	{ id: 'mend', emoji: '✂️', name: 'mend the marks', row: true },
-	{ id: 'copy', emoji: '📋', name: 'copy', row: true },
-	{ id: 'code', emoji: '📦', name: 'code as a zip', row: false }, // ☁️ A-CLOUD-b · only on a reply with code
-	{ id: 'aside', emoji: '🖐🏻', name: 'set it aside', row: false },
-	{ id: 'read', emoji: '🔈', name: 'read aloud', row: true },
-	{ id: 'flag', emoji: '🚩', name: 'flag her voice', row: false },
-	{ id: 'orbit', emoji: '✧', name: 'orbit · climax', row: false },
-	{ id: 'eyes', emoji: '👁', name: 'what Petal received', row: false },
-	{ id: 'replay', emoji: '🔁', name: 'replay on…', row: false },
-	{ id: 'info', emoji: 'ℹ️', name: 'generation info', row: false },
-	{ id: 'fork', emoji: '🌿', name: 'fork the chat', row: false },
-	{ id: 'thumbs', emoji: '👍🏻', name: 'thumbs', row: true },
-	{ id: 'continue', emoji: '⏩', name: 'continue', row: true },
-	{ id: 'regenerate', emoji: '🔄', name: 'regenerate', row: true },
-	{ id: 'actions', emoji: '✨', name: "her model's actions", row: false },
-	{ id: 'delete', emoji: '🗑️', name: 'delete', row: false }
+	{ id: 'note', name: 'insert into a note', row: false },
+	{ id: 'edit', name: 'edit', row: true },
+	{ id: 'mend', name: 'mend the marks', row: true },
+	{ id: 'copy', name: 'copy', row: true },
+	{ id: 'code', name: 'code as a zip', row: false }, // ☁️ A-CLOUD-b · only on a reply with code
+	{ id: 'aside', name: 'set it aside', row: false },
+	{ id: 'read', name: 'read aloud', row: true },
+	{ id: 'flag', name: 'flag her voice', row: false },
+	{ id: 'orbit', name: 'orbit · climax', row: false },
+	{ id: 'eyes', name: 'what Petal received', row: false },
+	{ id: 'replay', name: 'replay on…', row: false },
+	{ id: 'info', name: 'generation info', row: false },
+	{ id: 'fork', name: 'fork the chat', row: false },
+	{ id: 'thumbs', name: 'thumbs', row: true },
+	{ id: 'continue', name: 'continue', row: true },
+	{ id: 'regenerate', name: 'regenerate', row: true },
+	{ id: 'actions', name: "her model's actions", row: false },
+	{ id: 'delete', name: 'delete', row: false }
 ];
 
 /** when her phone's row can't hold all she keeps on it: the first of these waits in ⋯ first (thumbs go last) */

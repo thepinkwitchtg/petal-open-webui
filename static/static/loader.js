@@ -5,7 +5,7 @@
 	window.__petalTheme = true;
 
 	const NAME = 'petal';
-	const LABEL = '🌸 Petal';
+	const LABEL = 'Petal'; // 🧹 A-NOEMOJI · the theme's name in words
 	const META = '#0a0710'; // = --obsidian @ hue 301
 
 	const root = document.documentElement;

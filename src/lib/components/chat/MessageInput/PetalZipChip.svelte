@@ -7,6 +7,7 @@
 	import { treeRows, zipLine, type ZipGroup } from '$lib/utils/petal-room';
 
 	import XMark from '$lib/components/icons/XMark.svelte';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n = getContext<any>('i18n');
 	const dispatch = createEventDispatcher();
@@ -39,7 +40,7 @@
 		title={group.name}
 		on:click={() => (open = !open)}
 	>
-		<span class="shrink-0" aria-hidden="true">📦</span>
+		<span class="inline-flex shrink-0" aria-hidden="true"><PetalIcon name="zip" className="size-3.5" /></span>
 		<span class="min-w-0 flex-1 truncate pe-1 font-normal dark:text-base-100">{group.name}</span>
 		<span class="max-w-[45%] shrink-0 truncate text-[0.6875rem] text-base-500">{zipLine(group)}</span>
 	</button>

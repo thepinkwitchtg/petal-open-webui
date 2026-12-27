@@ -84,7 +84,7 @@ describe('a coding room', () => {
 			over: [{ path: 'big.json', tokens: 50000 }],
 			waiting: [{ path: 'new.pdf', why: 'waiting' }, { path: 'blank.txt', why: 'empty' }]
 		};
-		expect(R.budgetLine(view)).toBe('☁️ whole · 42 files · 3.0 MB · ≈61,234 of 96,000 tokens · 1 didn\'t fit · 1 still being read');
+		expect(R.budgetLine(view)).toBe('whole · 42 files · 3.0 MB · ≈61,234 of 96,000 tokens · 1 didn\'t fit · 1 still being read'); // 🧹 A-NOEMOJI
 		expect(R.budgetLine(null)).toBe('');
 		expect(
 			R.unpackedLine({
@@ -93,7 +93,7 @@ describe('a coding room', () => {
 				skipped: { junk: 4 },
 				skipped_line: '4 caches, packages and version folders'
 			})
-		).toBe('📦 proj.zip · 3 files · set aside: 4 caches, packages and version folders');
+		).toBe('proj.zip · 3 files · set aside: 4 caches, packages and version folders'); // 🧹 A-NOEMOJI
 	});
 });
 

@@ -186,7 +186,7 @@ export const zipNameOf = (title: string | null | undefined): string => `${slugOf
 /** what the toast says after the download */
 export function codeLine(out: CodeOut): string {
 	const n = out.files.length;
-	const parts = [`📦 ${n} file${n === 1 ? '' : 's'}`];
+	const parts = [`${n} file${n === 1 ? '' : 's'} in the zip`]; // 🧹 A-NOEMOJI · in words
 	if (out.named) parts.push(`${out.named} named by the reply`);
 	if (out.numbered) parts.push(`${out.numbered} numbered`);
 	if (out.replaced) parts.push(`${out.replaced} path${out.replaced === 1 ? '' : 's'} named twice: the later kept`);

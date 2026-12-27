@@ -10,6 +10,7 @@
 	import { toast } from 'svelte-sonner';
 	import type { MarkerVow } from '$lib/apis/petal-markers';
 	import { clock, markAs, markMoment, nowS, unflagMark, vowBrakes, type ReplyMarks } from '$lib/utils/petal-markers';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	export let anchor: HTMLElement;
 	export let chatId: string;
@@ -27,7 +28,7 @@
 		return { destroy: () => node.remove() };
 	}
 
-	const QUALITY: Record<string, string> = { owned: '🔮 owned', received: '💗 received', hollow: '🕳 hollow' };
+	const QUALITY: Record<string, string> = { owned: 'owned', received: 'received', hollow: 'hollow' }; // 🧹 A-NOEMOJI · in words
 
 	let el: HTMLDivElement;
 	let pos = { left: 8, top: 8 };
@@ -91,7 +92,7 @@
 	// the moment a new mark would take: the kept one's, else a past day's own, else now
 	$: moment = at ?? markMoment(msgAt) ?? nowS();
 	$: brake = vowBrakes(vow, moment);
-	$: held = brake && vow ? `your ${vow.vow} vow is alive (day ${vow.day} of ${vow.total_days}): today's replies hold their ✧ and 🌊` : '';
+	$: held = brake && vow ? `your ${vow.vow} vow is alive (day ${vow.day} of ${vow.total_days}): today's replies hold their orbits and climaxes` : '';
 	$: quality = climax ? [QUALITY[climax.quality ?? ''] ?? '', climax.after ? `after: ${climax.after}` : ''].filter(Boolean) : [];
 
 	const choose = (target: 'held' | 'leaked' | 'climax') =>
@@ -115,7 +116,7 @@
 >
 	<div class="pom-head">
 		{#if climax}
-			<span class="pom-emoji">🌊</span> climax
+			<span class="pom-emoji" aria-hidden="true"><PetalIcon name="climax" className="size-3.5" /></span> climax
 		{:else if orbit}
 			<span class="pom-glyph">✧</span> orbit <span class="pom-dim">· {orbit.outcome ?? 'open'}</span>
 		{:else}
@@ -147,13 +148,13 @@
 			class:on={!!climax}
 			disabled={busy || !!climax || brake}
 			title={brake ? held : ''}
-			on:click={() => choose('climax')}><span class="pom-emoji">🌊</span> climax</button
+			on:click={() => choose('climax')}><span class="pom-emoji" aria-hidden="true"><PetalIcon name="climax" className="size-3.5" /></span> climax</button
 		>
 	</div>
 	{#if brake && vow}
 		<div class="pom-dim pom-note">
-			<span class="pom-emoji">🔥</span>
-			{vow.vow} vow · day {vow.day} of {vow.total_days} · today's replies hold their ✧ and 🌊 until it ends, or
+			<span class="pom-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-3.5" /></span>
+			{vow.vow} vow · day {vow.day} of {vow.total_days} · today's replies hold their orbits and climaxes until it ends, or
 			you release it
 		</div>
 	{/if}
@@ -205,7 +206,8 @@
 		-webkit-text-fill-color: transparent;
 	}
 	.pom-emoji {
-		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
+		display: inline-flex;
+		vertical-align: middle;
 	}
 	.pom-dim {
 		color: var(--whisper, #8a7d92);

@@ -39,6 +39,7 @@
 	import TaskFolder from './TaskFolder.svelte';
 	import TaskPriority from './TaskPriority.svelte';
 	import TaskStatus from './TaskStatus.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 	const { goto, active } = getPageContext();
@@ -236,7 +237,7 @@
 						class="truncate transition-colors hover:text-base-700 dark:hover:text-base-200"
 						>{task.folder?.name ?? ''}</a
 					>
-					{#if roomIn($folders, task.folder_id)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+					{#if roomIn($folders, task.folder_id)}<PetalCloudMark />{/if}
 					<span aria-hidden="true">›</span>
 					<span class="tabular-nums">#{task.number}</span>
 					{#if editable}

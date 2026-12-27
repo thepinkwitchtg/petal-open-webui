@@ -25,6 +25,7 @@
 		watchTrail
 	} from '$lib/utils/petal-voice';
 	import { everAlive, gate, type PetalScreen } from '$lib/utils/petal-screen';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	export let ear = true; // 💗 A39 · unpinned: 🎧 lives under the heart; ⏹ always shows while she speaks
 	export let trail = false; // 🛰️ A57 · on the bar only when she pinned it (it lives under the heart)
@@ -69,7 +70,7 @@
 		aria-pressed={inEars}
 		on:click={() => setEarphones(!$earphones)}
 	>
-		<span class="pec-glyph" aria-hidden="true">🎧</span>
+		<span class="pec-glyph" aria-hidden="true"><PetalIcon name="earphones" className="size-3.5" /></span>
 	</button>
 {/if}
 {#if speaking}
@@ -79,7 +80,7 @@
 		data-petal-voice-stop
 		title={$i18n.t('Stop her voice')}
 		aria-label={$i18n.t('Stop her voice')}
-		on:click={() => stopAllVoice('her ⏹ (the ear chip)')}
+		on:click={() => stopAllVoice('her stop (the ear chip)')}
 	>
 		<svg viewBox="0 0 24 24" class="pec-square" aria-hidden="true">
 			<rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
@@ -97,7 +98,7 @@
 			aria-label={$i18n.t('Send the trail (it drifted from her voice just now)')}
 			on:click={sendNow}
 		>
-			<span class="pec-glyph" aria-hidden="true">🛰️</span>
+			<span class="pec-glyph" aria-hidden="true"><PetalIcon name="trail" className="size-4" /></span>
 		</button>
 	{/if}
 {/if}
@@ -124,8 +125,12 @@
 			border-color 120ms;
 	}
 	.pec .pec-glyph {
+		display: inline-flex;
 		opacity: 0.45;
 		filter: saturate(0.55);
+	}
+	.pec-on .pec-glyph {
+		color: oklch(0.8 0.14 var(--p-h-accent, 352));
 	}
 	.pec:hover .pec-glyph,
 	.pec:focus-visible .pec-glyph,

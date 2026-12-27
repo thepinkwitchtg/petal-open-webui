@@ -149,7 +149,8 @@
 	import PetalEarChip from './MessageInput/PetalEarChip.svelte'; // 🎧 earphones in · ⏹ stop her voice (A37)
 	import PetalHeart from './MessageInput/PetalHeart.svelte'; // 💗 every Petal control under one heart (A39)
 	import { typed as petalTyped } from '$lib/utils/petal-homecoming'; // 💗 A54 · the slider comes home after a pause
-	import { heartPins } from '$lib/utils/petal-heart';
+	import { heartPins, isHeartMark } from '$lib/utils/petal-heart';
+	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI · a pinned filter wears an outline picture
 	import { rulesOf as petalPickRules } from '$lib/utils/petal-pick'; // 🤍 A-ECHO · the 💗 chip says "picks bare"
 	import { foldAfterSend, keyboardOnScreen } from '$lib/utils/petal-keyboard'; // 📱 A-SMALL · her phone's keyboard folds on send
 	import { getChatContext } from '$lib/components/chat/context';
@@ -973,11 +974,11 @@
 	};
 	// 🤍 A-ECHO · while picks go without heartstrings, her 💗 chip says so (its pull still plays in her other replies)
 	$: petalPicksBare = petalPickRules($settings).bare;
-	const petalHeartChip = (emoji: string) => (emoji ?? '').replace(/\uFE0F/g, '') === '💗';
+	const petalHeartChip = isHeartMark;
 	let petalPinnedIds: string[] = [];
 	$: petalPinnedIds = (toggleFilters ?? []).filter((f) => petalEmojiOf(f)).map((f) => f.id);
 	// 💗 A39 · her pinned filters live under the heart (on or off in this chat, their sliders); 📌 keeps one on the bar
-	let petalTrip: { trip: { emoji: string; text: string } | null; vow: { text: string } | null } = { trip: null, vow: null };
+	let petalTrip: { trip: { text: string } | null; vow: { text: string } | null } = { trip: null, vow: null };
 	let petalStatusChip: { openPanel?: (anchor: HTMLElement, which?: 'trip' | 'vow') => void } | null = null;
 	type PetalToggle = { id: string; has_user_valves?: boolean; [k: string]: any };
 	$: petalHeartFilters = ((toggleFilters ?? []) as PetalToggle[])
@@ -1454,11 +1455,11 @@
 			if (answer.zip.files) toast.success(unpackedLine(answer));
 			else
 				toast.warning(
-					`📦 ${answer.zip.name}: ${$i18n.t('nothing in it is text')}${answer.skipped_line ? ` · ${answer.skipped_line}` : ''}`
+					`${answer.zip.name}: ${$i18n.t('nothing in it is text')}${answer.skipped_line ? ` · ${answer.skipped_line}` : ''}`
 				);
 		} catch (error) {
 			files = files.filter((item) => item.itemId !== tempItemId);
-			toast.error(`📦 ${file.name}: ${(error as Error)?.message ?? error}`);
+			toast.error(`${file.name}: ${(error as Error)?.message ?? error}`);
 		}
 	};
 
@@ -3110,13 +3111,9 @@
 																: 'bg-transparent text-base-600 dark:text-base-300 hover:bg-base-50 dark:hover:bg-base-800 '} capitalize"
 													>
 														{#if petalEmoji}
-															<!-- 🌸 petal: her emoji as text, in her own emoji font — never inverted -->
-															<div
-																class="size-4 items-center flex justify-center text-[0.95rem] leading-none select-none"
-																style="font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;"
-																aria-hidden="true"
-															>
-																{petalEmoji}
+															<!-- 🧹 A-NOEMOJI · her pinned filter as OWUI's outline picture (her heart filter: the heart) -->
+															<div class="size-4 items-center flex justify-center select-none" aria-hidden="true">
+																<PetalIcon name={isHeartMark(petalEmoji) ? 'heart' : 'filter'} className="size-4" strokeWidth="1.75" />
 															</div>
 														{:else if filter?.icon}
 															<div class="size-4 items-center flex justify-center">

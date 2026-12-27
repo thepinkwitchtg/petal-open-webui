@@ -29,7 +29,7 @@ call('POST', '/openai/config/update', {
     'ENABLE_OPENAI_API': True, 'OPENAI_API_BASE_URLS': CFG['OPENAI_API_BASE_URLS'] + [STATE['cloud_url']],
     'OPENAI_API_KEYS': CFG['OPENAI_API_KEYS'] + ['cloud-key'], 'OPENAI_API_CONFIGS': CFG.get('OPENAI_API_CONFIGS') or {}})
 call('GET', '/api/models?refresh=true')
-ASK = '[aria-label="☁️ Move into a cloud room?"]'
+ASK = '[aria-label="Move into a cloud room?"]'  # 🧹 A-NOEMOJI · its question in words
 ROOM = call('POST', '/api/v1/folders/', {'name': f'cloud room {TAG}', 'data': {'system_prompt': 'You are the room.',
                                                                               'petal_cloud': {'on': True}}})['id']
 

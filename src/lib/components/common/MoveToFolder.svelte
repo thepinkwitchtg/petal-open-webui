@@ -8,6 +8,7 @@
 	import FolderIcon from '$lib/components/icons/Folder.svelte';
 	import Check from '$lib/components/icons/Check.svelte';
 	import MoveIcon from '$lib/components/layout/Sidebar/icons/Move.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 
@@ -45,7 +46,7 @@
 			>
 				<div class="shrink-0"><FolderIcon className="size-3.5" /></div>
 				<div class="min-w-0 flex-1 truncate text-start">{folder?.name ?? 'Folder'}</div>
-				{#if isRoom(folder)}<span class="shrink-0 text-xs leading-none" data-petal-cloud-room>☁️</span>{/if}
+				{#if isRoom(folder)}<PetalCloudMark />{/if}
 				{#if folder.id === folderId}<Check className="size-3! shrink-0" />{/if}
 			</button>
 		{/each}

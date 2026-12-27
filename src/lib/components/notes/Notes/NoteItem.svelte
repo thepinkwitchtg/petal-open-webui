@@ -24,6 +24,7 @@
 	import GarbageBin from '$lib/components/icons/GarbageBin.svelte';
 	import NotesIcon from '$lib/components/layout/Sidebar/icons/Notes.svelte';
 	import NoteMenu from './NoteMenu.svelte';
+	import PetalCloudMark from '$lib/components/petal/PetalCloudMark.svelte'; // 🧹 A-NOEMOJI · a cloud room, quietly
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 
@@ -168,7 +169,7 @@
 			{#if showFolder && folder}
 				<span
 					class="hidden max-w-28 shrink-0 truncate text-[0.6875rem] text-base-400 @md:block dark:text-base-500"
-					>{folder.name}{#if isRoom(folder)}<span class="ms-1 leading-none" data-petal-cloud-room>☁️</span>{/if}</span
+					>{folder.name}{#if isRoom(folder)}<PetalCloudMark gap />{/if}</span
 				>
 			{/if}
 

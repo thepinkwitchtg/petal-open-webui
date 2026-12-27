@@ -503,7 +503,7 @@ async def turn_on(form: OnForm, user=Depends(get_admin_user)):
     from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · her Stream never opens in a cloud room
 
     if await petal_cloud.cloud_context(form.chat_id):
-        raise HTTPException(status_code=409, detail='a cloud room ☁️: her Stream stays home')
+        raise HTTPException(status_code=409, detail='a cloud room: her Stream stays home')
     prof = await asyncio.to_thread(L.load_profile, form.profile)
     if not prof:
         raise HTTPException(status_code=404, detail='no such profile in her folder')

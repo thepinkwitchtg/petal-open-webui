@@ -14,6 +14,11 @@
 import { writable, get } from 'svelte/store';
 
 export type HeartPin = 'mode' | 'pick' | 'ear' | 'trail' | 'trip' | `filter:${string}`;
+
+/** 🧹 A-NOEMOJI · her heart filter is the one whose function icon carries "#petal-pinned:💗" (her data, set in its
+ *  manifest): the page tells it by that mark and draws OWUI's outline heart for it, never the emoji itself */
+export const HEART_MARK = '💗';
+export const isHeartMark = (mark: string | null | undefined): boolean => (mark ?? '').replace(/\uFE0F/g, '') === HEART_MARK;
 export const PIN_MAX = 2;
 const KEY = 'petal-heart-pins';
 

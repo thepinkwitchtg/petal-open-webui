@@ -499,7 +499,7 @@
 	// ☁️ A-CLOUD · a cloud model is never a default (a new chat starts outside any room): taking one off still works
 	const cloudDefaultRefused = (model: { id: string }, adding: boolean): boolean => {
 		if (!adding || isLocal(($_models ?? []).find((m) => m.id === model.id) ?? model)) return false;
-		toast.error($i18n.t('A cloud model ☁️ answers only in a cloud room: never a default'));
+		toast.error($i18n.t('A cloud model answers only in a cloud room: never a default'));
 		return true;
 	};
 

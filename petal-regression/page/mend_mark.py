@@ -156,7 +156,8 @@ async def kept_in_more(p):
     await open_more(p, copy)
     line = await p.js(f"(() => {{ const b = document.querySelector('{LINE}'); return b ? [b.innerText.replace(/\\s+/g, ' ').trim(), "
                       "b.getAttribute('aria-expanded'), b === document.querySelector('" + MENU + " [data-row-more-item]')] : null; })()")
-    assert line and line[0].startswith('✂️') and 'mended · 3' in line[0] and line[1] == 'false' and line[2], f'its line on top: {line}'
+    assert line and line[0].startswith('mended · 3') and line[1] == 'false' and line[2], f'its line on top: {line}'
+    assert await p.js(f"!!document.querySelector('{LINE} .prm-ico svg')"), 'its outline picture beside its words (A-NOEMOJI)'
     await tap(p, LINE)
     panel = f'{MENU} [data-petal-mend-diff]'
     await p.until(f"!!document.querySelector('{panel}')", 5, what='what changed, in its ⋯')

@@ -1039,7 +1039,7 @@ function traceDraw() {
 				[`#${s.seq}`, 'pvt-seq'],
 				[s.state + (ends && s.why ? ` · ${s.why}` : ''), 'pvt-state'],
 				[s.cause, 'pvt-cause'],
-				[[s.kind, s.message_id ? `…${s.message_id.slice(-6)}` : null, s.idx !== null ? `s${s.idx}` : null, s.t !== null ? `${s.t.toFixed(1)}s` : null, s.voice ? `🎙️ ${s.voice}` : null].filter(Boolean).join(' · '), 'pvt-where'],
+				[[s.kind, s.message_id ? `…${s.message_id.slice(-6)}` : null, s.idx !== null ? `s${s.idx}` : null, s.t !== null ? `${s.t.toFixed(1)}s` : null, s.voice ? `voice ${s.voice}` : null].filter(Boolean).join(' · '), 'pvt-where'],
 				[s.note ?? '', 'pvt-note']
 			];
 			for (const [text, cls] of cells) {
@@ -1060,7 +1060,7 @@ function trailSection(): HTMLElement {
 	sec.dataset.pvtTrail = '';
 	const head = document.createElement('header');
 	const title = document.createElement('b');
-	title.textContent = '🛰️ the trail · its flight recorder';
+	title.textContent = 'the trail · its flight recorder';
 	const count = document.createElement('span');
 	count.dataset.pvtTrailCount = '';
 	const said = document.createElement('span');
@@ -1071,7 +1071,7 @@ function trailSection(): HTMLElement {
 	copy.onclick = () => {
 		void navigator.clipboard
 			?.writeText(JSON.stringify(trailSnapshot()))
-			.then(() => (said.textContent = 'copied 💗'))
+			.then(() => (said.textContent = 'copied'))
 			.catch(() => (said.textContent = 'copy failed'));
 	};
 	const send = document.createElement('button');
@@ -1087,7 +1087,7 @@ function trailSection(): HTMLElement {
 		said.textContent = !r
 			? 'a send is already on its way'
 			: r.ok
-				? `sent 💗 ${r.name ?? ''}${r.incident ? ` · 🚩 ${r.incident}` : ''}`.trim()
+				? `sent ${r.name ?? ''}${r.incident ? ` · flag ${r.incident}` : ''}`.trim()
 				: (r.error ?? 'the trail stayed here');
 		send.disabled = false;
 	};
@@ -1166,8 +1166,8 @@ export async function sendTrailNow(): Promise<TrailSent | null> {
 /** what a send says, in her words (the toast the heart and the chip both show) */
 export const trailSaid = (r: TrailSent, t: (s: string) => string): { ok: boolean; text: string } =>
 	r.ok
-		? { ok: true, text: `🛰️ ${t('the trail is on the rig')} 💗 · ${r.name ?? ''}${r.incident ? ` · 🚩 ${r.incident}` : ''}` }
-		: { ok: false, text: `🛰️ ${r.error ?? t('the trail stayed here')}` };
+		? { ok: true, text: `${t('the trail is on the rig')} · ${r.name ?? ''}${r.incident ? ` · flag ${r.incident}` : ''}` }
+		: { ok: false, text: r.error ? `${t('the trail')} · ${r.error}` : t('the trail stayed here') };
 export async function sendTrail(): Promise<TrailSent> {
 	const c = trailCounts();
 	const note = `the trail · ${c.odd} odd moves (${c.back} back · ${c.jump} jumps · ${c.drift} drifts)`;
@@ -1229,7 +1229,7 @@ function autoDraw(rows: AutoFiled[]) {
 				li.dataset.autoFiled = r.filed ? 'yes' : 'no';
 				const cells: [string, string][] = [
 					[clock(r.at), 'pvt-at'],
-					[r.filed ? '🛰️ auto · filed' : '🛰️ auto · not filed', 'pvt-state'],
+					[r.filed ? 'auto · filed' : 'auto · not filed', 'pvt-state'],
 					[r.message_id ? `…${r.message_id.slice(-6)}` : '', 'pvt-where'],
 					[r.why, 'pvt-cause'],
 					[r.said + (r.incident ? ` · ${r.incident}` : ''), 'pvt-note']
@@ -1298,7 +1298,7 @@ function voicesSection(): HTMLElement {
 	sec.dataset.pvtVoices = '';
 	const head = document.createElement('header');
 	const title = document.createElement('b');
-	title.textContent = '🎙️ her voices · per reply';
+	title.textContent = 'her voices · per reply';
 	const taps = document.createElement('span');
 	taps.dataset.pvtPlain = '';
 	head.append(title, taps);
@@ -1344,7 +1344,7 @@ function voicesDraw() {
 				.map((k) => `${c[k]} ${k.replace('_', '-')}`);
 			const cells: [string, string][] = [
 				[`…${r.message_id.slice(-6)}`, 'pvt-where'],
-				[r.plain ? `🌸 all in her voice · ${said}` : said || 'nothing heard yet', 'pvt-state'],
+				[r.plain ? `all in her voice · ${said}` : said || 'nothing heard yet', 'pvt-state'],
 				[[`tags ${c.tags} used · ${c.unclosed} unclosed · ${c.unknown} unknown · ${c.stray} stray`, ...more].join(' · '), 'pvt-cause'],
 				[r.final ? '' : 'live', 'pvt-note']
 			];
@@ -1378,14 +1378,14 @@ function traceToggle() {
 	p.setAttribute('aria-label', 'her voice, its last transitions');
 	const head = document.createElement('header');
 	const title = document.createElement('b');
-	title.textContent = '🧵 her voice · its last 20 transitions';
+	title.textContent = 'her voice · its last 20 transitions';
 	const copy = document.createElement('button');
 	copy.type = 'button';
 	copy.textContent = 'copy';
 	copy.onclick = () => {
 		void navigator.clipboard
 			?.writeText(JSON.stringify(voiceSteps(), null, 1))
-			.then(() => (copy.textContent = 'copied 💗'))
+			.then(() => (copy.textContent = 'copied'))
 			.catch(() => (copy.textContent = 'copy failed'));
 	};
 	const close = document.createElement('button');
