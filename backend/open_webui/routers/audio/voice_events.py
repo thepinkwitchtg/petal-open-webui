@@ -64,8 +64,9 @@ the stream:  GET /api/v1/audio/petal-stream/{id}/events      text/event-stream
   pause · resume, and the moment playback truly ends or stops, only the page can know: it makes them
   from its own <audio> (pause · play · ended · its stop), in the same shape.
 
-the speaker path (/audio/speech, one quote spoken alone): add "petal": {"message_id", "idx"} to the
-body and the clip answers with the same events in an X-Petal-Voice header: url-encoded JSON
+the speaker path (/audio/speech, one quote spoken alone): add "petal": {"message_id", "idx"} (and
+"chat_id", ☁️ B-CLOUD: a cloud room's clip is known even without its header) to the body and the
+clip answers with the same events in an X-Petal-Voice header: url-encoded JSON
 {"v": 1, "events": [sentence (start 0), end]}. "petal" never reaches the voice, nor the cache key.
 """
 
@@ -277,6 +278,8 @@ def take_petal(body: bytes) -> tuple[bytes, dict | None]:
     ask = {"message_id": p.get("message_id") if isinstance(p.get("message_id"), str) else None,
            "idx": idx if isinstance(idx, int) and not isinstance(idx, bool) else 0,
            "text": payload.get("input") if isinstance(payload.get("input"), str) else ""}
+    if isinstance(p.get("chat_id"), str):
+        ask["chat_id"] = p["chat_id"]  # ☁️ B-CLOUD · whose chat it is, when the page says
     # written the way a browser writes it, so the same words share one cached take with or without "petal"
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), ask
 

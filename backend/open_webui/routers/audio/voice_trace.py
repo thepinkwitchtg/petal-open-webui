@@ -47,8 +47,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 if __package__:  # inside OWUI (open_webui.routers.audio)
+    from open_webui.routers.audio import voice_cloud
     from open_webui.utils.chat_id import is_saved_chat_id
 else:  # on its own: never wake OWUI's config
+    import voice_cloud
 
     def is_saved_chat_id(chat_id: str | None) -> bool:  # same rule as open_webui.utils.chat_id
         return bool(chat_id) and not chat_id.startswith(("temporary:", "local:", "channel:"))
@@ -111,6 +113,7 @@ class Trace:
     clip: dict | None = None  # 🎧 A48 · her playback, sent with her 🚩 (memory only until the voice names the incident)
     auto_tagged: bool = False  # 🛰️ A50 · an incident that flagged itself wears "auto" in her diary (told once)
     kinds_tagged: set = field(default_factory=set)  # 🚩 A-VOICE-REPORT · the kinds its incident already wears
+    cloud: bool = False  # ☁️ B-CLOUD · a cloud room's chat (or a touched one): nothing of it kept (voice_cloud.py)
 
     def rel(self) -> float:
         return round(time.monotonic() - self.t0, 3)
@@ -153,6 +156,8 @@ class Trace:
         h = {"User-Agent": UA, "X-Petal-Mood": mood, "X-Petal-Group": self.id, "X-Petal-Idx": str(idx)}
         if idx < len(self.takes):
             h["X-Petal-Para-End"] = "1" if self.takes[idx].para_end else "0"
+        if self.cloud:  # ☁️ the group stays (random, memory only: the floor's scope and the reading count need it)
+            return {**h, voice_cloud.HEADER: voice_cloud.VALUE}
         for k, hk in (("chat_id", "X-Petal-Chat"), ("message_id", "X-Petal-Message"), ("model", "X-Petal-Model")):
             if self.meta.get(k):
                 h[hk] = self.meta[k][:200]
@@ -162,10 +167,10 @@ class Trace:
 _ring: OrderedDict[str, Trace] = OrderedDict()
 
 
-def open_trace(user: str, parts: list[dict], voice: str, meta: dict | None) -> Trace:
+def open_trace(user: str, parts: list[dict], voice: str, meta: dict | None, cloud: bool = False) -> Trace:
     m = meta if isinstance(meta, dict) else {}
     clean = {k: str(m[k])[:40000 if k == "source" else 200] for k in ("chat_id", "message_id", "model", "source") if m.get(k)}
-    tr = Trace(id="st-" + secrets.token_urlsafe(9), user=user, meta=clean, voice=voice,
+    tr = Trace(id="st-" + secrets.token_urlsafe(9), user=user, meta=clean, voice=voice, cloud=cloud,
                takes=[Take(idx=i, raw=p["text"], para_end=bool(p.get("para_end"))) for i, p in enumerate(parts)])
     with _lock:
         _ring[tr.id] = tr
@@ -353,6 +358,8 @@ def _voice(method: str, path: str, body: bytes | None = None, ctype: str = "appl
 def to_voice(tr: Trace, f: dict | None = None) -> dict | None:
     """a flag (and, once she's done, the station's notes + what she heard) → the voice's black box.
     → the voice's answer, or None when her box isn't there (studio, or the gate asleep)"""
+    if tr.cloud:
+        return None  # ☁️ B-CLOUD · her gate's flag door opens a voice pair: a room's 🚩 is planted on this side instead
     body = {"group": tr.id, "station": tr.station(), "wait": not tr.done}
     if f:
         body.update({"at_s": f["at_s"], "part": f["part"], "note": f["note"], "via": f["via"], "thread": f.get("thread")})
@@ -493,7 +500,8 @@ def _write_wav(path: Path, pcm: bytes) -> None:
 def plant_here(tr: Trace) -> Path | None:
     # 🧪 contract 0: a flag is her choice, so it's honored in a temp chat too, but kept with no
     # chat/message link and "temp": true
-    saved = is_saved_chat_id(tr.meta.get("chat_id"))
+    # ☁️ B-CLOUD · a cloud room's 🚩 the same: her tap, no link, and it says so (`cloud_touched`: never training material)
+    saved = is_saved_chat_id(tr.meta.get("chat_id")) and not tr.cloud
     try:
         with _lock:
             if tr.folder is None:
@@ -510,11 +518,12 @@ def plant_here(tr: Trace) -> Path | None:
                 _write_wav(folder / "takes" / f"{t.idx:02d}.wav", bytes(t.pcm))
         st = tr.station()
         trace = {
-            "trace": tr.id, "planted_by": "petal-open-webui (studio fallback)",
+            "trace": tr.id, "planted_by": f"petal-open-webui ({'a cloud room' if tr.cloud else 'studio fallback'})",
             "when": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(tr.wall)), "wall": tr.wall,
             "chat_id": tr.meta.get("chat_id") if saved else None,
             "message_id": tr.meta.get("message_id") if saved else None,
-            "chat_url": f"/c/{tr.meta['chat_id']}" if saved else None, "temp": not saved,
+            "chat_url": f"/c/{tr.meta['chat_id']}" if saved else None,
+            "temp": not saved and not tr.cloud, **({"cloud_touched": True} if tr.cloud else {}),
             "caller": UA, "model": tr.meta.get("model"), "voice": tr.voice, "mode": "studio?",
             "pacing": tr.pacing, "sieve_mode": tr.sieve_mode,
             "complete": st["complete"], "cut_short": tr.cut_short, "truncated": tr.truncated,
@@ -538,7 +547,7 @@ def plant_here(tr: Trace) -> Path | None:
             analyse_incident(folder)
         except Exception as e:
             log.info("voice trace: the analysis waits for the voice's report (%s)", e.__class__.__name__)
-        log.info("🚩 voice incident planted here (studio fallback): %s", folder)
+        log.info("🚩 voice incident planted here (%s): %s", "a cloud room" if tr.cloud else "studio fallback", folder)
         if tr.clip:  # 🎧 A48 · her playback, beside it
             deliver_clip(tr)
         return folder

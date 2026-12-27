@@ -457,11 +457,13 @@ class Sentence:
 
     def __init__(self, cfg: dict, *, path: str, text: str, idx: int | None = None, chat_id: str | None = None,
                  message_id: str | None = None, temp: bool | None = None, hold: str = "airtight",
-                 speaker: str | None = None):
-        self.cfg, self.path, self.text, self.idx, self.temp, self.hold = cfg, path, text, idx, temp, hold
+                 speaker: str | None = None, cloud: bool = False):
+        self.cloud = cloud  # ☁️ B-CLOUD · a room's take: guarded all the same, nothing of it kept (voice_cloud.py)
+        self.cfg, self.path, self.text, self.temp, self.hold = cfg, path, text, temp, hold
+        self.idx = None if cloud else idx
         self.speaker = speaker  # the voice name the request asked for (a corpus never mixes speakers either)
-        self.chat_id = chat_id if temp is False else None
-        self.message_id = message_id if temp is False else None
+        self.chat_id = chat_id if temp is False and not cloud else None
+        self.message_id = message_id if temp is False and not cloud else None
         self.t = cfg["thresholds"]
         self.spc = vm.pace(cfg["baseline"]) or vm.FALLBACK_S_PER_CHAR
         # 🇰🇷 V-HANGUL · the guard values this line wears (its script's pace, stretch, loop ear and tries)
@@ -471,8 +473,8 @@ class Sentence:
         self.floor = cfg["baseline"].get("floor_db")
         self.acts = cfg["acts"]
         self.max_tries = self.guard.max_tries or cfg["max_tries"]
-        self.audit = audit_open(cfg)
-        self.pairs = pairs_on(cfg)  # 🎙️ every kill keeps a training pair (not only during the fortnight)
+        self.audit = audit_open(cfg) and not cloud
+        self.pairs = pairs_on(cfg) and not cloud  # 🎙️ every kill keeps a training pair (not only during the fortnight)
         self.at = time.time()
         self.kills: list[dict] = []  # one per killed take: seed, why, the guard's numbers, how much was heard
         self.killed_pcm: list[bytes] = []  # kept while the audit fortnight lasts, and for the pairs
@@ -592,6 +594,11 @@ class Sentence:
                "fallback": self._fallback_word(),
                "numbers": [{k: v for k, v in kk.items() if k not in ("why",)} for kk in self.kills]
                + ([{"kept": True, **{k: v for k, v in self.kept.items() if k != "why"}}] if self.kept and (self.kills or self.watched) else [])}
+        if self.cloud:  # ☁️ counts and reasons only: no place in the reply, no seed to make the take again, no measures
+            row.update({"cloud": True,
+                        "numbers": [{"violent": True} for kk in self.kills if kk.get("violent")]})
+            for k in ("script", "hangul_share"):
+                row.pop(k, None)
         try:
             _append(LOG_PATH, row)
         except OSError as e:
@@ -678,12 +685,13 @@ class Sentence:
         return folder.name
 
 
-def log_reply(*, temp: bool, sentences: int, kills: int, skipped: int, heard_s: float) -> None:
+def log_reply(*, temp: bool, sentences: int, kills: int, skipped: int, heard_s: float, cloud: bool = False) -> None:
     """one numbers-only line per petal stream reply the guard watched, so the stats can say
     "N kills in M sentences" (a kill rate), not only list the kills"""
     try:
         _append(LOG_PATH, {"v": 1, "kind": "reply", "at": round(time.time(), 3), "path": "stream", "temp": temp,
-                           "sentences": sentences, "kills": kills, "skipped": skipped, "heard_s": round(heard_s, 3)})
+                           "sentences": sentences, "kills": kills, "skipped": skipped, "heard_s": round(heard_s, 3),
+                           **({"cloud": True} if cloud else {})})
     except OSError as e:
         log.warning("voice welfare: welfare.jsonl not written (%s)", e)
 

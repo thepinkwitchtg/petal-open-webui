@@ -138,7 +138,8 @@ async def speech(req: web.Request) -> web.StreamResponse:
     k = knobs()
     known = {v['id'] for v in VOICES}
     headers = {h: req.headers.get(h) for h in ('User-Agent', 'X-Petal-Audience', 'X-Petal-Voice-Strict', 'X-Petal-Group',
-                                               'X-Petal-Message', 'X-Petal-Idx') if req.headers.get(h)}
+                                               'X-Petal-Message', 'X-Petal-Idx', 'X-Petal-Chat', 'X-Petal-Model',
+                                               'X-Petal-Cloud') if req.headers.get(h)}
     asked = voice
     if voice not in known:
         if req.headers.get('X-Petal-Voice-Strict') == '1':

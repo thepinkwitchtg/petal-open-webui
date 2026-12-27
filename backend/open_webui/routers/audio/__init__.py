@@ -57,7 +57,7 @@ from open_webui.events import EVENTS, publish_event
 from open_webui.models.config import Config
 from open_webui.routers.audio import realtime
 from open_webui.routers.audio.tts_sieve import chosen_mood, clip_group, sieve_speech_body, silent_mp3
-from open_webui.routers.audio import voice_events, voice_welfare
+from open_webui.routers.audio import voice_cloud, voice_events, voice_welfare
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.headers import include_user_info_headers
@@ -474,7 +474,8 @@ async def _tts_openai(request, payload, file_path, file_body_path, user):
     care = voice_welfare.load()
     sent = None
     if care['enabled'] and voice_welfare.is_her_voice(api_base_url) and isinstance(payload.get('input'), str):
-        sent = voice_welfare.Sentence(care, path='speech', text=payload['input'], speaker=payload.get('voice'))
+        sent = voice_welfare.Sentence(care, path='speech', text=payload['input'], speaker=payload.get('voice'),
+                                      cloud=getattr(request.state, 'petal_voice_cloud', False))  # ☁️ nothing of a room's kept
 
     r = None
     try:
@@ -811,12 +812,30 @@ def _petal_voice_headers(request) -> dict:
     message and sentence the clip belongs to (a 🚩 on the speaker button finds it by message id)"""
     st = getattr(request, 'state', None)
     h = {'X-Petal-Mood': getattr(st, 'petal_mood', None) or chosen_mood(), 'User-Agent': 'petal-open-webui/speech'}
+    if getattr(st, 'petal_voice_cloud', False):  # ☁️ B-CLOUD · a room's clip: no message, no place, and the gate is told
+        return {**h, voice_cloud.HEADER: voice_cloud.VALUE}
     ask = getattr(st, 'petal_ask', None) or {}
     if ask.get('message_id'):
         h['X-Petal-Message'] = str(ask['message_id'])[:200]
         h['X-Petal-Group'] = clip_group(ask['message_id'])
         h['X-Petal-Idx'] = str(int(ask.get('idx') or 0))
     return h
+
+
+async def _speak_unkept(handler, request, payload, name, user, petal_ask):
+    """☁️ B-CLOUD · a room's clip: made in a throwaway folder, never the speech cache (which keeps the words beside the
+    audio), read into the answer with its events, and the folder gone before anything is sent"""
+    with tempfile.TemporaryDirectory(prefix='petal-voice-') as tmp:
+        file_path = Path(tmp) / name
+        response = await handler(request, payload, file_path, file_path.with_suffix('.json'), user)
+        response = await voice_events.follow(response, petal_ask)
+        path = getattr(response, 'path', None)
+        if path is None:
+            return response
+        async with aiofiles.open(path, 'rb') as f:
+            data = await f.read()
+        keep = {k: v for k, v in response.headers.items() if k.startswith(('x-petal', 'access-control'))}
+        return Response(content=data, media_type=response.media_type, headers=keep)
 
 
 # Dispatcher map: engine name -> handler
@@ -854,7 +873,11 @@ async def speech(request: Request, user=Depends(get_verified_user)):
     # eats, never what the chat shows. the mood is the one her valves chose (tts-sieve.json "mood")
     mood = chosen_mood()
     request.state.petal_mood, request.state.petal_ask = mood, petal_ask
-    body, sieved_empty = sieve_speech_body(body, mood, clip_group((petal_ask or {}).get('message_id')))
+    # ☁️ B-CLOUD · a cloud room's clip (its header, else the chat it names): spoken as ever, nothing of it kept
+    cloud = await voice_cloud.touched(request, 'speech', [(petal_ask or {}).get('chat_id')])
+    request.state.petal_voice_cloud = cloud
+    group = None if cloud else clip_group((petal_ask or {}).get('message_id'))
+    body, sieved_empty = sieve_speech_body(body, mood, group)
     if sieved_empty:
         quiet = silent_mp3()
         if quiet is not None:
@@ -917,7 +940,7 @@ async def speech(request: Request, user=Depends(get_verified_user)):
             request,
             EVENTS.AUDIO_SPEECH_REQUESTED,
             actor=user,
-            subject_id=name,
+            subject_id=None if cloud else name,  # ☁️ its name is made of the words
             data={'engine': engine, 'cached': True},
         )
         content_type = 'audio/wav' if engine == 'openai-realtime' else None
@@ -937,20 +960,23 @@ async def speech(request: Request, user=Depends(get_verified_user)):
     if handler is None:
         raise HTTPException(status_code=400, detail=f'Unsupported TTS engine: {engine}')
 
-    response = await handler(request, payload, file_path, file_body_path, user)
+    if cloud:
+        response = await _speak_unkept(handler, request, payload, file_path.name, user, petal_ask)
+    else:
+        response = await handler(request, payload, file_path, file_body_path, user)
     await publish_event(
         request,
         EVENTS.AUDIO_SPEECH_REQUESTED,
         actor=user,
-        subject_id=name,
+        subject_id=None if cloud else name,
         data={
             'engine': engine,
             'model': payload.get('model'),
-            **({'input_preview': str(payload.get('input', ''))[:300]} if engine != 'openai-realtime' else {}),
+            **({'input_preview': str(payload.get('input', ''))[:300]} if engine != 'openai-realtime' and not cloud else {}),
             'cached': False,
         },
     )
-    return await voice_events.follow(response, petal_ask)
+    return response if cloud else await voice_events.follow(response, petal_ask)
 
 
 async def _transcribe_whisper(request, file_path, languages, file_dir, id):

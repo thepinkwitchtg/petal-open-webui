@@ -63,6 +63,10 @@ random bits, for the same signed-in user only):
   (the page's flight recorder, numbers and ids only) in Petal-App-Data/petal-open-webui/trails/<day>/ (700/600), with
   or without her playback ring
 
+☁️ B-CLOUD · a cloud room's chat (or a touched one) still hears her, and nothing of it stays: the page's X-Petal-Cloud:
+  touched on the POST, or the chat's own state when the header is missing (voice_cloud.py says what that covers) ·
+  GET …/petal-stream/status (admin): counts since boot
+
 the voice asks each sentence as soon as it's fed; while the next one isn't written yet she simply waits
 between sentences, and the station's little quiet holds the line (the same care as a late voice). done
 (or GROW_IDLE_S with nothing fed) lets her finish. the events door tells each sentence as always.
@@ -111,11 +115,12 @@ import numpy as np
 
 try:  # 🎀 the tts sieve + 🚩 the voice trace + 🕊️ voice welfare + 🛡️ the ceiling + 📡 voice events, in OWUI or alone
     from open_webui.routers.audio.tts_sieve import chosen_mood, sieve
-    from open_webui.routers.audio import voice_book, voice_ceiling, voice_events, voice_trace, voice_welfare
+    from open_webui.routers.audio import voice_book, voice_ceiling, voice_cloud, voice_events, voice_trace, voice_welfare
 except ImportError:
     from tts_sieve import chosen_mood, sieve
     import voice_book  # 🎙️ A51 · her voices by name, for the tags Petal writes
     import voice_ceiling
+    import voice_cloud  # ☁️ B-CLOUD · a room's voice keeps nothing
     import voice_events
     import voice_trace
     import voice_welfare
@@ -456,6 +461,7 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
     care = voice_welfare.load()  # 🕊️ read once per reply
     meta = tr.meta if tr else {}
     temp = not voice_trace.is_saved_chat_id(meta.get("chat_id"))
+    cloud = bool(tr and tr.cloud)  # ☁️ B-CLOUD · judged all the same, nothing of it kept
     near_free = care["hold"] == "near-free"
     win = 2 * int(RATE * voice_welfare.window_s(care))
     flow = flow or Flow()
@@ -526,7 +532,7 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
                 continue
             sent = voice_welfare.Sentence(care, path="stream", text=text, idx=i, chat_id=meta.get("chat_id"),
                                           message_id=meta.get("message_id"), temp=temp, hold=care["hold"],
-                                          speaker=chosen) \
+                                          speaker=chosen, cloud=cloud) \
                 if care["enabled"] else None
             spoke = False
             if take:
@@ -580,7 +586,7 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
 
                 try:
                     hdrs = tr.headers(i, mood) if tr else {"User-Agent": voice_trace.UA, "X-Petal-Mood": mood}
-                    if part.get("mid"):  # 🧵 A45 · a followed stream may carry two replies (🍒): each sentence names its own
+                    if part.get("mid") and not cloud:  # 🧵 A45 · a followed stream may carry two replies (🍒): each sentence names its own
                         hdrs["X-Petal-Message"] = str(part["mid"])[:200]
                     hdrs["X-Petal-Audience"] = "me"  # 🎙️ A51 · her voice speaks to her: always
                     if strict:
@@ -750,7 +756,7 @@ async def produce(session, parts: list[dict], voice: str, q: asyncio.Queue, c: d
         await q.put(voice_events.Broke(type(e).__name__))
     finally:
         if tally["sentences"]:
-            voice_welfare.log_reply(temp=temp, **tally)
+            voice_welfare.log_reply(temp=temp, cloud=cloud, **tally)
         await q.put(None)
 
 
@@ -1014,7 +1020,7 @@ async def station(session, parts: list[dict], voice: str, tr=None, events=None, 
                 events.publish("stop", at=voice_events.clock(sent), reason=reason, **gave)
             events.close()
         meta = tr.meta if tr else {}
-        if lines and voice_trace.is_saved_chat_id(meta.get("chat_id")):  # 🎙️ a temporary chat keeps nothing
+        if lines and voice_trace.is_saved_chat_id(meta.get("chat_id")) and not tr.cloud:  # 🎙️ a temporary chat keeps nothing (☁️ nor a room)
             voice_book.record(lines)
         if ceil.touched and tr:
             tr.ceiling = {"dbfs": ceil.dbfs, "touched_s": round(ceil.touched_s, 3), "peak_in_db": ceil.peak_in_db}
@@ -1092,7 +1098,7 @@ if __name__ != "__main__":
     from fastapi.responses import Response, StreamingResponse
 
     from open_webui.utils import petal_follow  # 🧵 A45 · the rig follows a reply for her voice
-    from open_webui.utils.auth import get_verified_user
+    from open_webui.utils.auth import get_admin_user, get_verified_user
     from open_webui.utils.session_pool import get_session
 
     router = APIRouter()
@@ -1116,6 +1122,11 @@ if __name__ != "__main__":
         return {"ok": lameenc is not None, "encoder": "lameenc" if lameenc else None,
                 "voice": OMNI_URL, "cadence": str(CADENCE_PATH)}
 
+    @router.get("/petal-stream/status")
+    async def petal_stream_status(user=Depends(get_admin_user)):
+        """☁️ B-CLOUD · how often her voice spoke for a cloud room since boot, and how it knew: counts only"""
+        return {"ok": lameenc is not None, "cloud": voice_cloud.status()}
+
     @router.post("/petal-stream")
     async def petal_stream_open(request: Request, user=Depends(get_verified_user)):
         if lameenc is None:
@@ -1137,15 +1148,17 @@ if __name__ != "__main__":
                 p["ix"] = first + k
         _sweep()
         ticket = secrets.token_urlsafe(16)
-        tr = voice_trace.open_trace(user.id, parts, voice[:128], body.get("meta"))  # 🚩 memory only, until flagged
         meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
+        raw_follow = body.get("follow") if isinstance(body.get("follow"), list) else []
+        cloud = await voice_cloud.touched(request, "stream", [  # ☁️ the header, else each chat it names
+            meta.get("chat_id"), *(s.get("chat_id") for s in raw_follow[:4] if isinstance(s, dict))])
+        tr = voice_trace.open_trace(user.id, parts, voice[:128], meta, cloud=cloud)  # 🚩 memory only, until flagged
         ch = voice_events.open_channel(ticket, user.id, meta.get("message_id"))  # 📡 memory only, never written
         ch.vbox = {"voice": voice[:128]}  # 🧵 A46 · the voice she chose, changeable while she speaks (POST …/voice)
         if growing:  # 🌱 her voice as she writes: the parts keep coming through the feed
             parts = Growing(parts)
         # 🧵 A45 · the rig follows the replies itself (the page never feeds it, so a sleeping page starves nothing)
         follower = None
-        raw_follow = body.get("follow") if isinstance(body.get("follow"), list) else []
         segments = [s for s in (petal_follow.Segment.of(x) for x in raw_follow[:4]) if s]
         if growing and segments:
             follower = petal_follow.Follower(parts, segments, tr, take=_take, idle_s=GROW_IDLE_S).start()
@@ -1232,6 +1245,8 @@ if __name__ != "__main__":
         auto = body.get("via") == "auto"
         ring_s = body.get("ring_s")
         ring_s = float(ring_s) if isinstance(ring_s, (int, float)) and not isinstance(ring_s, bool) and ring_s > 0 else 0.0
+        if auto and tr.cloud:
+            raise HTTPException(409, "nothing was filed: a cloud room's voice keeps nothing by itself ☁️")
         if auto and voice_trace.is_auto(tr):
             raise HTTPException(409, "this reply already flagged itself (once per reply)")
         if auto and voice_trace.auto_today(user.id) >= voice_trace.AUTO_PER_DAY:
