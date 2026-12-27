@@ -26,6 +26,8 @@
 	import ProfilePreview from '$lib/components/channel/Messages/Message/ProfilePreview.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import FileItem from '$lib/components/common/FileItem.svelte';
+	import PetalZipChip from '$lib/components/chat/MessageInput/PetalZipChip.svelte'; // ☁️ A-CLOUD-b · a zip, one chip
+	import { zipGroups, zipIdOf } from '$lib/utils/petal-room';
 	import Markdown from './Markdown.svelte';
 	import { lendWords } from '$lib/utils/petal-voice'; // 💬 her own quotes can be said alone (slice A19)
 	import PetalPictureHand from './PetalPictureHand.svelte'; // 🖐️ A59 · her hand on each picture
@@ -74,7 +76,7 @@
 
 	let edit = false;
 	let editedContent = '';
-	let editedFiles = [];
+	let editedFiles: any[] = []; // ☁️ A-CLOUD-b · typed: a zip's chip reads it too
 
 	let messageEditTextAreaElement: HTMLTextAreaElement;
 	let editButtonElement: HTMLButtonElement;
@@ -237,7 +239,7 @@
 								file.url?.startsWith('data') || file.url?.startsWith('http')
 									? file.url
 									: `${WEBUI_API_BASE_URL}/files/${file.url}${file?.content_type ? '/content' : ''}`}
-							<div class={chatBubble ? (isOwn ? 'self-end' : 'self-start') : ''}>
+							{#if !zipIdOf(file)}<div class={chatBubble ? (isOwn ? 'self-end' : 'self-start') : ''}>
 								{#if file.type === 'image' || isRasterImageContentType(file?.content_type)}
 									<PetalPictureHand {chatId} messageId={message.id} files={message.files} index={fileIndex}
 										enabled={!readOnly && !compactPreview}>
@@ -261,6 +263,11 @@
 										chatId={readOnly || compactPreview ? null : chatId}
 									/>
 								{/if}
+							</div>{/if}
+						{/each}
+						{#each zipGroups(message.files).groups as group (group.id)}
+							<div class={chatBubble ? (isOwn ? 'self-end' : 'self-start') : ''}>
+								<PetalZipChip {group} />
 							</div>
 						{/each}
 					</div>
@@ -277,7 +284,9 @@
 					{#if (editedFiles ?? []).length > 0}
 						<div class="flex items-center flex-wrap gap-2 -mx-2 mb-1">
 							{#each editedFiles as file, fileIdx}
-								{#if file.type === 'image' || isRasterImageContentType(file?.content_type)}
+								{#if zipIdOf(file)}
+									<!-- ☁️ A-CLOUD-b · a zip's file: its zip's chip stands for it -->
+								{:else if file.type === 'image' || isRasterImageContentType(file?.content_type)}
 									{@const fileUrl =
 										file.url?.startsWith('data') || file.url?.startsWith('http')
 											? file.url
@@ -336,6 +345,15 @@
 										}}
 									/>
 								{/if}
+							{/each}
+							{#each zipGroups(editedFiles).groups as group (group.id)}
+								<PetalZipChip
+									{group}
+									dismissible={true}
+									on:dismiss={() => {
+										editedFiles = editedFiles.filter((item) => zipIdOf(item) !== group.id);
+									}}
+								/>
 							{/each}
 						</div>
 					{/if}

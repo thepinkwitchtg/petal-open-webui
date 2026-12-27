@@ -25,9 +25,17 @@
   page asks     her page's own asks at the task doors (titles, tags, follow-ups, queries, image prompts, autocomplete,
                 emoji) step aside for a room's chat · merging there is refused (409)
   her doors     the ask door refuses a cloud model · her Stream stays out of a room · her marks there keep no link to
-                the room's chat"""
+                the room's chat
+  attachments   ☁️ A-CLOUD-b · a cloud reads the attachments stored on its own branch: a file a page lists but no
+                message holds never rides (chunks or whole)
+  whole         a room set to `files: whole` sends its files in full under its prompt, each under its path, and each
+                attachment in its own message, up to its budget: what didn't fit is named, never cut · Petal's own
+                request in the room is untouched
+  zips          a zip into a room (or its chat) opens into files that keep their paths, its junk and binaries left in
+                it · a path that climbs out refuses it whole (nothing unpacked) · rooms only, hers only"""
 
 import hashlib
+import io
 import json
 import os
 import sys
@@ -35,6 +43,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
@@ -514,6 +523,128 @@ try:
     stream_on = A.post('/api/v1/petal/stream/on', {'chat_id': RCHAT, 'profile': 'any'})
     S.eq('doors · the ask door refuses a cloud model · her Stream never opens in a room', (
         ask_r.status, (ask_r.json or {}).get('code'), stream_on.status), (403, 'cloud', 409))
+
+    # ── ☁️ A-CLOUD-b · a coding room: whole files in, whole files out ──
+    def multipart(fields: dict, files: list) -> tuple[bytes, str]:
+        boundary = 'petal-' + uuid.uuid4().hex
+        out = io.BytesIO()
+        for k, v in fields.items():
+            out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        for name, filename, data, ctype in files:
+            out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                      f'Content-Type: {ctype}\r\n\r\n'.encode())
+            out.write(data + b'\r\n')
+        out.write(f'--{boundary}--\r\n'.encode())
+        return out.getvalue(), f'multipart/form-data; boundary={boundary}'
+
+    def upload(name: str, text: str) -> dict:
+        body, ctype = multipart({}, [('file', name, text.encode(), 'text/plain')])
+        r = A.req('POST', '/api/v1/files/', raw=body, headers={'Content-Type': ctype}, timeout=60)
+        assert r.status == 200, r
+        fid = r.json['id']
+        wait_for(lambda: ((A.get(f'/api/v1/files/{fid}/data/content').json or {}).get('content') or '').strip(), 60)
+        return {'type': 'file', 'id': fid, 'name': name, 'size': len(text), 'status': 'uploaded', 'url': fid}
+
+    def zipped(entries: list) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for path, data in entries:
+                zf.writestr(path, data)
+        return buf.getvalue()
+
+    def zip_door(data: bytes, folder: str, to: str, token: str | None = '', name: str = 'proj.zip') -> Resp:
+        body, ctype = multipart({'folder_id': folder, 'to': to}, [('file', name, data, 'application/zip')])
+        return A.req('POST', '/api/v1/petal/cloud/zip', raw=body, token=token, headers={'Content-Type': ctype}, timeout=120)
+
+    def files_of(folder: str) -> list:
+        return ((A.get(f'/api/v1/folders/{folder}').json or {}).get('data') or {}).get('files') or []
+
+    WHOLE = A.post('/api/v1/folders/', {'name': f'a coding room {stamp_}', 'data': {
+        'system_prompt': ROOM_PROMPT, 'petal_cloud': {'on': True, 'files': 'whole', 'budget': 4000}}}).json['id']
+    rules = upload('room-rules.md', 'ROOM-RULES-WORDS: tabs, never spaces\n')
+    big = upload('big-data.txt', 'BIG-WORDS ' * 3000)
+    A.post(f'/api/v1/folders/{WHOLE}/update', {'data': {'files': [rules, big]}})
+    tick_w = (A.get(f'/api/v1/folders/{WHOLE}').json or {}).get('data', {}).get('petal_cloud') or {}
+    S.eq('whole · the tick keeps how its files reach a cloud, and its budget', (tick_w.get('files'), tick_w.get('budget')), ('whole', 4000))
+
+    zip_r = zip_door(zipped([('proj/src/app.py', 'print("ZIP-APP-WORDS")\n'), ('proj/node_modules/x/i.js', 'JUNK-WORDS'),
+                             ('proj/.git/HEAD', 'JUNK-WORDS'), ('proj/venv/pyvenv.cfg', 'home'), ('proj/logo.png', b'\x89PNG\x00'),
+                             ('proj/README.md', '# ZIP-README-WORDS\n')]), WHOLE, 'room')
+    zj = zip_r.json or {}
+    room_paths = sorted(f.get('petal_path') or f.get('name') for f in files_of(WHOLE))
+    S.eq('zips · into a room: its text opens into files keeping their paths, its junk and binaries stay in the zip', (
+        zip_r.status, zj.get('zip', {}).get('files'), sorted(i['petal_path'] for i in zj.get('items') or []), zj.get('skipped'),
+        room_paths), (200, 2, ['proj/README.md', 'proj/src/app.py'], {'junk': 3, 'binary': 1},
+                      ['big-data.txt', 'proj/README.md', 'proj/src/app.py', 'room-rules.md']))
+    before = len(files_of(WHOLE))
+    escape = zip_door(zipped([('fine.py', 'FINE'), ('../../outside.py', 'ESCAPE-WORDS')]), WHOLE, 'room')
+    plain_zip = zip_door(zipped([('a.py', 'x')]), PLAIN, 'room')
+    theirs_zip = zip_door(zipped([('a.py', 'x')]), WHOLE, 'room', token=B)
+    not_zip = zip_door(b'not a zip at all', WHOLE, 'room')
+    S.eq('zips · refused whole, nothing unpacked: a path that climbs out (400), not a zip (400), a plain folder (404), '
+         'someone else (404)', (escape.status, 'climbs out' in json.dumps(escape.json), not_zip.status, plain_zip.status,
+                                theirs_zip.status, len(files_of(WHOLE))), (400, True, 400, 404, 404, before))
+    budget = A.get(f'/api/v1/petal/cloud/room/{WHOLE}/budget').json or {}
+    S.eq('whole · her room\'s line: what a cloud reply takes of its files, and what didn\'t fit (by name)', (
+        budget.get('mode'), budget.get('count'), sorted(r['path'] for r in budget.get('files') or []),
+        [r['path'] for r in budget.get('over') or []], 0 < budget.get('used', 0) <= 4000), (
+        'whole', 3, ['proj/README.md', 'proj/src/app.py', 'room-rules.md'], ['big-data.txt'], True))
+    S.eq('whole · the line is hers to read (someone else: 404)', A.get(f'/api/v1/petal/cloud/room/{WHOLE}/budget', token=B).status, 404)
+
+    chat_zip = zip_door(zipped([('lib/util.py', 'def util():\n    return "CHAT-ZIP-WORDS"\n'), ('lib/__pycache__/u.pyc', b'\x00')]),
+                        WHOLE, 'chat', name='lib.zip')
+    cz = chat_zip.json or {}
+    S.eq('zips · into a room\'s chat: its files come back for her message (the room\'s own list untouched)', (
+        chat_zip.status, [i['petal_path'] for i in cz.get('items') or []], cz.get('skipped'), len(files_of(WHOLE))),
+        (200, ['lib/util.py'], {'junk': 1}, before))
+    note = upload('notes.md', 'ATTACHED-NOTE-WORDS\n')
+    secret = upload('secret.md', 'SECRET-PAGE-WORDS\n')
+    forged = {'files': [{'type': 'file', 'id': secret['id'], 'context': 'full'}]}
+
+    WCHAT = new_chat('cloud-stub', WHOLE, 'a coding room')
+    um = {**um_for('read my code', None, 'cloud-stub'), 'files': [note, *[{**i, 'url': i['id']} for i in cz.get('items') or []]]}
+    mark = cloud_mark()
+    tw = send('cloud-stub', WCHAT, None, 'read my code', um=um, extra=forged)
+    seen = cloud_log(mark)
+    wbody = (seen[-1] if seen else {}).get('body') or {}
+    wmsgs = wbody.get('messages') or []
+    wsys = wmsgs[0].get('content') if wmsgs and wmsgs[0].get('role') == 'system' else ''
+    wuser = json.dumps([x for x in wmsgs if x.get('role') == 'user'], ensure_ascii=False)
+    wraw = json.dumps(seen[-1] if seen else {}, ensure_ascii=False)
+    S.eq('whole · the exact shape: the room\'s prompt with its files, then her message with its attachments', (
+        tw['r'].status, [x.get('role') for x in wmsgs], wsys.split('\n\n')[0], wsys.split('\n\n')[1].split(' · ')[:2]),
+        (200, ['system', 'user'], ROOM_PROMPT, ['## Room files (whole)', '3 files']))
+    S.true('whole · each room file in full under its path (a zip\'s kept), what didn\'t fit named, never cut',
+           '### proj/src/app.py\n```python\nprint("ZIP-APP-WORDS")' in wsys and '### proj/README.md' in wsys
+           and '### room-rules.md\n```markdown\nROOM-RULES-WORDS' in wsys and 'BIG-WORDS' not in wraw
+           and "Not included (over the room's budget): big-data.txt (≈" in wsys, wsys[:600])
+    S.true('whole · her attachments in her own message, in full under their paths (a zip\'s too), before her words',
+           '## Attached files · 2 files' in wuser and '### notes.md' in wuser and 'ATTACHED-NOTE-WORDS' in wuser
+           and '### lib/util.py' in wuser and 'CHAT-ZIP-WORDS' in wuser and wuser.rstrip('"}]').endswith('read my code'), wuser[:600])
+    S.true('whole · nothing else rides: no file a page listed but no message holds, no zip junk, nothing of Petal',
+           not any(w in wraw for w in ('SECRET-PAGE-WORDS', 'JUNK-WORDS', 'PAGE-SYSTEM', 'PIN-LINE', 'ENRICHER', 'SOFT-TOKENS')), wraw[:400])
+    wm = msgs_of(WCHAT)
+    said = json.dumps(wm.get(tw['reply'], {}).get('statusHistory') or wm.get(tw['reply'], {}).get('statuses') or [], ensure_ascii=False)
+    S.true('whole · her reply\'s status says what went whole and what didn\'t fit', '☁️ whole · 5 files' in said
+           and "1 didn't fit: big-data.txt" in said, said[:300])
+
+    pmark = A.model_mark()
+    tpw = send('stub', WCHAT, tw['reply'], 'petal, what do you see', extra=forged)
+    pasked = [json.dumps(x.get('body') or {}, ensure_ascii=False) for x in A.model_log(pmark)
+              if not (x.get('headers') or {}).get('X-Petal-Kind')]
+    S.true('whole · Petal\'s own request in a whole room is untouched (no room files block, no attachment block)',
+           tpw['r'].status == 200 and pasked and not any('## Room files (whole)' in b or '## Attached files' in b for b in pasked),
+           (pasked[-1] if pasked else '')[:300])
+
+    CCHAT = new_chat('cloud-stub', ROOM, 'a chunks room with an attachment')
+    um2 = {**um_for('read the notes', None, 'cloud-stub'), 'files': [{**note, 'context': 'full'}]}
+    mark = cloud_mark()
+    tc = send('cloud-stub', CCHAT, None, 'read the notes', um=um2, extra=forged)
+    seen = cloud_log(mark)
+    craw = json.dumps(seen[-1] if seen else {}, ensure_ascii=False)
+    S.true('attachments · in chunks too: her own attachment reaches the cloud, a file only a page listed never does',
+           tc['r'].status == 200 and 'ATTACHED-NOTE-WORDS' in craw and 'SECRET-PAGE-WORDS' not in craw
+           and '## Room files (whole)' not in craw, craw[:500])
 finally:
     A.post('/openai/config/update', CFG)
     A.post('/api/v1/system_model/config/update', SYS_CFG)

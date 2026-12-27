@@ -44,6 +44,8 @@
 	import PetalMendDiff from './PetalMendDiff.svelte'; // ✂️ A-MEND-b · what a mend changed, one tap from its ✂️
 	import { mendRulesOf } from '$lib/utils/petal-mend-auto'; // ✂️ A-MEND-c · her switch: mends shown in the chat, or kept in ⋯
 	import { cloudTurn } from '$lib/utils/petal-cloud'; // ☁️ A-CLOUD · a cloud's reply: no thumbs, mends, picks or voice
+	import { codeFiles, downloadCode } from '$lib/utils/petal-code-out'; // ☁️ A-CLOUD-b · its code as one zip
+	import { chatTitle as petalChatTitle } from '$lib/stores';
 	import { runawayLine, runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · the collapse guard
 	import { firstStrong } from '$lib/utils/petal-dir';
 	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
@@ -275,6 +277,21 @@
 	$: visibleResponseContent =
 		getOutputText(message.output) || removeAllDetails(message.content ?? '');
 	$: hasResponseContent = Boolean((message.content ?? '').trim() || message.output?.length);
+	// ☁️ A-CLOUD-b · the reply's code blocks, once it is done (the 📦 in ⋯ is drawn only when it holds some)
+	$: replyCode = message.done ? codeFiles(visibleResponseContent) : { files: [], named: 0, numbered: 0, replaced: 0 };
+	let codeBusy = false;
+	const codeOut = async () => {
+		if (codeBusy) return;
+		codeBusy = true;
+		try {
+			const line = await downloadCode(visibleResponseContent, $petalChatTitle);
+			if (line) toast.success(line);
+		} catch (e) {
+			toast.error(`📦 ${(e as Error)?.message ?? e}`);
+		} finally {
+			codeBusy = false;
+		}
+	};
 	// ☁️ A-CLOUD · a reply the cloud wrote (the server's stamp): no thumbs, no mends, no picks, no voice
 	$: cloudReply = cloudTurn(message);
 	// 🔈 A23: the speaker by her name is her one control in speaker mode, so the action row's Read Aloud steps
@@ -1571,6 +1588,24 @@
 										</button>
 									</Tooltip>
 								</span>
+
+								{#if replyCode.files.length}
+									<!-- ☁️ A-CLOUD-b · the reply's code as one zip: the paths it names kept, the rest numbered (a download only) -->
+									<span class="petal-row-act" data-row-act="code" data-row-in={rowIn('code')}>
+										<Tooltip content={$i18n.t('code as a zip')} placement="bottom">
+											<button
+												aria-label={$i18n.t('code as a zip')}
+												class="{isLastMessage || ($settings?.highContrastMode ?? false)
+													? 'visible'
+													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
+												disabled={codeBusy}
+												on:click={codeOut}
+											>
+												<span class="text-[0.8125rem] leading-none" aria-hidden="true">📦</span>
+											</button>
+										</Tooltip>
+									</span>
+								{/if}
 
 								{#if !readOnly && !pickOpen}
 									<!-- 🖐️ A59 · set this reply aside from what Petal receives, or bring it back (never inside an open pick) -->

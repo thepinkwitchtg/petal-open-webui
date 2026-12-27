@@ -38,6 +38,7 @@
 	import { getTools } from '$lib/apis/tools';
 	import { getSkills } from '$lib/apis/skills';
 	import { isLocal } from '$lib/utils/petal-cloud';
+	import { BUDGET_DEFAULT, BUDGET_MAX, BUDGET_MIN, clampBudget, type FilesMode } from '$lib/utils/petal-room';
 	const i18n = getContext<Writable<I18n>>('i18n');
 
 	export let show = false;
@@ -65,8 +66,23 @@
 
 	// ☁️ A-CLOUD · her room's tick (hers alone: the admin's) and what may run for a cloud reply there (default none)
 	type CloudKind = 'functions' | 'tools' | 'skills';
-	type CloudTick = { on: boolean; functions: string[]; tools: string[]; skills: string[] };
-	const CLOUD_OFF: CloudTick = { on: false, functions: [], tools: [], skills: [] };
+	// ☁️ A-CLOUD-b · how its files reach a cloud: in chunks (retrieval) or whole, up to a budget (≈ tokens)
+	type CloudTick = {
+		on: boolean;
+		functions: string[];
+		tools: string[];
+		skills: string[];
+		files: FilesMode;
+		budget: number | null;
+	};
+	const CLOUD_OFF: CloudTick = {
+		on: false,
+		functions: [],
+		tools: [],
+		skills: [],
+		files: 'chunks',
+		budget: null
+	};
 	const CLOUD_FEATURES = ['web_search', 'image_generation', 'code_interpreter'];
 	let cloud: CloudTick = { ...CLOUD_OFF };
 	let cloudChoices: { kind: CloudKind; id: string; name: string }[] = [];
@@ -77,7 +93,9 @@
 					on: raw.on === true,
 					functions: Array.isArray(raw.functions) ? [...raw.functions] : [],
 					tools: Array.isArray(raw.tools) ? [...raw.tools] : [],
-					skills: Array.isArray(raw.skills) ? [...raw.skills] : []
+					skills: Array.isArray(raw.skills) ? [...raw.skills] : [],
+					files: raw.files === 'whole' ? 'whole' : 'chunks',
+					budget: raw.budget == null || raw.budget === '' ? null : clampBudget(raw.budget)
 				}
 			: { ...CLOUD_OFF };
 	const toggleCloudTick = (kind: CloudKind, id: string) => {
@@ -197,7 +215,14 @@
 				system_prompt: data.system_prompt,
 				files: data.files,
 				// ☁️ A-CLOUD · her tick (the server takes it from the admin alone, and keeps its own `at`)
-				...($user?.role === 'admin' ? { petal_cloud: { ...cloud } } : {})
+				...($user?.role === 'admin'
+					? {
+							petal_cloud: {
+								...cloud,
+								budget: cloud.budget == null ? null : clampBudget(cloud.budget)
+							}
+						}
+					: {})
 			},
 			parent_id: edit ? undefined : parentId
 		});
@@ -483,6 +508,51 @@
 										"Cloud models answer here, with this room's prompt, its files and the chat alone: nothing of Petal reaches them."
 									)}
 								</div>
+								<!-- ☁️ A-CLOUD-b · its files to a cloud: in chunks (retrieval) or whole, each under its path -->
+								<div class="mt-1.5 flex flex-wrap items-center gap-1.5" data-petal-cloud-files>
+									<span class="text-xs text-base-500">{$i18n.t('Files reach the cloud')}</span>
+									{#each ['chunks', 'whole'] as mode (mode)}
+										<button
+											type="button"
+											aria-pressed={cloud.files === mode}
+											data-petal-cloud-files-mode={mode}
+											class="rounded-full px-2 py-0.5 text-xs ring-1 ring-base-200 dark:ring-base-800 {cloud.files ===
+											mode
+												? 'bg-base-100 text-base-900 dark:bg-base-850 dark:text-base-100'
+												: 'text-base-500'}"
+											on:click={() => (cloud = { ...cloud, files: mode === 'whole' ? 'whole' : 'chunks' })}
+											>{mode === 'whole' ? $i18n.t('whole') : $i18n.t('in chunks')}</button
+										>
+									{/each}
+									{#if cloud.files === 'whole'}
+										<label class="flex items-center gap-1 text-xs text-base-500">
+											<span>{$i18n.t('up to')}</span>
+											<input
+												type="number"
+												inputmode="numeric"
+												min={BUDGET_MIN}
+												max={BUDGET_MAX}
+												step="1000"
+												placeholder={`${BUDGET_DEFAULT}`}
+												data-petal-cloud-budget
+												class="w-24 rounded-md bg-transparent px-1.5 py-0.5 text-xs text-base-900 ring-1 ring-base-200 outline-hidden dark:text-base-100 dark:ring-base-800"
+												value={cloud.budget ?? ''}
+												on:change={(e) => {
+													const raw = e.currentTarget.value.trim();
+													cloud = { ...cloud, budget: raw === '' ? null : clampBudget(raw) };
+												}}
+											/>
+											<span>{$i18n.t('tokens')}</span>
+										</label>
+									{/if}
+								</div>
+								{#if cloud.files === 'whole'}
+									<div class="mt-1 text-xs text-base-500">
+										{$i18n.t(
+											'Every file of the room and of the chat goes in full under its path; what goes past the budget is named, never cut.'
+										)}
+									</div>
+								{/if}
 								{#if cloudChoices.length}
 									<div class="mt-1.5 text-xs text-base-500">{$i18n.t('May run for a cloud reply here')}</div>
 									<div class="mt-1 flex flex-wrap gap-1" data-petal-cloud-choices>

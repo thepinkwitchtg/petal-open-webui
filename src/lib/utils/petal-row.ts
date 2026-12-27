@@ -14,6 +14,7 @@
 //    least used first (SPILL)
 //  · ✂️ A-MEND (dec 22): the mend is drawn only on a reply whose marks are broken, and lives on the row (one tap)
 //    until she moves it to ⋯ like any other
+//  · ☁️ A-CLOUD-b (dec 26): 📦 her reply's code as one zip, drawn only on a reply with code, in ⋯ until she moves it
 import { writable, get } from 'svelte/store';
 
 export type RowPlace = 'row' | 'more';
@@ -25,6 +26,7 @@ export const ROW_ACTS: readonly RowAct[] = [
 	{ id: 'edit', emoji: '✏️', name: 'edit', row: true },
 	{ id: 'mend', emoji: '✂️', name: 'mend the marks', row: true },
 	{ id: 'copy', emoji: '📋', name: 'copy', row: true },
+	{ id: 'code', emoji: '📦', name: 'code as a zip', row: false }, // ☁️ A-CLOUD-b · only on a reply with code
 	{ id: 'aside', emoji: '🖐🏻', name: 'set it aside', row: false },
 	{ id: 'read', emoji: '🔈', name: 'read aloud', row: true },
 	{ id: 'flag', emoji: '🚩', name: 'flag her voice', row: false },
@@ -42,7 +44,7 @@ export const ROW_ACTS: readonly RowAct[] = [
 
 /** when her phone's row can't hold all she keeps on it: the first of these waits in ⋯ first (thumbs go last) */
 export const SPILL: readonly string[] = [
-	'note', 'flag', 'actions', 'delete', 'info', 'fork', 'replay', 'eyes', 'aside', 'orbit', 'continue', 'edit', 'mend',
+	'note', 'code', 'flag', 'actions', 'delete', 'info', 'fork', 'replay', 'eyes', 'aside', 'orbit', 'continue', 'edit', 'mend',
 	'read', 'regenerate', 'copy', 'thumbs'
 ];
 

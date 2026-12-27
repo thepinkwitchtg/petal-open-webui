@@ -22,6 +22,21 @@
 	import { uploadFile } from '$lib/apis/files';
 	import { decodeString, formatFileSize } from '$lib/utils';
 	import { withListFocus } from '$lib/utils/listFocus';
+	import { isRoom } from '$lib/utils/petal-cloud';
+	import {
+		budgetLine,
+		filesModeOf,
+		fmtNumber,
+		isZip,
+		roomBudget,
+		sendZip,
+		unpackedLine,
+		zipGroups,
+		zipIdOf,
+		type BudgetView,
+		type ZipGroup
+	} from '$lib/utils/petal-room';
+	import PetalZipTree from './PetalZipTree.svelte';
 
 	import FilesOverlay from '$lib/components/chat/MessageInput/FilesOverlay.svelte';
 	import Spinner from '$lib/components/common/Spinner.svelte';
@@ -66,9 +81,55 @@
 	// Filters what's shown by name; adding and removing still use every item.
 	export let query = '';
 	$: items = [...files, ...uploads];
-	$: shown = items.filter(
-		(item) => !query.trim() || (item.name ?? '').toLowerCase().includes(query.trim().toLowerCase())
-	);
+	const matches = (item: Item, q: string) =>
+		!q || (item.petal_path ?? item.name ?? '').toLowerCase().includes(q);
+	// ☁️ A-CLOUD-b · a zip's files gather under the zip (a tree), the rest stay a list
+	$: split = zipGroups(items);
+	$: q = query.trim().toLowerCase();
+	$: shownRest = split.rest.filter((item) => matches(item, q));
+	$: shownGroups = split.groups
+		.map((g) => (q ? { ...g, items: g.items.filter((item) => matches(item, q)) } : g))
+		.filter((g) => g.items.length);
+	$: shown = [...shownRest, ...shownGroups.flatMap((g) => g.items)];
+
+	// ☁️ A-CLOUD-b · a whole room says what a cloud reply takes of its files (asked again only when they change)
+	$: room = isRoom(folder);
+	$: whole = room && filesModeOf(folder) === 'whole';
+	let budget: BudgetView | null = null;
+	let budgetKey = '';
+	let budgetOpen = false;
+	let budgetTimer: ReturnType<typeof setTimeout> | null = null;
+	let budgetTries = 0;
+	$: wantBudget =
+		whole && folder?.id
+			? `${folder.id}|${folder?.data?.petal_cloud?.budget ?? ''}|${files.map((f) => keyOf(f)).join(',')}`
+			: '';
+	$: if (wantBudget !== budgetKey) {
+		budgetTries = 0;
+		void loadBudget(wantBudget);
+	}
+	async function loadBudget(key: string) {
+		budgetKey = key;
+		if (budgetTimer) clearTimeout(budgetTimer);
+		budgetTimer = null;
+		if (!key || !folder?.id) {
+			budget = null;
+			return;
+		}
+		const view = await roomBudget(getAccessToken(), folder.id).catch(() => null);
+		if (budgetKey !== key) return;
+		budget = view;
+		// a file still being read: asked again a few times (only while one is), never on an idle room
+		if (view?.waiting?.some((w) => w.why === 'waiting') && budgetTries < 24) {
+			budgetTries++;
+			budgetTimer = setTimeout(() => {
+				if (budgetKey === key) void loadBudget(key);
+			}, 5000);
+		}
+	}
+	onDestroy(() => {
+		if (budgetTimer) clearTimeout(budgetTimer);
+	});
 
 	$: canUpload =
 		!readOnly && ($user?.role === 'admin' || ($user?.permissions?.chat?.file_upload ?? true));
@@ -226,7 +287,55 @@
 			if (!readOnly) toast.error($i18n.t('You do not have permission to upload files.'));
 			return;
 		}
-		for (const file of Array.from(list ?? [])) void uploadOne(file);
+		for (const file of Array.from(list ?? [])) void (room && isZip(file) ? uploadZip(file) : uploadOne(file));
+	}
+
+	/** ☁️ A-CLOUD-b · a zip into a room: the server unpacks it into files keeping their paths (in the save queue, so
+	 *  nothing she adds meanwhile is lost) */
+	function uploadZip(file: File) {
+		const folderId = folder?.id;
+		if (!folderId || readOnly) return;
+		const itemId = uuidv4();
+		uploads = [
+			...uploads,
+			{ type: 'file', id: null, name: file.name, status: 'uploading', size: file.size, itemId, petal_unpacking: true }
+		];
+		saving++;
+		const run = queue
+			.then(async () => {
+				const answer = await sendZip(getAccessToken(), file, folderId, 'room');
+				const latest = await getFolderById(getAccessToken(), folderId);
+				if (latest) {
+					updateFolderDetails(folderId, latest);
+					selectedFolder.update((current) =>
+						current?.id === folderId ? { ...current, ...latest } : current
+					);
+				}
+				if (answer.zip.files) toast.success(unpackedLine(answer));
+				else
+					toast.warning(
+						`📦 ${answer.zip.name}: ${$i18n.t('nothing in it is text')}${answer.skipped_line ? ` · ${answer.skipped_line}` : ''}`
+					);
+				return true;
+			})
+			.catch((error) => {
+				toast.error(`📦 ${file.name}: ${error?.message ?? error}`);
+				return false;
+			})
+			.finally(() => {
+				saving--;
+				uploads = uploads.filter((entry) => entry.itemId !== itemId);
+			});
+		queue = run;
+	}
+
+	function removeGroup(group: ZipGroup) {
+		const keys = group.items.map(keyOf);
+		removing = new Set([...removing, ...keys]);
+		void save((current) => current.filter((entry) => zipIdOf(entry) !== group.id)).finally(() => {
+			for (const key of keys) removing.delete(key);
+			removing = removing;
+		});
 	}
 
 	// Notes and chats open as their own page, in a tab beside the folder like chats do.
@@ -401,7 +510,28 @@
 			class="scrollbar-hidden h-full overflow-y-auto px-3"
 			aria-label={$i18n.t('Knowledge')}
 		>
-			{#each shown as item (keyOf(item))}
+			{#if whole && budget}
+				<!-- ☁️ A-CLOUD-b · what a cloud reply takes of the room's files, and what didn't fit (never cut) -->
+				<li class="px-3 pb-1 pt-0.5" data-petal-room-budget>
+					<button
+						type="button"
+						class="w-full text-start text-[0.71875rem] leading-5 text-base-600 disabled:cursor-default dark:text-base-300"
+						aria-expanded={budget.over.length ? budgetOpen : undefined}
+						disabled={!budget.over.length}
+						on:click={() => (budgetOpen = !budgetOpen)}>{budgetLine(budget)}</button
+					>
+					{#if budgetOpen && budget.over.length}
+						<div class="text-[0.71875rem] leading-5 text-base-600 dark:text-base-300" data-petal-room-over>
+							{#each budget.over as row (row.path)}
+								<div class="truncate" title={row.path}>
+									{row.path} · ≈{fmtNumber(row.tokens ?? 0)}
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</li>
+			{/if}
+			{#each shownRest as item (keyOf(item))}
 				{@const busy = item.status === 'uploading' || removing.has(keyOf(item))}
 				<li
 					class="flex items-center gap-2.5 rounded-xl px-3 py-1.5 transition-colors hover:bg-base-50 dark:hover:bg-base-850/50"
@@ -439,7 +569,9 @@
 						{/if}
 					</button>
 					<span class="shrink-0 text-[0.6875rem] tabular-nums text-base-400 dark:text-base-500">
-						{#if item.status === 'uploading'}
+						{#if item.status === 'uploading' && item.petal_unpacking}
+							{$i18n.t('Unpacking')}
+						{:else if item.status === 'uploading'}
 							{$i18n.t('Uploading')}
 						{:else if item.status === 'error'}
 							{$i18n.t('Failed')}
@@ -462,6 +594,18 @@
 						>
 					{/if}
 				</li>
+			{/each}
+			{#each shownGroups as group (group.id)}
+				<PetalZipTree
+					{group}
+					{query}
+					{readOnly}
+					{removing}
+					{keyOf}
+					onOpen={(item) => open(item)}
+					onRemove={(item) => withListFocus(listElement, keyOf(item), () => remove(item))}
+					onRemoveGroup={removeGroup}
+				/>
 			{/each}
 		</ul>
 	{/if}

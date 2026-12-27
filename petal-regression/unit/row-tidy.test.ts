@@ -24,7 +24,7 @@ describe('the reply’s row', () => {
 	it('keeps the everyday ones on the row and the rest in ⋯ until she moves them', () => {
 		const on = row.ROW_ACTS.filter((a) => row.placeOf(a.id, {}) === 'row').map((a) => a.id);
 		expect(on).toEqual(['edit', 'mend', 'copy', 'read', 'thumbs', 'continue', 'regenerate']); // ✂️ only on a broken reply
-		for (const id of ['replay', 'eyes', 'fork', 'aside', 'orbit', 'flag', 'info', 'delete', 'actions', 'note'])
+		for (const id of ['replay', 'eyes', 'fork', 'aside', 'orbit', 'flag', 'info', 'delete', 'actions', 'note', 'code'])
 			expect(row.placeOf(id, {})).toBe('more');
 	});
 
@@ -63,10 +63,10 @@ describe('the reply’s row', () => {
 	});
 
 	it('counts the row and the ⋯', () => {
-		expect(row.tallyOf({})).toEqual({ row: 7, more: 10 });
-		expect(row.tallyOf({ eyes: 'row', copy: 'more' })).toEqual({ row: 7, more: 10 });
-		expect(row.tallyOf({ eyes: 'row' })).toEqual({ row: 8, more: 9 });
-		expect(row.tallyOf({ mend: 'more' })).toEqual({ row: 6, more: 11 }); // ✂️ moves to ⋯ like any other
+		expect(row.tallyOf({})).toEqual({ row: 7, more: 11 }); // ☁️ A-CLOUD-b · 📦 the code zip waits in ⋯ too
+		expect(row.tallyOf({ eyes: 'row', copy: 'more' })).toEqual({ row: 7, more: 11 });
+		expect(row.tallyOf({ eyes: 'row' })).toEqual({ row: 8, more: 10 });
+		expect(row.tallyOf({ mend: 'more' })).toEqual({ row: 6, more: 12 }); // ✂️ moves to ⋯ like any other
 	});
 
 	it('spills every action in its order when her phone’s row is full, her thumbs last', () => {

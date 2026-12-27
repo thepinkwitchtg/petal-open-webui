@@ -88,6 +88,7 @@ from open_webui.utils import petal_titles  # 📜 A53 · Petal names her chats a
 from open_webui.utils import petal_homecoming  # 💗 A54 · the slider comes home after a pause
 from open_webui.utils import petal_sleep  # 😴 A61b · a turn of hers inside a sleep guess's window: she was awake
 from open_webui.utils import petal_route_tag  # 🧭 A61c · which weights answered: meta.route, from her map
+from open_webui.utils import petal_room_files  # ☁️ A-CLOUD-b · a coding room's files, whole
 from open_webui.utils import petal_replay  # 🔁 A62 · how a reply can be sent again (its stamp)
 from open_webui.utils import petal_pictures  # 🖼️ A58 · pictures in long chats
 from open_webui.utils import petal_cloud  # ☁️ A-CLOUD · a cloud request carries only the room and the chat
@@ -2514,6 +2515,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
     # ☁️ A-CLOUD · a cloud-bound reply: only the room's own prompt, files and functions/tools/skills it ticked, and
     # the chat's own messages (never a caller's tools, never Petal's hooks)
     cloud = petal_cloud.sending(metadata)
+    petal_whole = None  # ☁️ A-CLOUD-b · a whole room's prepared files (its summary and the room's block)
     if cloud:
         form_data.pop('tools', None)
         allowed_tools = petal_cloud.allowed(metadata, 'tools')
@@ -2638,6 +2640,19 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                         metadata['media_file_ids'].extend(f['id'] for f in media_files)
 
             await apply_message_user_access(db_messages, user)
+
+            # ☁️ A-CLOUD-b · a cloud reads the attachments stored on its own branch, never a page's list of them ·
+            # in a whole room each goes in full into its own message now (its files are dropped from the messages
+            # further on), the room's files wait for the room's prompt
+            if cloud:
+                form_data['files'] = petal_room_files.branch_files(db_messages)
+                if petal_room_files.files_mode(cloud.get('room')) == 'whole':
+                    whole_folder = (
+                        await Folders.get_folder_by_id(cloud['folder_id']) if cloud.get('folder_id') else None
+                    )
+                    petal_whole = await petal_room_files.whole_prepare(
+                        form_data, db_messages, whole_folder, cloud.get('room') or {}, user
+                    )
 
             # 🖼️ A58 · older pictures fade into her notes of them, when she chose so (the stored chat never changes)
             if not cloud:
@@ -2808,7 +2823,22 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         if folder and folder.data:
             if 'system_prompt' in folder.data:
                 form_data = await apply_system_prompt_to_body(folder.data['system_prompt'], form_data, metadata, user)
-            if 'files' in folder.data:
+            # ☁️ A-CLOUD-b · a whole room: its files under its prompt, in full, each under its path, up to its budget
+            # (what didn't fit is named, to her and to the cloud) · retrieval keeps the rest
+            if cloud and petal_whole is not None:
+                petal_room_files.whole_system(form_data, petal_whole)
+                if petal_room_files.worth_saying(petal_whole):
+                    await event_emitter(
+                        {
+                            'type': 'status',
+                            'data': {
+                                'action': 'petal_cloud_files',
+                                'description': petal_room_files.summary_line(petal_whole),
+                                'done': True,
+                            },
+                        }
+                    )
+            elif 'files' in folder.data:
                 # ☁️ A-CLOUD · a cloud reads its room's files through retrieval (no built-in tool ever reads for it)
                 if metadata.get('params', {}).get('function_calling') == 'legacy' or cloud:
                     form_data['files'] = [

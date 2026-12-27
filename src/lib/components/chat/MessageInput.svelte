@@ -23,6 +23,9 @@
 	import { readable, writable } from 'svelte/store';
 	import type { Writable } from 'svelte/store';
 	import { isLocal, NOWHERE } from '$lib/utils/petal-cloud';
+	// ☁️ A-CLOUD-b · a zip in a room's chat: unpacked by the server into files keeping their paths, one chip for it
+	import { attachmentCount, isZip, sendZip, unpackedLine, zipGroups, zipIdOf } from '$lib/utils/petal-room';
+	import PetalZipChip from './MessageInput/PetalZipChip.svelte';
 
 	import { createPicker, getAuthToken } from '$lib/utils/google-drive-picker';
 	import { pickAndDownloadFiles } from '$lib/utils/onedrive-file-picker';
@@ -1419,12 +1422,62 @@
 		}
 	};
 
+	/** ☁️ A-CLOUD-b · a zip dropped in a room's chat: the server unpacks it, her message carries its files */
+	const uploadZipHandler = async (file: File) => {
+		if ($_user?.role !== 'admin' && !($_user?.permissions?.chat?.file_upload ?? true)) {
+			toast.error($i18n.t('You do not have permission to upload files.'));
+			return;
+		}
+		const folderId = $petalCloudHereOfChat?.folderId;
+		if (!folderId) return uploadFileHandler(file);
+		const tempItemId = uuidv4();
+		files = [
+			...files,
+			{
+				type: 'file',
+				file: '',
+				id: null,
+				url: '',
+				name: file.name,
+				collection_name: '',
+				status: 'uploading',
+				size: file.size,
+				error: '',
+				itemId: tempItemId,
+				petal_unpacking: true
+			}
+		];
+		try {
+			const answer = await sendZip(getAccessToken(), file, folderId, 'chat');
+			const items = (answer.items ?? []).map((item) => ({ ...item, url: `${item.id}`, itemId: uuidv4() }));
+			files = [...files.filter((item) => item.itemId !== tempItemId), ...items];
+			if (answer.zip.files) toast.success(unpackedLine(answer));
+			else
+				toast.warning(
+					`📦 ${answer.zip.name}: ${$i18n.t('nothing in it is text')}${answer.skipped_line ? ` · ${answer.skipped_line}` : ''}`
+				);
+		} catch (error) {
+			files = files.filter((item) => item.itemId !== tempItemId);
+			toast.error(`📦 ${file.name}: ${(error as Error)?.message ?? error}`);
+		}
+	};
+
 	const inputFilesHandler = async (inputFiles) => {
 		console.log('Input files handler called with:', inputFiles);
 
+		// ☁️ A-CLOUD-b · in a room, a zip opens into its files (each zip counts as one attachment)
+		if ($petalCloudHereOfChat?.room && $petalCloudHereOfChat?.folderId) {
+			const zips = inputFiles.filter((file: File) => isZip(file));
+			if (zips.length) {
+				inputFiles = inputFiles.filter((file: File) => !isZip(file));
+				zips.forEach((zip: File) => void uploadZipHandler(zip));
+				if (!inputFiles.length) return;
+			}
+		}
+
 		if (
 			($config?.file?.max_count ?? null) !== null &&
-			files.length + inputFiles.length > $config?.file?.max_count
+			attachmentCount(files) + inputFiles.length > $config?.file?.max_count
 		) {
 			toast.error(
 				$i18n.t(`You can only chat with a maximum of {{maxCount}} file(s) at a time.`, {
@@ -2420,7 +2473,9 @@
 							{#if files.length > 0}
 								<div class="mx-2 mt-2 pb-1 flex items-center flex-wrap gap-1.5">
 									{#each files as file, fileIdx}
-										{#if file.type === 'image' || isRasterImageContentType(file?.content_type)}
+										{#if zipIdOf(file)}
+											<!-- ☁️ A-CLOUD-b · a zip's file: its zip's chip stands for it, below -->
+										{:else if file.type === 'image' || isRasterImageContentType(file?.content_type)}
 											{@const fileUrl =
 												file.url.startsWith('data') || file.url.startsWith('http')
 													? file.url
@@ -2517,6 +2572,16 @@
 												}}
 											/>
 										{/if}
+									{/each}
+									{#each zipGroups(files).groups as group (group.id)}
+										<PetalZipChip
+											{group}
+											dismissible={true}
+											on:dismiss={() => {
+												files = files.filter((item) => zipIdOf(item) !== group.id);
+												focus();
+											}}
+										/>
 									{/each}
 								</div>
 							{/if}

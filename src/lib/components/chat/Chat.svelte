@@ -18,6 +18,7 @@
 		NOWHERE,
 		type CloudHere
 	} from '$lib/utils/petal-cloud';
+	import { attachmentCount } from '$lib/utils/petal-room'; // ☁️ A-CLOUD-b
 	import {
 		estimateRequestTokens,
 		captureUsageCheckpoint,
@@ -5872,7 +5873,7 @@
 
 		if (
 			($config?.file?.max_count ?? null) !== null &&
-			files.length + chatFiles.length > $config?.file?.max_count
+			attachmentCount(files) + attachmentCount(chatFiles) > $config?.file?.max_count // ☁️ A-CLOUD-b · a zip is one
 		) {
 			toast.error(
 				$i18n.t(`You can only chat with a maximum of {{maxCount}} file(s) at a time.`, {

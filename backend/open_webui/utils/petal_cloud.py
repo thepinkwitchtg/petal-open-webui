@@ -249,7 +249,19 @@ def room_of(folder: Any) -> Optional[dict]:
     room = (data or {}).get(ROOM) if isinstance(data, dict) else None
     if not isinstance(room, dict) or room.get('on') is not True:
         return None
-    return {'on': True, 'at': room.get('at'), **{k: _ids(room.get(k)) for k in ROOM_LISTS}}
+    return {'on': True, 'at': room.get('at'), **{k: _ids(room.get(k)) for k in ROOM_LISTS}, **_reading(room)}
+
+
+def _reading(room: dict) -> dict:
+    """☁️ A-CLOUD-b · how the room's files reach a cloud: `files: whole` (+ its budget) · chunks says nothing"""
+    from open_webui.utils import petal_room_files
+
+    out = {}
+    if room.get('files') == 'whole':
+        out['files'] = 'whole'
+    if room.get('budget') not in (None, ''):
+        out['budget'] = petal_room_files.clamp_budget(room.get('budget'))
+    return out
 
 
 def list_shape(folder_data: Any) -> Optional[dict]:
@@ -272,11 +284,12 @@ def settle_tick(incoming: Any, stored: Any, *, is_admin: bool, now: Optional[int
     if not is_admin:
         raise TickRefused('the ☁️ tick is the admin\'s alone')
     if not isinstance(incoming, dict):
-        raise TickRefused('petal_cloud is {on, functions, tools, skills}')
+        raise TickRefused('petal_cloud is {on, functions, tools, skills, files, budget}')
     before = stored if isinstance(stored, dict) else {}
     on = incoming.get('on') is True
     at = before.get('at') if before.get('on') is True and on else (int(now or time.time()) if on else None)
-    return {'on': on, 'at': at, **{k: _ids(incoming.get(k, before.get(k))) for k in ROOM_LISTS}}
+    reading = _reading({k: incoming.get(k, before.get(k)) for k in ('files', 'budget')})
+    return {'on': on, 'at': at, **{k: _ids(incoming.get(k, before.get(k))) for k in ROOM_LISTS}, **reading}
 
 
 async def folder_room(folder_id: Any) -> tuple[Any, Optional[dict]]:
