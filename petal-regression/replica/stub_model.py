@@ -468,6 +468,14 @@ async def _answer(req: web.Request, raw: bytes, body: dict):
     if task:
         whisper = k.get('whisper') if isinstance(k.get('whisper'), str) and k.get('whisper') else 'a soft little whisper'
         said = k.get('task') if isinstance(k.get('task'), str) and k.get('task') else 'A Small Pink Title'  # A58 · `task`
+        one = k.get('task_one')  # A-PICS-b · `task_one`: an ask holding exactly one picture answers about that picture
+        urls = [str(v.get('url') if isinstance(v, dict) else v) for m in msgs if isinstance(m, dict)
+                for part in (m.get('content') if isinstance(m.get('content'), list) else [])
+                if isinstance(part, dict) and part.get('type') == 'image_url' for v in (part.get('image_url'),)]
+        if isinstance(one, str) and one and req.headers.get('X-Petal-Kind') == 'task' and len(urls) == 1:
+            said = one.replace('{pic}', sha12(urls[0]))  # {pic}: the sha12 of that picture's url, as the rig keys it
+            if sha12(urls[0]) in (k.get('task_one_quiet') or []):
+                said = ''  # `task_one_quiet`: these pictures get an empty answer (no note of their own)
         sentences, pace = ([whisper] if req.headers.get('X-Petal-Kind') == 'whisper' else [said]), 5.0
         wp = k.get('whisper_pace_ms')  # HUSH-THUMB · a whisper written slowly (the page's tests watch it arrive)
         if req.headers.get('X-Petal-Kind') == 'whisper' and isinstance(wp, (int, float)) and 0 < wp <= 2000:

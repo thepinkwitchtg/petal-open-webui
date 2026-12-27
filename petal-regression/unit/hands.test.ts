@@ -1,6 +1,8 @@
-// 🧪 A59 · her hands on the page: what she holds said in plain words, the mark on a resting picture, the eye's taps
-// (forget now · bring back · set aside, no confirm, the same tap undoes it) and the key `e` on a focused message ·
-// the rig is a stand-in fetch here: only numbers, ids and her own notes ever cross it
+// 🧪 A59 · A-PICS-b · her hands on the page: what she holds said in plain words, the mark on every picture (what Petal
+// receives right now: whole · her note · nothing) and what a tap on it tells (the note itself, or why there is none:
+// shared, not used · no note of its own · not yet), the eye's taps (forget now · bring back · set aside, no confirm,
+// the same tap undoes it) and the key `e` on a focused message · the rig is a stand-in fetch here: only numbers, ids
+// and her own notes ever cross it
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,10 +14,11 @@ import {
 	asideOf,
 	hands,
 	holdsLine,
+	markWord,
 	pictureOf,
 	petalHand,
-	restingWord,
 	tapHand,
+	tellOf,
 	toggleAside,
 	togglePicture,
 	togglePictures,
@@ -75,11 +78,58 @@ describe('her hands · what she holds, in plain words', () => {
 		));
 });
 
-describe('her hands · the mark on a resting picture', () => {
-	it('whole: no mark', () => expect(restingWord(pic(1, 'whole'), t)).toBe(''));
-	it('faded after her reply: resting as her note', () => expect(restingWord(pic(1, 'note'), t)).toBe('resting as her note'));
-	it('forgotten, her note in its place', () => expect(restingWord(pic(1, 'note', 'forgot'), t)).toBe('forgotten · resting as her note'));
-	it('forgotten with no note to stand there', () => expect(restingWord(pic(1, 'none', 'forgot', null), t)).toBe('forgotten'));
+describe('her hands · the mark on every picture: what Petal receives right now', () => {
+	it('whole · her note · nothing', () => {
+		expect(markWord(pic(1, 'whole', 'newest'), t)).toBe('whole');
+		expect(markWord(pic(1, 'note'), t)).toBe('her note');
+		expect(markWord(pic(1, 'none', 'forgot'), t)).toBe('nothing');
+		expect(markWord(pic(1, 'none', 'faded', null), t)).toBe('nothing');
+	});
+	it('a picture on a message set aside: nothing of it reaches her', () => expect(markWord(pic(1, 'note'), t, true)).toBe('nothing'));
+	it('no picture known yet: no mark', () => expect(markWord(null, t)).toBe(''));
+});
+
+describe('her hands · a tap on the mark tells the note itself', () => {
+	const seen = (p: HandPicture, s: HandPicture['seen'], shared?: string) => ({ ...p, seen: s, ...(shared ? { shared } : {}) });
+	it('her note standing in its place: what she receives, word for word', () =>
+		expect(tellOf(seen(pic(1, 'note'), 'hers'), t)).toEqual({ head: 'her note stands in its place', label: 'what she receives', note: 'a pink lotus' }));
+	it('her eye off: nothing reaches her (her note shown, never sent)', () =>
+		expect(tellOf(seen(pic(1, 'none', 'forgot'), 'hers'), t)).toEqual({
+			head: 'nothing reaches her: its eye is off',
+			label: 'her note of it',
+			note: 'a pink lotus'
+		}));
+	it('faded into nothing, by her setting', () =>
+		expect(tellOf(seen(pic(1, 'none', 'faded'), 'hers'), t)?.head).toBe('nothing reaches her: faded pictures become nothing (your setting)'));
+	it('whole: why, and her note for when it fades', () => {
+		expect(tellOf(seen(pic(1, 'whole', 'newest'), 'hers'), t)).toEqual({
+			head: "she sees it whole: she hasn't replied to it yet",
+			label: 'her note of it',
+			note: 'a pink lotus'
+		});
+		expect(tellOf(seen(pic(1, 'whole', 'back'), 'hers'), t)?.head).toBe('she sees it whole: you brought it back');
+		expect(tellOf(seen(pic(1, 'whole', 'pinned'), 'hers'), t)?.head).toBe('she sees it whole: this chat keeps every picture');
+	});
+	it('an older note shared by every picture: shown as shared, not used', () =>
+		expect(tellOf(seen(pic(1, 'whole', 'waiting', null), 'shared', 'a lotus and a moon'), t)).toEqual({
+			head: 'she sees it whole: it has no note of its own',
+			label: 'shared, not used',
+			note: 'a lotus and a moon'
+		}));
+	it('no note of its own · not written yet', () => {
+		expect(tellOf(seen(pic(1, 'whole', 'waiting', null), 'missing'), t)).toEqual({
+			head: 'she sees it whole: it has no note of its own',
+			label: 'no note of its own',
+			note: null
+		});
+		expect(tellOf(seen(pic(1, 'whole', 'waiting', null), 'pending'), t)).toEqual({
+			head: 'she sees it whole until her note is written',
+			label: 'no note yet',
+			note: null
+		});
+	});
+	it('a message set aside says so first', () =>
+		expect(tellOf(seen(pic(1, 'note'), 'hers'), t, true)?.head).toBe('your message is set aside: nothing of it reaches her'));
 	it('each picture found by its place on her message', () => {
 		expect(pictureOf(st(), 'u1', 2)?.as).toBe('whole');
 		expect(pictureOf(st(), 'u1', 3)).toBeNull();

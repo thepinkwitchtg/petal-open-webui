@@ -1,9 +1,12 @@
 import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
-// 🖐️ her hands (A59) · what Petal holds, seen and chosen by her, reply by reply
-//  · a picture rides until Petal has replied to the message that carried it, then her own note stands in its place
-//    (her setting, on by default; a pinned chat keeps every picture whole) · on her message, an eye per picture:
-//    forget it now, or bring it back · the eye on any message sets it aside from what Petal receives (drafts
-//    forgotten, focus kept), the same tap brings it back · no confirm, nothing deleted: only what Petal receives changes
+// 🖐️ her hands (A59 · A-PICS-b) · what Petal holds, seen and chosen by her, reply by reply
+//  · a picture rides until Petal has replied to the message that carried it, then it fades into what she chose: her
+//    own note in its place, or nothing (her setting, fading on by default; a pinned chat keeps every picture whole) ·
+//    on her message, an eye per picture: forget it now (nothing reaches her: no note, no line), or bring it back ·
+//    every picture wears a small mark of what Petal receives right now (whole · her note · nothing), and a tap on it
+//    shows the note itself (a note is a picture's own: an older one shared by every picture shows as "shared, not
+//    used") · the eye on any message sets it aside from what Petal receives (drafts forgotten, focus kept), the same
+//    tap brings it back · no confirm, nothing deleted: only what Petal receives changes
 //  · the key `e` on a focused message (click it, then e): its pictures if it holds any, else the message itself ·
 //    shift+e: the whole message, always
 //  · the rig keeps every tap as a dated event on the chat and stamps what each reply held (utils/petal_pictures.py)
@@ -13,17 +16,31 @@ import { WEBUI_API_BASE_URL } from '$lib/constants';
 import { isSavedChatId } from '$lib/utils/chatId';
 
 export type HandForm = 'whole' | 'note' | 'none';
-export type HandPicture = { pic: string; n: number; as: HandForm; why: string; note: string | null };
+/** where a picture's note stands: hers (a note of its own) · shared (only an older answer given to every picture of
+ * the message: kept, never used) · missing (she looked, and kept no note of it) · pending (not written yet) */
+export type HandSeen = 'hers' | 'shared' | 'missing' | 'pending';
+export type HandPicture = {
+	pic: string;
+	n: number;
+	as: HandForm; // what Petal receives right now (the very rules the send runs)
+	why: string;
+	note: string | null; // her own note of it
+	seen?: HandSeen;
+	shared?: string | null; // an older answer given to every picture (never used)
+};
 export type HandMessage = { aside: boolean; pictures: HandPicture[] };
 export type Holds = { messages: number; pictures: number; notes: number; aside: number; tokens: number };
 export type HandsState = {
 	keep: boolean;
 	expire: boolean;
 	after: number;
+	becomes?: 'note' | 'nothing';
 	pictures: number;
 	noted: number;
 	fading: number;
+	nothing?: number;
 	waiting: number;
+	unnoted?: number;
 	messages: Record<string, HandMessage>;
 	holds: Holds;
 	events: number;
@@ -163,11 +180,38 @@ export function holdsLine(st: HandsState | null | undefined, t: (s: string) => s
 	return parts.join(' · ');
 }
 
-/** the mark on a resting picture, in plain words */
-export function restingWord(p: HandPicture | null, t: (s: string) => string): string {
-	if (!p || p.as === 'whole') return '';
-	if (p.as === 'note') return p.why === 'forgot' ? t('forgotten · resting as her note') : t('resting as her note');
-	return t('forgotten');
+/** the mark on every picture: what Petal receives right now, in a word (a message set aside: nothing of it) */
+export function markWord(p: HandPicture | null, t: (s: string) => string, aside = false): string {
+	if (!p) return '';
+	if (aside || p.as === 'none') return t('nothing');
+	return p.as === 'note' ? t('her note') : t('whole');
+}
+
+export type Tell = { head: string; label: string; note: string | null };
+
+/** a tap on the mark: what Petal receives and why, then the note itself (or why there is none) · plain words */
+export function tellOf(p: HandPicture | null, t: (s: string) => string, aside = false): Tell | null {
+	if (!p) return null;
+	let head: string;
+	if (aside) head = t('your message is set aside: nothing of it reaches her');
+	else if (p.as === 'note') head = t('her note stands in its place');
+	else if (p.as === 'none')
+		head = p.why === 'faded' ? t('nothing reaches her: faded pictures become nothing (your setting)') : t('nothing reaches her: its eye is off');
+	else
+		head =
+			({
+				newest: t("she sees it whole: she hasn't replied to it yet"),
+				riding: t('she sees it whole for a few more of her replies'),
+				off: t('she sees it whole: pictures never fade (your setting)'),
+				pinned: t('she sees it whole: this chat keeps every picture'),
+				back: t('she sees it whole: you brought it back'),
+				silent: t('she sees it whole: your in-place words are empty (seen.md)')
+			} as Record<string, string>)[p.why] ??
+			(p.seen === 'pending' ? t('she sees it whole until her note is written') : t('she sees it whole: it has no note of its own'));
+	const seen = p.seen ?? (p.note ? 'hers' : 'pending');
+	if (p.note) return { head, label: p.as === 'note' ? t('what she receives') : t('her note of it'), note: p.note };
+	if (seen === 'shared') return { head, label: t('shared, not used'), note: p.shared ?? null };
+	return { head, label: seen === 'missing' ? t('no note of its own') : t('no note yet'), note: null };
 }
 
 type HandArgs = { chatId: string | null; messageId: string; enabled?: boolean; label?: string };

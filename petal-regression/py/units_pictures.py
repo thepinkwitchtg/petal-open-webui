@@ -1,6 +1,8 @@
-"""🧪 py · pictures in long chats (A58 · A58b · A59): her setting (A59: v2, fading after her reply by default, the
-A58-era read), each picture's name at the send (A58b), her notes' parsing, the probe's reader (where a request first
-changes, its pictures' tokens and names) · pure pieces on stand-ins, no server (her hands: units_hands.py)"""
+"""🧪 py · pictures in long chats (A58 · A58b · A59 · A-PICS-b): her setting (A59: v2, fading after her reply by default,
+the A58-era read · A-PICS-b: what a faded picture becomes), each picture's name at the send (A58b), her notes' parsing
+(A-PICS-b: never shared, one numbered line per picture or none), one picture alone in its ask, where a picture's note
+stands, the probe's reader (where a request first changes, its pictures' tokens and names) · pure pieces on stand-ins,
+no server (her hands: units_hands.py)"""
 
 import base64
 import copy
@@ -30,7 +32,7 @@ class U:  # a stand-in user with her settings
 
 
 # ── 🖼️ her setting ──
-DEF = {'expire': True, 'after': 1, 'pin_art': False, 'art_cards': [], 'art_modes': []}
+DEF = {'expire': True, 'after': 1, 'becomes': 'note', 'pin_art': False, 'art_cards': [], 'art_modes': []}
 S.eq('setting · defaults (A59): pictures fade after her reply, art chats never pinned unless she says', PI.prefs_of(None), DEF)
 S.eq('setting · hers (v2), inside its range', PI.prefs_of(U(petalPictures={'v': 2, 'expire': True, 'after': 999})), {**DEF, 'after': 50})
 S.eq('setting · hers (v2): fading off, kept off', PI.prefs_of(U(petalPictures={'v': 2, 'expire': False, 'after': 3})),
@@ -42,6 +44,12 @@ S.eq('setting · an A58-era save that turned it on keeps her count of replies', 
 S.eq('setting · anything unreadable keeps its default', PI.prefs_of(U(petalPictures={'v': 2, 'expire': 'yes', 'after': 'x'})), DEF)
 S.eq('setting · an old steady key is let go', PI.prefs_of(U(petalPictures={'steady': True, 'expire': True})), DEF)
 S.eq('setting · the steady start is gone from the fork', (Path(PI.__file__).with_name('petal_steady.py')).exists(), False)
+S.eq('setting · a faded picture becomes her note by default (as before)', PI.prefs_of(None)['becomes'], 'note')
+S.eq('setting · …or nothing, when she says so', PI.prefs_of(U(petalPictures={'v': 2, 'becomes': 'nothing'}))['becomes'], 'nothing')
+S.eq('setting · …her word kept even on a save without v2 (a new key is only ever hers)',
+     PI.prefs_of(U(petalPictures={'becomes': 'nothing'}))['becomes'], 'nothing')
+S.eq('setting · …anything else keeps her note', [PI.prefs_of(U(petalPictures={'v': 2, 'becomes': b}))['becomes']
+                                                 for b in ('none', 'Nothing', None, 3, '')], ['note'] * 5)
 S.eq('setting · art: her cards and modes, words only, trimmed, capped',
      PI.prefs_of(U(petalPictures={'v': 2, 'pin_art': True, 'art_cards': [' petal-art ', '', 3, *[f'c{i}' for i in range(60)]],
                                   'art_modes': ['canvas', None]})),
@@ -113,15 +121,69 @@ S.eq('ids · the short form (image_url as a string) too', PI.stamp_ids(str_form,
 S.eq('ids · counted for her status', PI.status()['named'] >= 6 and PI.status()['ids'] == 'local', True)
 S.true('ids · never raises on odd shapes', PI.stamp_ids({'messages': [None, 3, {'content': [None, 'x']}]}, LOCAL) is not None)
 
-# ── 🖼️ her notes ──
-S.eq('notes · numbered lines map to their pictures', PI.parse('1. a lotus\n2. the moon', 2), (['a lotus', 'the moon'], False))
-S.eq('notes · one picture takes the whole answer (numbering let go)', PI.parse('1. a lotus on dark water', 1), (['a lotus on dark water'], False))
-S.eq('notes · a list that misses a picture is shared by all', PI.parse('a lotus and a moon', 2), (['a lotus and a moon'] * 2, True))
-S.eq('notes · thinking never kept', PI.parse('<think>hm</think>1. a lotus', 1)[0], ['a lotus'])
-S.eq('notes · nothing written, no note', PI.parse('  ', 1), ([], False))
-long = PI.parse('word ' * 200, 1)[0][0]
+# ── 🖼️ her notes: a note is never shared (A-PICS-b) ──
+S.eq('notes · numbered lines map to their pictures', PI.parse('1. a lotus\n2. the moon', 2), ['a lotus', 'the moon'])
+S.eq('notes · one picture takes the whole answer (numbering let go)', PI.parse('1. a lotus on dark water', 1), ['a lotus on dark water'])
+S.eq('notes · …a few lines about one picture, said together', PI.parse('a lotus\non dark water', 1), ['a lotus on dark water'])
+S.eq('notes · an answer about several pictures that is not numbered gives no note (never shared by all)',
+     PI.parse('a lotus and a moon', 2), [])
+S.eq('notes · a list that misses a picture gives none', PI.parse('1. a lotus\n3. a star', 3), [])
+S.eq('notes · a number said twice gives none', PI.parse('1. a lotus\n1. a moon\n2. a star', 2), [])
+S.eq('notes · a number past her pictures gives none', PI.parse('1. a lotus\n2. a moon\n3. a star', 2), [])
+S.eq('notes · a line before the numbered ones is let go', PI.parse('what I saw:\n**1.** a lotus\n2) a moon', 2), ['a lotus', 'a moon'])
+S.eq('notes · thinking never kept', PI.parse('<think>hm</think>1. a lotus', 1), ['a lotus'])
+S.eq('notes · nothing written, no note', (PI.parse('  ', 1), PI.parse(None, 2), PI.parse('1.', 1)), ([], [], []))
+long = PI.parse('word ' * 200, 1)[0]
 S.true('notes · a long note cut at a word', len(long) <= PI.NOTE_CHARS + 1 and long.endswith('…'), len(long))
 S.eq('notes · keyed by the picture itself', PI.notes_of({'petal_seen': {'notes': [{'n': 1, 'pic': 'abc', 'note': 'a lotus'}]}}), {'abc': 'a lotus'})
+OLD_SHARED = {'notes': [{'n': 1, 'pic': 'abc', 'note': 'a lotus and a moon'}, {'n': 2, 'pic': 'def', 'note': 'a lotus and a moon'}],
+              'at': 1, 'by': 'r', 'model': 'm', 'ms': 1, 'how': 'eyes', 'shared': True, 'words': 'shipped'}
+S.eq("notes · an older note shared by every picture is no one's note (kept on her message, never used)",
+     PI.notes_of({'petal_seen': OLD_SHARED}), {})
+S.eq('notes · where each note stands', [PI.seen_of({'petal_seen': OLD_SHARED}, 'abc'), PI.seen_of({}, 'abc'),
+                                         PI.seen_of({'petal_seen': {'v': 2, 'notes': [{'n': 1, 'pic': 'abc', 'note': 'x'}], 'missing': [2]}}, 'abc'),
+                                         PI.seen_of({'petal_seen': {'v': 2, 'notes': [{'n': 1, 'pic': 'abc', 'note': 'x'}], 'missing': [2]}}, 'def')],
+     ['shared', 'pending', 'hers', 'missing'])
+
+# ── 🖼️ one picture alone in its ask (A-PICS-b) ──
+A1, A2, A3, E1 = (turns.picture(s_, 32, 24) for s_ in (71, 72, 73, 74))
+asked = [{'role': 'system', 'content': 'card'},
+         {'role': 'user', 'content': [{'type': 'text', 'text': 'an earlier one'}, {'type': 'image_url', 'image_url': {'url': E1}}]},
+         {'role': 'assistant', 'content': 'seen'},
+         {'role': 'user', 'content': [{'type': 'text', 'text': 'three for you'},
+                                      *[{'type': 'image_url', 'image_url': {'url': u}, 'uuid': f'id{i}'} for i, u in enumerate((A1, A2, A3), 1)]]}]
+frozen_asked = copy.deepcopy(asked)
+S.eq('alone · her message as it was sent holds three', PI._sent_pictures(asked), 3)
+two = PI._alone(asked, 2, 3)
+S.eq('alone · picture 2 alone in her message, with its name, her words kept',
+     two[3]['content'], [{'type': 'text', 'text': 'three for you'}, {'type': 'image_url', 'image_url': {'url': A2}, 'uuid': 'id2'}])
+S.eq('alone · every other picture let go, in every message (all the words stay)',
+     (two[1]['content'], two[0], two[2]), ([{'type': 'text', 'text': 'an earlier one'}], asked[0], asked[2]))
+S.eq('alone · one picture in sight, nothing else', sum(1 for m in two for p_ in (m['content'] if isinstance(m['content'], list) else [])
+                                                      if p_.get('type') == 'image_url'), 1)
+S.eq('alone · the request she answered is never changed', asked, frozen_asked)
+S.eq('alone · each picture its own ask', [PI._picture_url(PI._alone(asked, k, 3)[3]['content'][1]) for k in (1, 2, 3)], [A1, A2, A3])
+S.eq("alone · her message not there as it was sent: no ask built", (PI._alone(asked, 1, 2), PI._alone(asked, 4, 3), PI._alone([], 1, 1)),
+     (None, None, None))
+S.eq('alone · her words, shipped', [n for n in ('ask', 'in place', 'alone') if PI.WORDS.words()[n][0].strip()], ['ask', 'in place', 'alone'])
+from open_webui.utils.petal_lounge import render  # noqa: E402
+one, _ = render(PI.WORDS.words()['alone'][0], {'user': 'her', 'pictures': '3', 'n': '2'}, PI.SLOTS)
+S.true('alone · the ask names which picture it is, and how many she shared', 'picture 2 of the 3' in one and '{{' not in one, one)
+
+# ── 🖼️ one picture's form, as the send makes it and the page shows it ──
+PF = dict(hand=None, newest=False, replies_after=1, note='a pink lotus', n=1, prefs=PI.prefs_of(None), pinned=False)
+S.eq('form · faded into her note: her in-place line', PI.picture_form(**PF)[:2], ('note', 'faded'))
+S.true('form · …the line carries her note', 'a pink lotus' in PI.picture_form(**PF)[2])
+S.eq('form · her eye off: nothing, even with a note of its own', PI.picture_form(**{**PF, 'hand': 'forget'}), ('none', 'forgot', ''))
+S.eq('form · a faded picture becomes nothing when she says so', PI.picture_form(**{**PF, 'prefs': {**PF['prefs'], 'becomes': 'nothing'}}),
+     ('none', 'faded', ''))
+S.eq('form · no note of its own: whole, waiting', PI.picture_form(**{**PF, 'note': None})[:2], ('whole', 'waiting'))
+real_line = PI.in_place
+PI.in_place = lambda note, n: ''
+try:
+    S.eq('form · her in-place words silenced: the picture keeps its place, said so', PI.picture_form(**PF), ('whole', 'silent', ''))
+finally:
+    PI.in_place = real_line
 
 # ── 🖼️ the pin ──
 S.eq('pin · none at first', PI.pinned('chat-a'), False)

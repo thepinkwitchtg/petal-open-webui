@@ -1,11 +1,13 @@
 """
-petal_held_core 🖐️ — what Petal held for a reply, the pure core (slice A59 · stdlib only, no OWUI imports).
+petal_held_core 🖐️ — what Petal held for a reply, the pure core (slice A59 · v2 A-PICS-b · stdlib only, no OWUI imports).
 
 her hands decide what Petal receives, reply by reply: a picture rides whole until Petal has replied to the message
-that carried it, then her own note of it stands in its place (when she chose fading, and the chat isn't pinned) ·
-any picture can be forgotten now or brought back · any message can be set aside (drafts forgotten, focus kept) and
-brought back · nothing is ever deleted, only what Petal receives changes. this file holds the rules, so OWUI (the
-send, the page's state) and the ledger (parity, training inputs) read one truth.
+that carried it, then it fades into what she chose (her setting `becomes`: her own note of it, the default, or nothing
+at all) when she chose fading and the chat isn't pinned · any picture can be forgotten now (nothing reaches Petal: no
+note, no line in its place) or brought back · any message can be set aside (drafts forgotten, focus kept) and brought
+back · nothing is ever deleted, only what Petal receives changes · a note is never shared: a picture is described by
+its own note or by none. this file holds the rules, so OWUI (the send, the page's state) and the ledger (parity,
+training inputs) read one truth.
 
 the shapes:
     the event, on the chat (`chat.petal_hands`, a list, append-only, written by the server alone)
@@ -13,9 +15,17 @@ the shapes:
         forget / bring_back with `pic` = one picture · without = the whole message (set aside / brought back)
         faded = the first reply that received a picture as her note (by auto) · pin / unpin = the chat's pin
     the stamp, on each reply (`message.petal_held`, written once at generation, never rewritten)
-        {v, at, pictures: [{msg, sha12, as: whole | note | none[, line]}], aside: [message ids], pinned}
+        v2 {v: 2, at, pictures: [{msg, sha12, as: whole | note | none, why[, line]}], aside: [message ids], pinned,
+            becomes: note | nothing}
         sha12 = the picture's id (sha256 of its stored url, the key her notes use) · `line` = sha12 of the exact
-        words that stood in its place (as note) · `none` = forgotten with no note to stand there (absent)
+        words that stood in its place (as note) · `none` = nothing at all reached Petal (forgotten, or faded while
+        her setting says a faded picture becomes nothing) · `why` = why it took that form (WHYS) · `becomes` = her
+        setting when the reply was made
+        v1 (A59, before A-PICS-b): no `why`, no `becomes` · a forgotten picture was sent as her note when one existed
+        (`note`), and a note could be one answer shared by every picture of a message (see notes_of)
+    her notes, on her message (`message.petal_seen`, written once by OWUI after the reply that answered it)
+        {notes: [{n, pic, note}], …} · v2 stamps carry `v: 2`, notes of their own only (a picture with none is named in
+        `missing`) · an older stamp with `shared: true` holds one answer given to every picture: no one's note
 
 for petal-ledger · one core, never copied — load it by path from the fork:
     import importlib.util, os
@@ -24,7 +34,8 @@ for petal-ledger · one core, never copied — load it by path from the fork:
     core = importlib.util.module_from_spec(spec); spec.loader.exec_module(core)
     core.parity(chosen_msg.get('petal_held'), rejected_msg.get('petal_held'))   # 'same' | 'held_mismatch' | None
     core.trains_by_default('held_mismatch')                                        # False: kept, flagged, left out
-    core.received(branch, held, notes_by_msg, line=…)                              # her input as she received it
+    core.received(branch, held, line=…)              # her input as she received it (notes read from the branch itself)
+    core.notes_of(message.get('petal_seen'))         # {picture: her own note} · a shared note is no one's
 
     self-test:  python3 backend/open_webui/utils/petal_held_core.py
 """
@@ -35,10 +46,14 @@ import hashlib
 import json
 from typing import Any, Callable, Iterable, Optional
 
-VERSION = 1
+VERSION = 2  # v2 (A-PICS-b): eye off = nothing · a faded picture becomes her note or nothing · a note is never shared
 FORMS = ('whole', 'note', 'none')
 DIDS = ('forget', 'bring_back', 'faded', 'pin', 'unpin')
 BY = ('lily', 'auto')
+BECOMES = ('note', 'nothing')  # what a faded picture becomes (her setting): her note (the default, as before) · nothing
+# why a picture took its form: her hand (forgot · back), the chat's pin, the message she's answering (newest), fading
+# off, still riding its replies, waiting for her note, faded, or her in-place words silenced (silent: it stays whole)
+WHYS = ('forgot', 'back', 'pinned', 'newest', 'off', 'riding', 'waiting', 'faded', 'silent')
 # the in-place line as shipped (utils/petal_seen.md `## in place`; her copy wins in OWUI, so a ledger that rebuilds
 # words passes her own line, or reads the exact words from her eyes and checks them against `line`)
 SHIPPED_LINE = '‹ a picture {user} shared here, as you saw it then: {note} ›'
@@ -89,12 +104,13 @@ def hands_of(events: Any) -> dict:
 
 # ── one picture's form for the next reply ───────────────────────────────────────────────────────────────────────────
 def form_of(*, hand: Optional[str], newest: bool, replies_after: int, has_note: bool, expire: bool, after: int,
-            pinned: bool) -> tuple[str, str]:
-    """(form, why) · her hand first (forget → her note, or nothing when no note exists · bring_back → whole), then the
-    chat's pin, then the newest message she sent (a picture rides until Petal has replied to it), then her setting:
-    fading on and `after` replies of Petal's past it → her note, once the note is written"""
+            pinned: bool, becomes: str = 'note') -> tuple[str, str]:
+    """(form, why) · her hand first (forget → nothing at all: no note, no line in its place · bring_back → whole),
+    then the chat's pin, then the newest message she sent (a picture rides until Petal has replied to it), then her
+    setting: fading on and `after` replies of Petal's past it → what a faded picture becomes: her note (once it is
+    written: whole and waiting until then) or nothing · `has_note`: a note of its own (notes_of: a shared one is none)"""
     if hand == 'forget':
-        return ('note', 'forgot') if has_note else ('none', 'forgot')
+        return 'none', 'forgot'  # v2: the eye off means nothing reaches her (v1 sent her note here when one existed)
     if hand == 'bring_back':
         return 'whole', 'back'
     if pinned:
@@ -105,27 +121,59 @@ def form_of(*, hand: Optional[str], newest: bool, replies_after: int, has_note: 
         return 'whole', 'off'
     if replies_after < max(1, int(after)):
         return 'whole', 'riding'
+    if becomes == 'nothing':
+        return 'none', 'faded'
     if not has_note:
         return 'whole', 'waiting'
     return 'note', 'faded'
 
 
+# ── her notes, on her message ───────────────────────────────────────────────────────────────────────────────────────
+def notes_of(seen: Any, shared: bool = False) -> dict:
+    """{picture's sha12: her note of it} from a message's `petal_seen` · notes of their own only: an answer written
+    before v2 that wasn't one numbered line per picture was given to every picture of its message (`shared: true`), so
+    it is no one's note (kept on the message, never used, never deleted) · `shared=True` returns it too: a v1 reply
+    really received it, and the ledger rebuilding that input needs the very words"""
+    if not isinstance(seen, dict) or (seen.get('shared') is True and not shared):
+        return {}
+    out = {}
+    for n in seen.get('notes') or []:
+        if isinstance(n, dict) and isinstance(n.get('pic'), str) and isinstance(n.get('note'), str) and n['note'].strip():
+            out[n['pic']] = n['note']
+    return out
+
+
+def shared_note(seen: Any) -> Optional[str]:
+    """the one answer an older stamp gave to every picture of its message (`shared: true`) · None when it has none"""
+    if not isinstance(seen, dict) or seen.get('shared') is not True:
+        return None
+    for n in seen.get('notes') or []:
+        if isinstance(n, dict) and isinstance(n.get('note'), str) and n['note'].strip():
+            return n['note']
+    return None
+
+
 # ── the stamp ───────────────────────────────────────────────────────────────────────────────────────────────────────
-def stamp(pictures: Iterable[dict], aside: Iterable[str], pinned: bool, at: float) -> dict:
-    """the reply's stamp, at generation (OWUI writes it once on the reply it answers)"""
+def stamp(pictures: Iterable[dict], aside: Iterable[str], pinned: bool, at: float, becomes: str = 'note') -> dict:
+    """the reply's stamp, at generation (OWUI writes it once on the reply it answers) · v2: each picture says why it
+    took its form, and the stamp names what a faded picture became (her setting then)"""
     rows = []
     for p in pictures:
         row = {'msg': str(p['msg']), 'sha12': str(p['sha12']), 'as': p['as'] if p.get('as') in FORMS else 'whole'}
+        if p.get('why') in WHYS:
+            row['why'] = p['why']
         if row['as'] == 'note' and p.get('line'):
             row['line'] = str(p['line'])
         rows.append(row)
     return {'v': VERSION, 'at': round(float(at), 3), 'pictures': rows, 'aside': sorted({str(m) for m in aside if m}),
-            'pinned': bool(pinned)}
+            'pinned': bool(pinned), 'becomes': becomes if becomes in BECOMES else 'note'}
 
 
 def core(held: Any) -> Optional[dict]:
     """what two replies must share to be compared: the same pictures in the same form, the same messages set aside
-    (time, the pin and the in-place words left out) · None for a reply that holds no stamp"""
+    (time, the pin, the in-place words, why and her setting left out: only what was really sent) · v1 and v2 stamps
+    compare as they are (a v1 forgotten picture sent her note, a v2 one sends nothing: they did differ) · None for a
+    reply that holds no stamp"""
     if not isinstance(held, dict):
         return None
     pics = sorted(
@@ -194,19 +242,27 @@ def received(branch: list, held: Any, notes_by_msg: Optional[dict] = None,
              line: Optional[Callable[[str, int, str], str]] = None, answering: Optional[str] = None) -> tuple[list, dict]:
     """the reply's input rebuilt from the stored branch (oldest first, up to the message it answered) and its stamp:
     messages set aside are absent (never the one it answered), a picture held as her note becomes the in-place line,
-    a whole picture stays a picture, a forgotten one with no note is absent · → (messages, report) · report names
-    {pictures, notes, absent, aside, line_checked, line_mismatch, unknown}: a note missing from `notes_by_msg` or
-    words that don't match the stamp's `line` are counted, never guessed (a ledger holds such an example back)"""
+    a whole picture stays a picture, a picture held as `none` is absent (nothing at all reached her) · → (messages,
+    report) · report names {pictures, notes, absent, aside, line_checked, line_mismatch, unknown, shared}: a note
+    missing from her notes or words that don't match the stamp's `line` are counted, never guessed (a ledger holds
+    such an example back) · `notes_by_msg` None: each message's own `petal_seen` is read (notes_of: a v2 stamp's notes
+    of their own; a v1 reply really received a shared note, so a v1 stamp reads it too) · `shared` counts the notes a
+    v1 reply received from one answer shared by every picture of a message (true to what was sent, not that
+    picture's own: flag it, never cut it)"""
+    own_notes = notes_by_msg is None
     notes_by_msg = notes_by_msg or {}
     line = line or (lambda note, n, msg_id: default_line(note, n))
-    report = {'pictures': 0, 'notes': 0, 'absent': 0, 'aside': 0, 'line_checked': 0, 'line_mismatch': 0, 'unknown': 0}
+    report = {'pictures': 0, 'notes': 0, 'absent': 0, 'aside': 0, 'line_checked': 0, 'line_mismatch': 0, 'unknown': 0,
+              'shared': 0}
     forms = {}
     aside = set()
+    v1 = True
     if isinstance(held, dict):
         for p in held.get('pictures') or []:
             if isinstance(p, dict):
                 forms[(str(p.get('msg')), str(p.get('sha12')))] = p
         aside = {str(m) for m in held.get('aside') or []}
+        v1 = not (isinstance(held.get('v'), int) and held['v'] >= 2)
     last_user = answering or next((m.get('id') for m in reversed(branch) if isinstance(m, dict) and m.get('role') == 'user'), None)
     out = []
     for m in branch:
@@ -233,10 +289,14 @@ def received(branch: list, held: Any, notes_by_msg: Optional[dict] = None,
                 report['pictures'] += 1
                 parts.append({'type': 'image_url', 'image_url': {'url': f['url']}})
             elif form == 'note':
-                note = (notes_by_msg.get(mid) or {}).get(key[1])
+                seen = m.get('petal_seen') if isinstance(m.get('petal_seen'), dict) else None
+                mine = notes_of(seen, shared=v1) if own_notes else (notes_by_msg.get(mid) or {})
+                note = mine.get(key[1])
                 if not note:
                     report['unknown'] += 1
                     continue
+                if seen and seen.get('shared') is True:
+                    report['shared'] += 1
                 words = line(note, n, mid)
                 if p.get('line'):
                     report['line_checked'] += 1
@@ -273,6 +333,13 @@ def _selftest() -> int:
           'no note yet: whole')
     check(form_of(hand='forget', newest=True, replies_after=0, has_note=False, expire=False, after=1, pinned=True) == ('none', 'forgot'),
           'her forget wins over everything')
+    check(form_of(hand='forget', newest=False, replies_after=3, has_note=True, expire=True, after=1, pinned=False) == ('none', 'forgot'),
+          'eye off: nothing reaches her, even with a note of its own')
+    check(form_of(hand=None, newest=False, replies_after=1, has_note=False, expire=True, after=1, pinned=False,
+                  becomes='nothing') == ('none', 'faded'), 'faded into nothing (her setting): no note needed')
+    old = {'notes': [{'n': 1, 'pic': 'a', 'note': 'both'}, {'n': 2, 'pic': 'b', 'note': 'both'}], 'shared': True}
+    check(notes_of(old) == {} and notes_of(old, shared=True) == {'a': 'both', 'b': 'both'} and shared_note(old) == 'both',
+          'a shared note is no one\'s (kept, read back only for a v1 rebuild)')
     s1 = stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'note', 'line': 'x'}], ['u2'], False, 10)
     s2 = stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'note'}], ['u2'], True, 99)
     s3 = stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'whole'}], ['u2'], False, 10)
@@ -292,6 +359,13 @@ def _selftest() -> int:
     check([m['role'] for m in msgs] == ['user', 'assistant', 'assistant', 'user'], 'set-aside messages are absent')
     check(msgs[0]['content'][1] == {'type': 'text', 'text': default_line('a rose', 1)}, 'her note stands in the picture')
     check(rep['line_checked'] == 1 and rep['line_mismatch'] == 0 and rep['aside'] == 1, 'the words match the stamp')
+    seen_b = [{**branch[0], 'petal_seen': {'notes': [{'n': 1, 'pic': sha12('f1'), 'note': 'a rose'}], 'shared': True}}, *branch[1:]]
+    v1 = {**held, 'v': 1}
+    msgs, rep = received(seen_b, v1)
+    check(msgs[0]['content'][1]['text'] == default_line('a rose', 1) and rep['shared'] == 1,
+          'a v1 reply rebuilt with the shared note it really received, counted as shared')
+    msgs, rep = received(seen_b, held)
+    check(rep['unknown'] == 1 and rep['notes'] == 0, 'a v2 stamp never reads a shared note')
     print(f'✓ petal_held_core · {ok} checks')
     return 0
 

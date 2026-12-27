@@ -1,4 +1,4 @@
-"""🧪 api · her hands (A59): what Petal holds, seen and chosen by her, reply by reply
+"""🧪 api · her hands (A59 · A-PICS-b: eye off = nothing): what Petal holds, seen and chosen by her, reply by reply
 
 a sitting with two pictures, her words between them. a stand-in model counts what each reply received (pictures
 whole, her notes standing in their place, messages present), and each reply's stamp (`petal_held`) must say exactly
@@ -96,7 +96,8 @@ cw = T.chat_for(A, CARD, 'hands · words only')
 w = T.turn_full(A, CARD, cw, None, 'only words today [[single]]')
 hw = held_of(cw, w['reply'])
 S.eq('stamp · every reply says what it held, even when it held words alone', (hw or {}).get('pictures'), [])
-S.eq('stamp · its shape', sorted(hw or {}), ['aside', 'at', 'pictures', 'pinned', 'v'])
+S.eq('stamp · its shape (v2: what a faded picture became, her setting then)', sorted(hw or {}),
+     ['aside', 'at', 'becomes', 'pictures', 'pinned', 'v'])
 S.true('stamp · dated when the reply was made', abs((hw or {}).get('at', 0) - time.time()) < 60, hw)
 
 # ── a sitting: two pictures, her words between ──
@@ -106,9 +107,9 @@ cid = T.chat_for(A, CARD, 'hands · a sitting')
 t = {}
 t[1] = T.turn_full(A, CARD, cid, None, 'a lotus for you [[single]]', (P1,))
 S.eq('turn 1 · the picture she just sent rides whole', (received(t[1]['body'])['pictures'], received(t[1]['body'])['notes']), (1, 0))
-S.eq('turn 1 · its stamp says so', held_of(cid, t[1]['reply']),
-     {'v': 1, 'at': held_of(cid, t[1]['reply'])['at'], 'pictures': [{'msg': t[1]['user'], 'sha12': S1, 'as': 'whole'}], 'aside': [],
-      'pinned': False})
+S.eq('turn 1 · its stamp says so, and why', held_of(cid, t[1]['reply']),
+     {'v': 2, 'at': held_of(cid, t[1]['reply'])['at'], 'pictures': [{'msg': t[1]['user'], 'sha12': S1, 'as': 'whole', 'why': 'newest'}],
+      'aside': [], 'pinned': False, 'becomes': 'note'})
 S.true('turn 1 · her note of it is written after her reply', wait_note(cid, t[1]['user']))
 st1 = state(cid)
 S.eq('state · after her reply the lotus rests as her note (the next turn receives it so)',
@@ -136,11 +137,13 @@ S.true('turn 3 · her note of the moon is written', wait_note(cid, t[3]['user'])
 # ── her hands: forget now ──
 f = tap(cid, t[3]['user'], 'forget', S2)
 S.eq('forget · her tap answers with the chat as Petal will now receive it', f.status, 200)
-S.eq('forget · the moon rests as her note, forgotten', [(p['as'], p['why']) for p in (f.json or {}).get('messages', {}).get(t[3]['user'], {}).get('pictures', [])],
-     [('note', 'forgot')])
+S.eq('forget · the moon: nothing reaches her (eye off = nothing, A-PICS-b)',
+     [(p['as'], p['why']) for p in (f.json or {}).get('messages', {}).get(t[3]['user'], {}).get('pictures', [])], [('none', 'forgot')])
 t[4] = T.turn_full(A, CARD, cid, t[3]['reply'], 'only words now [[single]]')
 r4 = received(t[4]['body'])
-S.eq('turn 4 · both pictures reach her as her notes', (r4['pictures'], r4['notes']), (0, 2))
+S.eq('turn 4 · the lotus as her note, the moon nothing at all (no picture, no note, no line)', (r4['pictures'], r4['notes']), (0, 1))
+S.true("turn 4 · …the moon's note is nowhere in what she received",
+       not any(NOTE in l for l in r4['lines'][1:]) and len(r4['lines']) == 1, r4['lines'])
 
 # ── bring back ──
 b = tap(cid, t[1]['user'], 'bring_back', S1)
@@ -148,7 +151,7 @@ S.eq('bring back · the lotus whole again, whatever fading says', [(p['as'], p['
      [('whole', 'back')])
 t[5] = T.turn_full(A, CARD, cid, t[4]['reply'], 'the lotus again [[single]]')
 r5 = received(t[5]['body'])
-S.eq('turn 5 · the lotus whole, the moon her note', (r5['pictures'], r5['notes']), (1, 1))
+S.eq('turn 5 · the lotus whole, the moon still nothing', (r5['pictures'], r5['notes']), (1, 0))
 S.eq('turn 5 · the lotus is the very picture she sent (its bytes)', [p['image_url']['url'] for m in t[5]['body']['messages']
                                                                     if isinstance(m.get('content'), list) for p in m['content']
                                                                     if p.get('type') == 'image_url'], [P1])
@@ -172,8 +175,8 @@ first = {}
 for i in (1, 2, 3, 4, 5, 6, 7):
     first[i] = held_of(cid, t[i]['reply'])
 want = {1: [(t[1]['user'], 'whole')], 2: [(t[1]['user'], 'note')], 3: [(t[1]['user'], 'note'), (t[3]['user'], 'whole')],
-        4: [(t[1]['user'], 'note'), (t[3]['user'], 'note')], 5: [(t[1]['user'], 'whole'), (t[3]['user'], 'note')],
-        6: [(t[1]['user'], 'whole'), (t[3]['user'], 'note')], 7: [(t[1]['user'], 'whole'), (t[3]['user'], 'note')]}
+        4: [(t[1]['user'], 'note'), (t[3]['user'], 'none')], 5: [(t[1]['user'], 'whole'), (t[3]['user'], 'none')],
+        6: [(t[1]['user'], 'whole'), (t[3]['user'], 'none')], 7: [(t[1]['user'], 'whole'), (t[3]['user'], 'none')]}
 S.eq('stamps · each reply says exactly what it received', {i: [(p['msg'], p['as']) for p in (first[i] or {}).get('pictures', [])] for i in first},
      want)
 S.eq('stamps · …and its counts match what the stand-in model counted',
@@ -199,7 +202,7 @@ S.eq('events · eleven, nothing rewritten', len(ev), 11)
 # ── what she holds now (the heart's quiet count) ──
 st = state(cid)
 S.eq('holds · messages · pictures whole · her notes · set aside',
-     {k: st.get('holds', {}).get(k) for k in ('messages', 'pictures', 'notes', 'aside')}, {'messages': 14, 'pictures': 1, 'notes': 1, 'aside': 0})
+     {k: st.get('holds', {}).get(k) for k in ('messages', 'pictures', 'notes', 'aside')}, {'messages': 14, 'pictures': 1, 'notes': 0, 'aside': 0})
 S.true('holds · and roughly how many tokens', (st.get('holds') or {}).get('tokens', 0) > 50, st.get('holds'))
 S.eq('holds · the events counted', st.get('events'), 11)
 S.true('holds · numbers and her own notes only: no word of a message', 'tell me more' not in json.dumps(st) and 'garden wakes' not in json.dumps(st))
@@ -235,9 +238,9 @@ t[8] = T.turn_full(A, CARD, cid, t[7]['reply'], 'a star for the session [[single
 wait_note(cid, t[8]['user'])
 t[9] = T.turn_full(A, CARD, cid, t[8]['reply'], 'stay with it [[single]]')
 h9 = held_of(cid, t[9]['reply'])
-S.eq('pin · after her reply the star stays whole (pinned), the lotus whole, the moon still forgotten',
-     ([(p_['sha12'], p_['as']) for p_ in (h9 or {}).get('pictures', [])], (h9 or {}).get('pinned')), ([(S1, 'whole'), (S2, 'note'), (S3, 'whole')], True))
-S.eq('pin · what the model received', (received(t[9]['body'])['pictures'], received(t[9]['body'])['notes']), (2, 1))
+S.eq('pin · after her reply the star stays whole (pinned), the lotus whole, the moon still forgotten (nothing)',
+     ([(p_['sha12'], p_['as']) for p_ in (h9 or {}).get('pictures', [])], (h9 or {}).get('pinned')), ([(S1, 'whole'), (S2, 'none'), (S3, 'whole')], True))
+S.eq('pin · what the model received', (received(t[9]['body'])['pictures'], received(t[9]['body'])['notes']), (2, 0))
 # ── siblings: one frame only when they held the same things ──
 um9 = messages(cid).get(t[9]['user'])
 sib_a = T.turn_full(A, CARD, cid, None, '', um=um9)
@@ -266,10 +269,10 @@ while mid:
 notes = {k: {n['pic']: n['note'] for n in (m.get('petal_seen') or {}).get('notes') or []} for k, m in hist.items() if m.get('petal_seen')}
 rebuilt, rep = L.received(branch, held_of(cid, t[5]['reply']), notes, line=lambda note, n, m: r5['lines'][0] if note == NOTE else '',
                           answering=t[5]['user'])
-S.eq('rebuilt · turn 5 as she received it: the lotus whole, the moon her note, every word in place',
+S.eq('rebuilt · turn 5 as she received it: the lotus whole, the moon nothing, every word in place',
      ([sum(1 for p_ in (x['content'] if isinstance(x['content'], list) else []) if p_.get('type') == 'image_url') for x in rebuilt],
       rep['notes'], rep['line_mismatch'], rep['unknown']),
-     ([1, 0, 0, 0, 0, 0, 0, 0, 0], 1, 0, 0))
+     ([1, 0, 0, 0, 0, 0, 0, 0, 0], 0, 0, 0))
 S.eq('rebuilt · …and as many messages as reached the model', len(rebuilt), received(t[5]['body'])['messages'])
 
 # ── 🎨 an art chat may start pinned (her setting, off by default) ──

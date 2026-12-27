@@ -1,10 +1,12 @@
-"""🧪 page · her hands (A59): the eye on her picture (forget now · bring back, no confirm, the mark and her note), the
-eye on any message (set aside · brought back, the quiet mark), the key e on a focused message (desktop), the count of
-what she holds near the heart, a reply sent from her page (streamed) stamped with what it held, her settings' art pin
+"""🧪 page · her hands (A59 · A-PICS-b): the eye on her picture (forget now: nothing reaches her · bring back, no
+confirm), the mark on every picture (what Petal receives right now) and her note on a tap, the eye on any message
+(set aside · brought back, the quiet mark), the key e on a focused message (desktop), the count of what she holds
+near the heart, a reply sent from her page (streamed) stamped with what it held, her settings' art pin
 
 desktop and phone: a saved chat holding her picture, Petal's reply and her note of it, then her words and a reply ·
-the picture rests as her note after Petal's reply · one tap brings it back whole, the same tap forgets it again ·
-a message's eye sets it aside (its box quiet, one small mark), the same eye brings it back · nothing is ever deleted"""
+the picture rests as her note after Petal's reply · one tap brings it back whole, the same tap forgets it again
+(nothing reaches her) · a message's eye sets it aside (its box quiet, one small mark), the same eye brings it back ·
+nothing is ever deleted"""
 
 import asyncio
 import json
@@ -77,29 +79,30 @@ async def eye_on_her_picture(p):
     await open_chat(p, c['cid'])
     await p.until(f"{picture_as(c['u1'])} === 'note'", 20, what='her picture resting as her note after Petal replied')
     mark = await p.js(f"document.querySelector('#message-{c['u1']} [data-petal-picture-mark]')?.textContent.trim()")
-    assert mark == 'resting as her note', mark
+    assert mark == 'her note', mark
     # the resting picture is quieter: read once its 0.2 s fade has begun (a read at the flip's first frame still says 1)
     await p.until(f"getComputedStyle(document.querySelector('#message-{c['u1']} img')).opacity !== '1'", 3,
                   what='the resting picture is quieter')
     eye = f"#message-{c['u1']} [data-petal-picture-eye]"
     await tap(p, eye)
     await p.until(f"{picture_as(c['u1'])} === 'whole'", 10, what='brought back whole')
-    assert not await p.p.query_selector(f"#message-{c['u1']} [data-petal-picture-mark]"), 'a whole picture wears no mark'
+    whole = await p.js(f"document.querySelector('#message-{c['u1']} [data-petal-picture-mark]')?.textContent.trim()")
+    assert whole == 'whole', f'a whole picture says so: {whole!r}'
     st = call('GET', f"/api/v1/petal/hands/chat/{c['cid']}")
     assert [(x['as'], x['why']) for x in st['messages'][c['u1']]['pictures']] == [('whole', 'back')], st['messages']
     await tap(p, eye)
-    await p.until(f"{picture_as(c['u1'])} === 'note'", 10, what='forgotten again (the same tap)')
+    await p.until(f"{picture_as(c['u1'])} === 'none'", 10, what='forgotten again (the same tap): nothing reaches her')
     mark2 = await p.js(f"document.querySelector('#message-{c['u1']} [data-petal-picture-mark]')?.textContent.trim()")
-    assert mark2 == 'forgotten · resting as her note', mark2
+    assert mark2 == 'nothing', mark2
     ev = [e['did'] for e in ((call('GET', f"/api/v1/chats/{c['cid']}") or {}).get('chat') or {}).get('petal_hands') or []]
     assert ev[-2:] == ['bring_back', 'forget'], ev
     assert len((history(c['cid']).get(c['u1']) or {}).get('files') or []) == 1, 'her chat keeps the picture'
-    tip = ''
-    if p.device == 'desktop':  # her note, on hover of the mark
-        await p.p.hover(f"#message-{c['u1']} [data-petal-picture-mark]")
-        tip = await p.until("(() => { const t = [...document.querySelectorAll('[data-tippy-root]')].map((x) => x.textContent).join(' ');"
-                            f" return t.includes('{NOTE}') && t }})()", 5, what='her note on hover')
-    return f"{mark} → whole → {mark2}" + (' · her note on hover' if tip else '')
+    await tap(p, f"#message-{c['u1']} [data-petal-picture-mark]")  # her note, on a tap of the mark (never sent now)
+    told = await p.until(f"(() => {{ const t = document.querySelector('#message-{c['u1']} [data-petal-picture-tell]')?.textContent ?? '';"
+                         f" return t.includes('{NOTE}') && t.includes('its eye is off') && t }})()", 5, what='her note on a tap')
+    await tap(p, f"#message-{c['u1']} [data-petal-picture-mark]")
+    await p.until(f"!document.querySelector('#message-{c['u1']} [data-petal-picture-tell]')", 5, what='the same tap closes it')
+    return f"{mark} → {whole} → {mark2} · a tap: {' '.join(told.split())[:60]}"
 
 
 async def eye_on_a_message(p):

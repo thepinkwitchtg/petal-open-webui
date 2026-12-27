@@ -1,7 +1,9 @@
-"""🧪 py · her hands (A59): what Petal holds, reply by reply · the held core (forms, events, stamps, parity, her input
-rebuilt as she received it), what one request receives (pictures fading after her reply, her hands on pictures and
-messages, a message set aside), an art chat's start, a pick's frame with what she held, the door's away word, hush's
-small store · pure pieces on stand-ins, no server"""
+"""🧪 py · her hands (A59 · A-PICS-b): what Petal holds, reply by reply · the held core v2 (forms: eye off = nothing, a
+faded picture becomes her note or nothing · her own notes, never a shared one · events, stamps with why, parity, her
+input rebuilt as she received it, a v1 reply's shared note counted), what one request receives (pictures fading after
+her reply, her hands on pictures and messages, a message set aside, an older shared note ignored), an art chat's
+start, a pick's frame with what she held, the door's away word, hush's small store · pure pieces on stand-ins, no
+server"""
 
 import asyncio
 import importlib.util
@@ -29,7 +31,8 @@ spec = importlib.util.spec_from_file_location('petal_held_core_by_path', CORE)
 L = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(L)  # the ledger's way in: by path, stdlib only, never copied
 S.eq('core · loads by path with the standard library alone (the ledger reads this very file)',
-     (L.VERSION, L.FORMS, L.DIDS, L.BY), (1, ('whole', 'note', 'none'), ('forget', 'bring_back', 'faded', 'pin', 'unpin'), ('lily', 'auto')))
+     (L.VERSION, L.FORMS, L.DIDS, L.BY, L.BECOMES), (2, ('whole', 'note', 'none'), ('forget', 'bring_back', 'faded', 'pin', 'unpin'),
+                                                     ('lily', 'auto'), ('note', 'nothing')))
 S.true('core · imports nothing of OWUI', 'open_webui' not in ''.join(l for l in CORE.read_text().splitlines() if l.startswith(('import', 'from'))))
 md = (FORK / 'backend/open_webui/utils/petal_seen.md').read_text()
 shipped = md.split('\n## in place\n', 1)[1].strip().splitlines()[0]  # the section itself, past the comment's guide
@@ -60,18 +63,33 @@ for label, kw, want in [
     ('…then her note', {'after': 3, 'replies_after': 3}, ('note', 'faded')),
     ('fading off: whole', {'expire': False}, ('whole', 'off')),
     ('a pinned chat: whole', {'pinned': True}, ('whole', 'pinned')),
-    ('her forget: her note now, even on the picture she just sent', {'hand': 'forget', 'newest': True}, ('note', 'forgot')),
-    ('her forget with no note to stand there: absent', {'hand': 'forget', 'has_note': False}, ('none', 'forgot')),
-    ('her forget wins over a pin', {'hand': 'forget', 'pinned': True}, ('note', 'forgot')),
+    ('her eye off: nothing reaches her, even the picture she just sent', {'hand': 'forget', 'newest': True}, ('none', 'forgot')),
+    ('her eye off: nothing, even with a note of its own (v2: no note, no line)', {'hand': 'forget'}, ('none', 'forgot')),
+    ('her eye off with no note: nothing', {'hand': 'forget', 'has_note': False}, ('none', 'forgot')),
+    ('her eye off wins over a pin', {'hand': 'forget', 'pinned': True}, ('none', 'forgot')),
     ('her bring-back: whole, whatever fading says', {'hand': 'bring_back'}, ('whole', 'back')),
+    ('a faded picture becomes nothing, when she says so', {'becomes': 'nothing'}, ('none', 'faded')),
+    ('…with no note needed', {'becomes': 'nothing', 'has_note': False}, ('none', 'faded')),
+    ('…and only once faded: still riding, whole', {'becomes': 'nothing', 'after': 3, 'replies_after': 2}, ('whole', 'riding')),
+    ('…never the picture she just sent', {'becomes': 'nothing', 'newest': True, 'replies_after': 0}, ('whole', 'newest')),
+    ('…never in a pinned chat', {'becomes': 'nothing', 'pinned': True}, ('whole', 'pinned')),
+    ('…brought back stays whole', {'becomes': 'nothing', 'hand': 'bring_back'}, ('whole', 'back')),
+    ('a word it doesn\'t know reads as her note', {'becomes': 'sideways'}, ('note', 'faded')),
 ]:
     S.eq(f'form · {label}', H.form_of(**{**F, **kw}), want)
 
 s1 = H.stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'note', 'line': 'l1'}, {'msg': 'u3', 'sha12': 'ccc', 'as': 'whole', 'line': 'x'}],
              ['u2', 'u2', '', 'r1'], False, 10.98765)
-S.eq('stamp · its shape: pictures in order, a line only for a note, the aside sorted once, the time to the ms', s1,
-     {'v': 1, 'at': 10.988, 'pictures': [{'msg': 'u1', 'sha12': 'aaa', 'as': 'note', 'line': 'l1'},
-                                         {'msg': 'u3', 'sha12': 'ccc', 'as': 'whole'}], 'aside': ['r1', 'u2'], 'pinned': False})
+S.eq('stamp · its shape (v2): pictures in order, a line only for a note, the aside sorted once, the time to the ms, her fade', s1,
+     {'v': 2, 'at': 10.988, 'pictures': [{'msg': 'u1', 'sha12': 'aaa', 'as': 'note', 'line': 'l1'},
+                                         {'msg': 'u3', 'sha12': 'ccc', 'as': 'whole'}], 'aside': ['r1', 'u2'], 'pinned': False,
+      'becomes': 'note'})
+S.eq('stamp · each picture says why (a reason it knows), and what a faded picture became then',
+     H.stamp([{'msg': 'u', 'sha12': 's', 'as': 'none', 'why': 'faded'}, {'msg': 'u', 'sha12': 't', 'as': 'none', 'why': 'mystery'}],
+             [], False, 1, becomes='nothing'),
+     {'v': 2, 'at': 1.0, 'pictures': [{'msg': 'u', 'sha12': 's', 'as': 'none', 'why': 'faded'}, {'msg': 'u', 'sha12': 't', 'as': 'none'}],
+      'aside': [], 'pinned': False, 'becomes': 'nothing'})
+S.eq("stamp · a fade it doesn't know reads as her note", H.stamp([], [], False, 1, becomes='gone')['becomes'], 'note')
 S.eq("stamp · a form it doesn't know reads whole", H.stamp([{'msg': 'u', 'sha12': 's', 'as': 'blurred'}], [], True, 1)['pictures'][0]['as'],
      'whole')
 s2 = H.stamp([{'msg': 'u3', 'sha12': 'ccc', 'as': 'whole'}, {'msg': 'u1', 'sha12': 'aaa', 'as': 'note'}], ['r1', 'u2'], True, 99)
@@ -79,6 +97,12 @@ s3 = H.stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'whole'}, {'msg': 'u3', 'sha12
 s4 = H.stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'note'}, {'msg': 'u3', 'sha12': 'ccc', 'as': 'whole'}], ['r1'], False, 10)
 s5 = H.stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'note'}], ['r1', 'u2'], False, 10)
 S.eq('parity · the same things held (time, the pin, the words and the order left out)', L.parity(s1, s2), 'same')
+S.eq('parity · why and her fade setting left out too: only what was really sent',
+     L.parity(H.stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'none', 'why': 'forgot'}], [], False, 1, becomes='note'),
+              H.stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'none', 'why': 'faded'}], [], False, 1, becomes='nothing')), 'same')
+v1_note = {'v': 1, 'at': 1, 'pictures': [{'msg': 'u1', 'sha12': 'aaa', 'as': 'note', 'line': 'l1'}], 'aside': [], 'pinned': False}
+S.eq('parity · a v1 forgotten picture sent her note, a v2 one sends nothing: they did differ',
+     L.parity(v1_note, H.stamp([{'msg': 'u1', 'sha12': 'aaa', 'as': 'none', 'why': 'forgot'}], [], False, 1)), 'held_mismatch')
 S.eq('parity · a picture held in another form', L.parity(s1, s3), 'held_mismatch')
 S.eq('parity · another set of messages set aside', L.parity(s1, s4), 'held_mismatch')
 S.eq('parity · a picture one held and the other never saw', L.parity(s1, s5), 'held_mismatch')
@@ -160,11 +184,37 @@ S.eq('waiting · a note of another picture is no note of this one', forms(PI.app
 forget3 = [H.event('m3', 'forget', pic=p3, at=1)]
 c = conv()
 got = PI.apply(c, H.hands_of(forget3), NOTES, PREFS, False, 'm3')
-S.eq('forget · even the picture she just sent, when she says so', forms(got)[2], ('m3', 'note', 'forgot'))
+S.eq('eye off · even the picture she just sent, when she says so: nothing', forms(got)[2], ('m3', 'none', 'forgot'))
+S.eq('eye off · nothing at all reaches her: no picture, no note, no line in its place, her words stay', c[5]['content'],
+     [{'type': 'text', 'text': 'and a star'}])
+S.true('eye off · …its note is nowhere in what she receives', 'a white star' not in json.dumps(c), c)
 c = conv()
 got = PI.apply(c, H.hands_of(forget3), {k: v for k, v in NOTES.items() if k != 'm3'}, PREFS, False, 'm3')
-S.eq('forget · no note to stand there: absent, her words stay', (forms(got)[2], c[5]['content']),
+S.eq('eye off · no note either: the same nothing, her words stay', (forms(got)[2], c[5]['content']),
      (('m3', 'none', 'forgot'), [{'type': 'text', 'text': 'and a star'}]))
+forget1 = [H.event('m1', 'forget', pic=p1, at=1)]
+c = conv()
+got = PI.apply(c, H.hands_of(forget1), NOTES, PREFS, False, 'm3')
+S.eq('eye off · an older picture with her note: nothing, never her note', (forms(got)[0], c[1]['content'], got['counts']),
+     (('m1', 'none', 'forgot'), [{'type': 'text', 'text': 'a lotus'}], {'whole': 1, 'note': 1, 'none': 1, 'waiting': 0}))
+S.eq('eye off · her eyes are told of the note that still stood (the moon), never of the forgotten one',
+     [(i, n) for i, n, _ in got['parts']], [(3, 1)])
+NOTHING = {**PREFS, 'becomes': 'nothing'}
+c = conv()
+got = PI.apply(c, NONE, NOTES, NOTHING, False, 'm3')
+S.eq('becomes nothing · after her reply the lotus and the moon leave nothing, the star she just sent rides whole', forms(got),
+     [('m1', 'none', 'faded'), ('m2', 'none', 'faded'), ('m3', 'whole', 'newest')])
+S.eq('becomes nothing · her words stay, nothing stands where the pictures were', [c[1]['content'], c[3]['content']],
+     [[{'type': 'text', 'text': 'a lotus'}], [{'type': 'text', 'text': 'a moon'}]])
+S.eq('becomes nothing · no note needed (none written yet)', forms(PI.apply(conv(), NONE, {}, NOTHING, False, 'm3'))[:2],
+     [('m1', 'none', 'faded'), ('m2', 'none', 'faded')])
+S.eq('becomes nothing · counted, no line for her eyes', (got['counts'], got['parts']), ({'whole': 1, 'note': 0, 'none': 2, 'waiting': 0}, []))
+SHARED_MSG = {'m1': PI.notes_of({'petal_seen': {'notes': [{'n': 1, 'pic': p1, 'note': 'a lotus and a moon, together'}], 'shared': True}})}
+c = conv()
+got = PI.apply(c, NONE, {**NOTES, **SHARED_MSG}, PREFS, False, 'm3')
+S.eq('shared · an older note shared by every picture is no note: the lotus stays whole, waiting (never that note)',
+     forms(got)[0], ('m1', 'whole', 'waiting'))
+S.true('shared · …its words reach her nowhere', 'together' not in json.dumps(c), c)
 back1 = [H.event('m1', 'forget', pic=p1, at=1), H.event('m1', 'bring_back', pic=p1, at=2)]
 c = conv()
 S.eq('bring back · whole again, whatever fading says (the last word wins)', forms(PI.apply(c, H.hands_of(back1), NOTES, PREFS, False, 'm3'))[0],
@@ -190,18 +240,36 @@ real_line = PI.in_place
 PI.in_place = lambda note, n: ''
 try:
     c = conv()
-    S.eq('her copy silenced the line · a fade keeps the picture, a forget lets it go',
-         [e['as'] for e in PI.apply(c, H.hands_of(forget3), NOTES, PREFS, False, 'm3')['pictures']], ['whole', 'whole', 'none'])
+    S.eq('her copy silenced the line · a fade keeps the picture (said so), a forget lets it go',
+         [(e['as'], e['why']) for e in PI.apply(c, H.hands_of(forget3), NOTES, PREFS, False, 'm3')['pictures']],
+         [('whole', 'silent'), ('whole', 'silent'), ('none', 'forgot')])
 finally:
     PI.in_place = real_line
 
 # ── 🧵 her input as she received it: the ledger rebuilds it from the branch and the stamp ──
 for label, events in [('fading after her reply', ()), ('a forget and a set-aside', (*forget3, *aside)),
-                      ('a bring-back over a fade', back1)]:
+                      ('a bring-back over a fade', back1), ('an older picture forgotten (nothing, v2)', forget1)]:
     msgs, rep, want = rebuilt(None, events)
     S.eq(f'rebuilt · {label}: exactly what the request received', msgs, want)
     S.true(f'rebuilt · {label}: every line checked against the stamp, nothing guessed',
            rep['line_mismatch'] == 0 and rep['unknown'] == 0 and rep['line_checked'] == rep['notes'], rep)
+SEEN_BRANCH = [{**m, 'petal_seen': {'v': 2, 'notes': [{'n': 1, 'pic': PI.sha12(m['files'][0]['url']), 'note': NOTES[m['id']][PI.sha12(m['files'][0]['url'])]}]}}
+               if m.get('files') else m for m in BRANCH]
+c = conv()
+got = PI.apply(c, NONE, NOTES, PREFS, False, 'm3')
+held = H.stamp(got['pictures'], got['aside'], False, 1)
+msgs, rep = L.received(SEEN_BRANCH, held, line=lambda note, n, mid: PI.in_place(note, n), answering='m3')
+S.eq('rebuilt · her notes read from the branch itself (no list passed): exactly what the request received',
+     msgs, [{'role': m['role'], 'content': m['content']} for m in c[1:]])
+S.eq('rebuilt · …nothing unknown, nothing shared', (rep['unknown'], rep['shared'], rep['notes']), (0, 0, 2))
+OLD_BRANCH = [{**SEEN_BRANCH[0], 'petal_seen': {'notes': [{'n': 1, 'pic': p1, 'note': 'a lotus and a moon, together'}], 'shared': True}},
+              *SEEN_BRANCH[1:]]
+v1_held = {**held, 'v': 1}
+msgs, rep = L.received(OLD_BRANCH, v1_held, answering='m3')
+S.eq("rebuilt · a v1 reply really received an older shared note: rebuilt with it, counted as shared (flag it, never cut)",
+     (rep['shared'], 'a lotus and a moon, together' in json.dumps(msgs)), (1, True))
+msgs, rep = L.received(OLD_BRANCH, held, answering='m3')
+S.eq('rebuilt · a v2 stamp never reads a shared note (it could not have sent one)', (rep['shared'], rep['unknown']), (0, 1))
 c = conv()
 got = PI.apply(c, NONE, NOTES, PREFS, False, 'm3')
 held = H.stamp(got['pictures'], got['aside'], False, 1)

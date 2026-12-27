@@ -190,6 +190,15 @@
 		saveSettings({ petalPictures: pics });
 	};
 	$: afterGroups = [{ items: choices(AFTER_CHOICES, pics.after) }];
+	// 🖼️ A-PICS-b · what a faded picture becomes: her note (the default, as before) · nothing at all
+	$: becomesGroups = [
+		{
+			items: [
+				{ value: 'note', label: $i18n.t('her note (the default)') },
+				{ value: 'nothing', label: $i18n.t('nothing') }
+			]
+		}
+	];
 	// 🎨 A59 · her cards and her modes an art chat may start on
 	$: artCards = ($allModels ?? []).filter((m: any) => m?.id && !m?.info?.meta?.hidden).map((m: any) => ({ id: String(m.id), name: String(m.name ?? m.id) }));
 	const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -882,7 +891,7 @@
 	<UserSettingSection title={$i18n.t('🖼️ Pictures in long chats')}>
 		<UserSettingRow
 			description={$i18n.t(
-				'A picture rides until Petal has replied to the message that carried it; from the next turn on, she receives her own note of what she saw in its place, written while she still had it and kept with your message. Give pictures more turns if you like. Your chat keeps every picture; the eye on a picture brings it back, and the 💗 heart keeps them all whole in a chat you pin.'
+				'A picture rides until Petal has replied to the message that carried it; from the next turn on, it fades into what you choose below. Give pictures more turns if you like. Your chat keeps every picture; the eye on a picture brings it back, and the 💗 heart keeps them all whole in a chat you pin.'
 			)}
 			let:labelId
 		>
@@ -902,6 +911,28 @@
 					}}
 				/>
 				{$i18n.t('of her replies')}
+			</div>
+		</UserSettingRow>
+
+		<UserSettingRow
+			description={$i18n.t(
+				'After her reply, a faded picture becomes her own note of what she saw (written while she still had it, kept with your message: the default, as before), or nothing at all: no note, no line in its place. A picture whose eye you turn off always reaches her as nothing.'
+			)}
+			let:labelId
+		>
+			<span slot="label">{$i18n.t('A faded picture becomes')}</span>
+			<div class="flex items-center gap-1.5 text-xs text-gray-400 dark:text-gray-600" data-pictures-becomes>
+				<PetalSelect
+					id="petal-pictures-becomes"
+					ariaLabel={$i18n.t('what a faded picture becomes')}
+					value={pics.becomes}
+					groups={becomesGroups}
+					disabled={!pics.expire}
+					onChange={(v) => {
+						pics = { ...pics, becomes: v === 'nothing' ? 'nothing' : 'note' };
+						savePics();
+					}}
+				/>
 			</div>
 		</UserSettingRow>
 
@@ -935,7 +966,7 @@
 		{/if}
 
 		<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600" data-pictures-line>
-			{$i18n.t('On your messages: the eye on a picture forgets it now or brings it back, the eye on a message sets it aside from what Petal receives (click a message, then e). Every picture reaches vLLM with its own name, so its vision tower reads it once. What each reply costs: ./petal-tower.sh on the rig · where your prompt first changes: ./petal-prefix.sh.')}
+			{$i18n.t('On your messages: every picture wears a small mark of what Petal receives right now (whole · her note · nothing), a tap on it shows her note. The eye on a picture forgets it now (nothing reaches her) or brings it back, the eye on a message sets it aside from what Petal receives (click a message, then e). Every picture reaches vLLM with its own name, so its vision tower reads it once. What each reply costs: ./petal-tower.sh on the rig · where your prompt first changes: ./petal-prefix.sh.')}
 		</p>
 	</UserSettingSection>
 

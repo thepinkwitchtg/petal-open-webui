@@ -10,25 +10,34 @@ petal_pictures 🖼️ — pictures in long chats (A58) and her hands (A59): wha
   one while it is still in her sight: the very request she answered (her eyes keep it byte for byte, so vLLM finds
   it all again: the same start, the same picture ids), her reply, then the ask (md, her copy wins:
   `Petal-App-Data/petal-open-webui/seen.md`, section `ask`). her model, thinking off, `User-Agent: petal-open-webui/seen` + `X-Petal-Kind: task`.
-  the notes are kept on that message as `petal_seen` {notes: [{n, pic, note}], at, by, model, ms, how, shared, words}
-  (a top-level key of the message, like the other stamps: never replayed as itself, never in meta, never moves the
-  chat in her sidebar, never dropped by a page's save). written once, never again
+  **a note is never shared (A-PICS-b):** her answer maps to her pictures only when it is one numbered line per
+  picture; any other answer about several pictures is set down, and she looks again one picture at a time, each
+  picture alone in its own ask (the same request with only that picture left in her sight, md section `alone`). a
+  picture with no true note of its own has none. the notes are kept on that message as `petal_seen` {v: 2, notes:
+  [{n, pic, note}], missing: [n], alone, asks, at, by, model, ms, how, shared: false, words} (a top-level key of the
+  message, like the other stamps: never replayed as itself, never in meta, never moves the chat in her sidebar, never
+  dropped by a page's save). written once, never again · an older stamp marked `shared: true` (one answer given to
+  every picture of the message, before A-PICS-b) is kept on the message, never deleted, and never used as anyone's
+  note: the page shows it as "shared, not used"
 - **pictures fade after her reply (A59, the default for casual chats).** a picture rides until Petal has replied to
-  the message that carried it; from the next turn on, Petal receives her own note in its place (the md's `in place`
-  line around it). a picture without its note yet keeps its place. her setting (Settings → 🌸 Petal → 🖼️,
-  `petalPictures {v: 2, expire, after}`): fading on, after 1 reply (more turns if she wants) · an A58-era save that
-  never turned fading on reads as today's defaults
-- **her hands (A59).** on her message, an eye per picture: forget now (her note stands in its place, or nothing when
-  no note exists) or bring back (whole again, whatever fading says) · the eye on any message sets it aside (absent
+  the message that carried it; from the next turn on, it fades into what she chose (her setting `becomes`, shown
+  where she sets fading): her own note in its place (the md's `in place` line around it, the default, as before), or
+  nothing at all · with her note, a picture without its note yet keeps its place. her setting (Settings → 🌸 Petal →
+  🖼️, `petalPictures {v: 2, expire, after, becomes}`): fading on, after 1 reply (more turns if she wants), a faded
+  picture becomes her note · an A58-era save that never turned fading on reads as today's defaults
+- **her hands (A59 · A-PICS-b).** on her message, an eye per picture: forget now (nothing reaches Petal: no note, no
+  line in its place) or bring back (whole again, whatever fading says) · the eye on any message sets it aside (absent
   from what Petal receives; never the message she's answering) and brings it back · no confirm, the same tap undoes
   it, nothing is ever deleted: the chat she keeps never changes, only what Petal receives · every change is a dated
   event on the chat, `chat.petal_hands` [{at, msg, pic?, did: forget | bring_back | faded | pin | unpin,
-  by: lily | auto}] (append-only, written by the server alone: a page's save never writes or drops it)
-- **what she held, reply by reply.** every reply is stamped at generation, `message.petal_held` {v, at, pictures:
-  [{msg, sha12, as: whole | note | none[, line]}], aside: [ids], pinned}, written once and never rewritten (a later
-  fade, forget or bring-back changes what future replies receive, never what an older reply was made from) · the
-  rules live in utils/petal_held_core.py, the pure core petal-ledger loads by path (parity, the input as she
-  received it) · a pick's `frame_sha` carries it
+  by: lily | auto}] (append-only, written by the server alone: a page's save never writes or drops it) · every
+  picture wears a small mark of what Petal receives right now (whole · her note · nothing), and a tap on it shows the
+  note itself (chat_state: the very rules the send runs)
+- **what she held, reply by reply.** every reply is stamped at generation, `message.petal_held` {v: 2, at, pictures:
+  [{msg, sha12, as: whole | note | none, why[, line]}], aside: [ids], pinned, becomes}, written once and never
+  rewritten (a later fade, forget or bring-back changes what future replies receive, never what an older reply was
+  made from) · the rules live in utils/petal_held_core.py, the pure core petal-ledger loads by path (parity, the
+  input as she received it) · a pick's `frame_sha` carries it
 - **the pin** (per chat, the 💗 heart's 🖼️ row): every picture of that chat stays whole (art sessions) · kept in
   `Petal-App-Data/petal-open-webui/pictures/chats.json` (600, chat ids and a time only) · an art chat can start
   pinned (her setting `pin_art`, off by default: a chat whose first reply runs on one of her `art_cards` or in one
@@ -65,14 +74,15 @@ CALLER = 'petal-open-webui/seen'  # utils/headers.py: her worker's name at the w
 TASK = 'petal_seen'  # utils/petal_kind.py: X-Petal-Kind task
 STAMP = 'petal_seen'  # the key kept on her message
 SHIPPED = Path(__file__).with_name('petal_seen.md')
-WORDS = petal_md.Words(SHIPPED, 'seen.md', ('ask', 'in place'))
+WORDS = petal_md.Words(SHIPPED, 'seen.md', ('ask', 'in place', 'alone'))
 SLOTS = ('user', 'pictures', 'note', 'n')
+SEEN_V = 2  # her notes' stamp (A-PICS-b): notes of their own only, never one answer shared by every picture
 NOTE_CHARS = 320  # a longer note is cut at a word
 EYES_WAIT_S = 8.0  # her eyes write the request a moment after it leaves
 PART = '🖼️ seen'  # her eyes: a note standing where a picture was
 SETTING = 'petalPictures'  # her user setting (Settings → 🌸 Petal → 🖼️ pictures in long chats)
 SETTING_V = 2  # A59's own saves carry it: an older save that never turned fading on reads as today's defaults
-DEFAULTS = {'expire': True, 'after': 1, 'pin_art': False, 'art_cards': [], 'art_modes': []}
+DEFAULTS = {'expire': True, 'after': 1, 'becomes': 'note', 'pin_art': False, 'art_cards': [], 'art_modes': []}
 AFTER_RANGE = (1, 50)  # her replies a picture stays for
 HANDS = 'petal_hands'  # the chat's events (A59)
 HELD = 'petal_held'  # each reply's stamp (A59)
@@ -82,7 +92,7 @@ IDS_MODES = ('local', 'all', 'off')
 _INFLIGHT: set = set()
 _TASKS: set = set()
 _STATS: dict = {'written': 0, 'failed': 0, 'faded': 0, 'turns': 0, 'named': 0, 'last': None,
-                'held': 0, 'whole': 0, 'note': 0, 'none': 0, 'aside': 0, 'hands': 0}
+                'held': 0, 'whole': 0, 'note': 0, 'none': 0, 'aside': 0, 'hands': 0, 'alone': 0, 'missing': 0}
 _NUMBERED = re.compile(r'^\s*(?:\*\*)?\(?(\d{1,2})[.):\]](?:\*\*)?\s*(.*)$')
 _THINK = re.compile(r'<think>.*?</think>', re.S | re.I)
 _DATA_URL = re.compile(r'^data:[^,]*;base64,', re.I)
@@ -93,7 +103,8 @@ _TAILNET = ipaddress.ip_network('100.64.0.0/10')  # shared address space: her ta
 def prefs_of(user: Any) -> dict:
     """her `petalPictures` setting over the defaults · anything unreadable keeps its default · a save without `v: 2`
     (A58's) keeps its fading only when she had turned it on (then its count of replies too): A58 shipped it off, so an
-    off there was never her own word"""
+    off there was never her own word · `becomes` (A-PICS-b): what a faded picture becomes, her note unless she says
+    nothing"""
     try:
         ui = (user.settings.ui if getattr(user, 'settings', None) else None) or {}
     except Exception:
@@ -108,6 +119,8 @@ def prefs_of(user: Any) -> dict:
     n = raw.get('after')
     if hers and isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n):
         out['after'] = int(min(max(round(n), AFTER_RANGE[0]), AFTER_RANGE[1]))
+    if raw.get('becomes') in H.BECOMES:  # A-PICS-b · what a faded picture becomes: her note (the default) · nothing
+        out['becomes'] = raw['becomes']
     if isinstance(raw.get('pin_art'), bool):
         out['pin_art'] = raw['pin_art']
     for key, cap in (('art_cards', 50), ('art_modes', 20)):
@@ -138,13 +151,20 @@ def sha12(url: Any) -> str:
 
 
 def notes_of(message: Any) -> dict:
-    """{picture's sha12: her note} from the message's stamp"""
+    """{picture's sha12: her own note} from the message's stamp · a note shared by every picture of the message (an
+    older stamp, `shared: true`) is no one's note: kept on the message, never returned (petal_held_core.notes_of)"""
+    return H.notes_of(message.get(STAMP) if isinstance(message, dict) else None)
+
+
+def seen_of(message: Any, pic: str) -> str:
+    """where a picture's note stands: hers (a note of its own) · shared (only an older answer given to every picture:
+    not used) · missing (she looked and kept no note of it) · pending (no notes written for this message yet)"""
     st = message.get(STAMP) if isinstance(message, dict) else None
-    out = {}
-    for n in (st or {}).get('notes') or [] if isinstance(st, dict) else []:
-        if isinstance(n, dict) and isinstance(n.get('pic'), str) and isinstance(n.get('note'), str) and n['note'].strip():
-            out[n['pic']] = n['note']
-    return out
+    if not isinstance(st, dict):
+        return 'pending'
+    if st.get('shared') is True:
+        return 'shared'
+    return 'hers' if pic in H.notes_of(st) else 'missing'
 
 
 # ── the pin ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -263,10 +283,26 @@ def _starts_art(messages: list, metadata: dict, prefs: dict) -> bool:
 
 
 # ── what she receives ───────────────────────────────────────────────────────────────────────────────────────────────
+def picture_form(*, hand: Optional[str], newest: bool, replies_after: int, note: Optional[str], n: int, prefs: dict,
+                 pinned: bool) -> tuple[str, str, str]:
+    """one picture's form for the next reply, the way the send makes it → (form, why, line) · petal_held_core.form_of
+    (her hand, the pin, the newest message, her fading and what a faded picture becomes), then her in-place words: an
+    empty line in her copy keeps a fading picture whole (why `silent`), never a gap she didn't choose · the page's
+    marks read this very function (chat_state), so what she sees is what Petal receives"""
+    form, why = H.form_of(hand=hand, newest=newest, replies_after=replies_after, has_note=bool(note),
+                          expire=bool(prefs.get('expire')), after=int(prefs.get('after') or 1), pinned=pinned,
+                          becomes=prefs.get('becomes') or 'note')
+    line = in_place(note, n) if form == 'note' else ''
+    if form == 'note' and not line:
+        form, why = 'whole', 'silent'
+    return form, why, line
+
+
 def apply(messages: list, hands: dict, notes_by_id: dict, prefs: dict, pinned: bool, answering: Optional[str]) -> dict:
     """in place, on the request's messages (each carrying its stored id): messages set aside leave (never the one she's
-    answering now, never one without an id), each picture takes its form (petal_held_core.form_of) · → {pictures:
-    [{msg, sha12, as, why, n[, line]}], aside: [ids left out], parts: [(index in the new list, n, line)], counts}"""
+    answering now, never one without an id), each picture takes its form (picture_form) · a picture held as `none`
+    leaves nothing at all (no note, no line, no placeholder) · → {pictures: [{msg, sha12, as, why, n[, line]}], aside:
+    [ids left out], parts: [(index in the new list, n, line)], counts}"""
     out = {'pictures': [], 'aside': [], 'parts': [], 'counts': {'whole': 0, 'note': 0, 'none': 0, 'waiting': 0}}
     if not isinstance(messages, list):
         return out
@@ -304,12 +340,8 @@ def apply(messages: list, hands: dict, notes_by_id: dict, prefs: dict, pinned: b
             n += 1
             pic = sha12(url)
             note = notes.get(pic)
-            form, why = H.form_of(hand=hand_of.get((mid, pic)), newest=bool(newest) and mid == newest,
-                                  replies_after=after[i], has_note=bool(note), expire=bool(prefs.get('expire')),
-                                  after=int(prefs.get('after') or 1), pinned=pinned)
-            line = in_place(note, n) if form == 'note' else ''
-            if form == 'note' and not line:  # her copy silenced the line: a fade keeps the picture, a forget lets it go
-                form = 'none' if why == 'forgot' else 'whole'
+            form, why, line = picture_form(hand=hand_of.get((mid, pic)), newest=bool(newest) and mid == newest,
+                                           replies_after=after[i], note=note, n=n, prefs=prefs, pinned=pinned)
             entry = {'msg': mid, 'sha12': pic, 'as': form, 'why': why, 'n': n}
             if form == 'whole':
                 new.append(part)
@@ -367,10 +399,10 @@ async def receive(messages: list, metadata: Optional[dict], user: Any) -> None:
         _STATS['turns'] += 1
         _STATS['faded'] += c['note']
         metadata['petal_pictures'] = {'faded': c['note'], 'kept': c['whole'], 'waiting': c['waiting'], 'absent': c['none'],
-                                      'aside': len(got['aside']), 'pinned': pin}
+                                      'aside': len(got['aside']), 'pinned': pin, 'becomes': prefs['becomes']}
         if metadata.get('assistant_message_id') and await _held_already(chat_id, metadata['assistant_message_id']):
             return  # a continued reply keeps the stamp it was first made with
-        held = H.stamp(got['pictures'], got['aside'], pin, now)
+        held = H.stamp(got['pictures'], got['aside'], pin, now, becomes=prefs['becomes'])
         metadata[HELD] = held
         _STATS['held'] += 1
         for k, v in H.counts(held).items():
@@ -497,26 +529,69 @@ def after_reply(ctx) -> None:
         log.warning('🖼️ petal pictures: no notes this time (%s)', type(e).__name__)
 
 
-def parse(raw: Any, n: int) -> tuple[list, bool]:
-    """her answer → (one note per picture, shared) · numbered lines map to their pictures; a single picture takes the
-    whole answer; otherwise the whole answer is shared by every picture of that message"""
+def parse(raw: Any, n: int) -> list:
+    """her answer → one note per picture, or none at all · a single picture takes the whole answer (numbering let go)
+    · several pictures map only when the answer is one numbered line per picture (1 … n, each number once, no other
+    number; a line before them is let go) · any other answer gives no note: a note is never shared between pictures
+    (A-PICS-b: _write then asks one picture at a time)"""
     text = _THINK.sub('', raw if isinstance(raw, str) else '').strip()
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     if not lines or n <= 0:
-        return [], False
-    numbered = {}
+        return []
+    if n == 1:
+        one = _cut(' '.join((_NUMBERED.match(l).group(2) if _NUMBERED.match(l) else l) for l in lines))
+        return [one] if one else []
+    numbered: dict = {}
     for l in lines:
         m = _NUMBERED.match(l)
         if m and m.group(2).strip():
-            numbered.setdefault(int(m.group(1)), m.group(2).strip())
-    if n > 1 and all(k in numbered for k in range(1, n + 1)):
-        return [_cut(numbered[k]) for k in range(1, n + 1)], False
-    if n == 1:
-        one = numbered.get(1) if len(numbered) == 1 and len(lines) == 1 else ' '.join(
-            (_NUMBERED.match(l).group(2) if _NUMBERED.match(l) else l) for l in lines)
-        return [_cut(one)], False
-    whole = _cut(' '.join(lines), NOTE_CHARS * 2)
-    return [whole] * n, True
+            k = int(m.group(1))
+            if k in numbered:
+                return []  # a number said twice: not one line per picture
+            numbered[k] = m.group(2).strip()
+    if set(numbered) != set(range(1, n + 1)):
+        return []
+    return [_cut(numbered[k]) for k in range(1, n + 1)]
+
+
+def _her_message(messages: list) -> Optional[int]:
+    """where her message stands in a request she answered: its last message of hers"""
+    for i in range(len(messages) - 1, -1, -1):
+        if isinstance(messages[i], dict) and messages[i].get('role') == 'user':
+            return i
+    return None
+
+
+def _sent_pictures(messages: list) -> int:
+    """how many pictures her message held as it was sent"""
+    i = _her_message(messages)
+    content = messages[i].get('content') if i is not None else None
+    return sum(1 for x in content if _picture_url(x) is not None) if isinstance(content, list) else 0
+
+
+def _alone(messages: list, k: int, total: int) -> Optional[list]:
+    """the request she answered with one picture left in her sight: picture `k` of her message (holding `total` as it
+    was sent), every other picture part let go, in every message (all the words stay) · None when her message isn't
+    there as it was sent · a copy: the request she answered is never changed"""
+    out = json.loads(json.dumps(messages))
+    i = _her_message(out)
+    if i is None or _sent_pictures(out) != total or not 1 <= k <= total:
+        return None
+    for j, m in enumerate(out):
+        content = m.get('content') if isinstance(m, dict) else None
+        if not isinstance(content, list):
+            continue
+        kept, seen = [], 0
+        for part in content:
+            if _picture_url(part) is None:
+                kept.append(part)
+                continue
+            if j == i:
+                seen += 1
+                if seen == k:
+                    kept.append(part)
+        m['content'] = kept
+    return out
 
 
 def _cut(text: str, limit: int = NOTE_CHARS) -> str:
@@ -555,7 +630,14 @@ async def _fresh(user, message: dict) -> list:
     return [{'role': 'user', 'content': parts}]
 
 
+class _Unanswered(Exception):
+    """an ask her model didn't answer (a door closed, an error): no notes this time, a later reply tries again"""
+
+
 async def _write(app, user, chat_id: str, reply_id: str, wanted: Optional[str], answer: str) -> dict:
+    """her notes of the pictures she just answered · one ask for them all (numbered); when her answer isn't one numbered
+    line per picture, each picture alone, its own ask (md `alone`) · a picture with no true note of its own has none
+    (named in `missing`) · nothing kept when an ask fails (a later reply to that message tries again) · written once"""
     import aiohttp
 
     from open_webui.models.chats import Chats
@@ -573,68 +655,110 @@ async def _write(app, user, chat_id: str, reply_id: str, wanted: Optional[str], 
         files = image_files(message)
         if not files:
             return {'state': 'none'}
-        if notes_of(message):
-            return {'state': 'kept', 'why': 'her notes are already there'}  # written once, never again
-        words, by = WORDS.words()['ask']
-        ask, _debug = render(words, {'user': today_name(), 'pictures': str(len(files))}, SLOTS)
+        if isinstance((message or {}).get(STAMP), dict):
+            # written once, never again · an older shared stamp too: kept on her message, never used, never replaced
+            return {'state': 'kept', 'why': 'her notes are already there'}
+        total = len(files)
+        doc = WORDS.words()
+        facts = {'user': today_name(), 'pictures': str(total)}
+        ask, _debug = render(doc['ask'][0], facts, SLOTS)
+        by = doc['ask'][1]
         if not ask.strip():
             return {'state': 'silent', 'why': 'her ask is empty'}
         async with aiohttp.ClientSession() as session:
             if await T._live_stop(session):
                 return {'state': 'resting'}  # contract 8: the next reply tries again
         payload = await _eyes_payload(chat_id, reply_id)
-        how = 'eyes' if payload else 'fresh'
-        msgs = list(payload.get('messages') or []) if payload else await _fresh(user, message)
-        msgs += [{'role': 'assistant', 'content': answer}, {'role': 'user', 'content': ask}]
+        base = list(payload.get('messages') or []) if payload else []
+        how = 'eyes'
+        if not payload or _sent_pictures(base) != total:
+            # her eyes kept nothing, or the request she answered didn't hold every picture (one she forgot before the
+            # reply): her message as she keeps it, every picture in it
+            base, how = await _fresh(user, message), 'fresh'
         request = T._worker_request(app)
         request.state.petal_caller = CALLER  # utils/headers.py: User-Agent petal-open-webui/seen
         models = await T._models(request, user)
         model_id = (reply or {}).get('model') if (reply or {}).get('model') in models else await T._pick(request, models, wanted, user)
         if not model_id:
             return await _failed(mid, 'no model to ask')
-        form = {
-            'model': model_id,
-            'messages': msgs,
-            'stream': False,
-            'max_tokens': min(640, 96 + 128 * len(files)),
-            'chat_template_kwargs': {'enable_thinking': False},  # ch11: thinking is off, everywhere
-            'metadata': {'task': TASK, 'task_body': {}, 'chat_id': None},  # never saved into any chat, no eyes record
-        }
-        if payload and isinstance(payload.get('vllm_xargs'), dict):
-            form['vllm_xargs'] = payload['vllm_xargs']  # the pull she answered with: the same Petal looks back
+
+        async def asked(msgs: list, pictures: int) -> Any:
+            form = {
+                'model': model_id,
+                'messages': msgs,
+                'stream': False,
+                'max_tokens': min(640, 96 + 128 * pictures),
+                'chat_template_kwargs': {'enable_thinking': False},  # ch11: thinking is off, everywhere
+                'metadata': {'task': TASK, 'task_body': {}, 'chat_id': None},  # never saved into any chat, no eyes record
+            }
+            if payload and isinstance(payload.get('vllm_xargs'), dict):
+                form['vllm_xargs'] = payload['vllm_xargs']  # the pull she answered with: the same Petal looks back
+            try:
+                res = await generate_chat_completion(request, form_data=form, user=user, bypass_system_prompt=True)
+            except Exception as e:
+                raise _Unanswered(type(e).__name__)
+            code, body = T._unwrap(res)
+            if code >= 400:
+                raise _Unanswered(f'the model answered {code}')
+            try:
+                return (body['choices'][0].get('message') or {}).get('content')
+            except (KeyError, IndexError, TypeError, AttributeError):
+                return None
+
         t0 = time.monotonic()
+        tail = [{'role': 'assistant', 'content': answer}]
         try:
-            res = await generate_chat_completion(request, form_data=form, user=user, bypass_system_prompt=True)
-        except Exception as e:
-            return await _failed(mid, type(e).__name__)
-        code, body = T._unwrap(res)
-        if code >= 400:
-            return await _failed(mid, f'the model answered {code}')
-        try:
-            raw = (body['choices'][0].get('message') or {}).get('content')
-        except (KeyError, IndexError, TypeError, AttributeError):
-            raw = None
-        notes, shared = parse(raw, len(files))
-        if not notes:
+            notes: list = parse(await asked(base + tail + [{'role': 'user', 'content': ask}], total), total)
+            asks, alone = 1, 0
+            if not notes and total > 1:
+                # her answer wasn't one numbered line per picture: never shared, each picture alone, its own ask
+                notes = [None] * total
+                for k in range(1, total + 1):
+                    one, _ = render(doc['alone'][0], {**facts, 'n': str(k)}, SLOTS)
+                    if not one.strip():
+                        break  # her copy silenced it: no note of each alone
+                    async with aiohttp.ClientSession() as session:
+                        if await T._live_stop(session):
+                            return {'state': 'resting'}  # nothing kept: the next reply to it tries again
+                    msgs = _alone(base, k, total) or _alone(await _fresh(user, message), k, total)
+                    if msgs is None:
+                        continue
+                    got = parse(await asked(msgs + tail + [{'role': 'user', 'content': one}], 1), 1)
+                    notes[k - 1] = got[0] if got else None
+                    asks += 1
+                    alone += 1
+        except _Unanswered as e:
+            return await _failed(mid, str(e))
+        if not any(notes):
             return await _failed(mid, 'no note in her answer')
         fresh = await Chats.get_message_by_id_and_message_id(chat_id, mid)
-        if notes_of(fresh):
+        if isinstance((fresh or {}).get(STAMP), dict):
             return {'state': 'kept', 'why': 'her notes came first from a sibling'}
+        missing = [i + 1 for i in range(total) if i >= len(notes) or not notes[i]]
         stamp = {
-            'notes': [{'n': i + 1, 'pic': sha12(f['url']), 'note': notes[i]} for i, f in enumerate(files)],
+            'v': SEEN_V,
+            'notes': [{'n': i + 1, 'pic': sha12(f['url']), 'note': notes[i]} for i, f in enumerate(files)
+                      if i < len(notes) and notes[i]],
+            'missing': missing,
+            'alone': bool(alone),
+            'asks': asks,
             'at': int(time.time()),
             'by': reply_id,
             'model': model_id,
             'ms': int((time.monotonic() - t0) * 1000),
             'how': how,
-            'shared': shared,
+            'shared': False,  # never again (A-PICS-b): a note is a picture's own, or there is none
             'words': by,
         }
         await Chats.upsert_message_to_chat_by_id_and_message_id(chat_id, mid, {STAMP: stamp}, touch=False)
         _STATS['written'] += 1
-        _STATS['last'] = {'at': stamp['at'], 'pictures': len(files), 'how': how, 'ms': stamp['ms'], 'shared': shared}
-        log.info('🖼️ petal pictures: her notes kept (%d pictures · %s · %d ms)', len(files), how, stamp['ms'])
-        return {'state': 'written', 'pictures': len(files), 'how': how}
+        _STATS['alone'] += alone
+        _STATS['missing'] += len(missing)
+        _STATS['last'] = {'at': stamp['at'], 'pictures': total, 'how': how, 'ms': stamp['ms'], 'alone': alone,
+                          'missing': len(missing)}
+        log.info('🖼️ petal pictures: her notes kept (%d of %d pictures · %d asks, %d alone · %s · %d ms)',
+                 total - len(missing), total, asks, alone, how, stamp['ms'])
+        return {'state': 'written', 'pictures': total, 'how': how, 'asks': asks, 'alone': alone, 'missing': missing}
     except Exception as e:
         return await _failed(mid, type(e).__name__)
     finally:
@@ -683,9 +807,13 @@ def _text_of(m: dict) -> str:
 
 
 async def chat_state(chat: Any, user: Any) -> dict:
-    """what the page shows of her hands, along the chat's current branch, as the next reply would receive it:
-    {keep, expire, after, pictures, noted, fading, waiting, messages: {id: {aside, pictures: [{pic, n, as, why,
-    note}]}}, holds: {messages, pictures, notes, aside, tokens}, events} · her notes are hers to read (her own page)"""
+    """what the page shows of her hands, along the chat's current branch, as the next reply would receive it (the very
+    rules the send runs: picture_form): {keep, expire, after, becomes, pictures, noted, fading, nothing, waiting,
+    unnoted, messages: {id: {aside, pictures: [{pic, n, as, why, note, seen[, shared]}]}}, holds: {messages, pictures,
+    notes, aside, tokens}, events} · each picture's `as` is what Petal receives right now (whole · note · none), `note`
+    her own note of it, `seen` where that note stands (hers · shared · missing · pending), `shared` an older answer given
+    to every picture (kept, never used) · `waiting`: pictures whole until her note is written · `unnoted`: pictures that
+    stay whole for want of a note of their own · her notes are hers to read (her own page)"""
     from open_webui.models.chats import Chats
     from open_webui.utils import petal_prefix
     from open_webui.utils.misc import get_message_list
@@ -700,9 +828,16 @@ async def chat_state(chat: Any, user: Any) -> dict:
     on_path = {m.get('id') for m in path}
     newest = path[-1].get('id') if path and path[-1].get('role') == 'user' else None  # a reply still to come
     messages: dict = {}
-    pictures = noted = fading = waiting = 0
+    pictures = noted = fading = nothing = waiting = unnoted = 0
     holds = {'messages': 0, 'pictures': 0, 'notes': 0, 'aside': 0, 'tokens': 0}
     tokens = 0.0
+
+    def row(m: dict, n: int, pic: str, notes: dict, form: str, why: str) -> dict:
+        out = {'pic': pic, 'n': n, 'as': form, 'why': why, 'note': notes.get(pic), 'seen': seen_of(m, pic)}
+        if out['seen'] == 'shared':
+            out['shared'] = H.shared_note(m.get(STAMP))
+        return out
+
     for mid in hands['aside']:
         if mid in mm:
             messages.setdefault(mid, {'aside': True, 'pictures': []})
@@ -723,15 +858,21 @@ async def chat_state(chat: Any, user: Any) -> dict:
         for n, f in enumerate(files, 1):
             pic = sha12(f['url'])
             note = notes.get(pic)
-            form, why = H.form_of(hand=hands['pictures'].get((mid, pic)), newest=mid == newest, replies_after=replies,
-                                  has_note=bool(note), expire=prefs['expire'], after=prefs['after'], pinned=keep)
+            form, why, _line = picture_form(hand=hands['pictures'].get((mid, pic)), newest=mid == newest,
+                                            replies_after=replies, note=note, n=n, prefs=prefs, pinned=keep)
+            r = row(m, n, pic, notes, form, why)
+            rows.append(r)
             pictures += 1
             noted += 1 if note else 0
-            fading += 1 if form == 'note' else 0
-            waiting += 1 if why == 'waiting' else 0
-            rows.append({'pic': pic, 'n': n, 'as': form, 'why': why, 'note': note})
             if aside:
                 continue
+            fading += 1 if form == 'note' else 0
+            nothing += 1 if form == 'none' else 0
+            if why == 'waiting':
+                if r['seen'] == 'pending':
+                    waiting += 1
+                else:
+                    unnoted += 1
             if form == 'whole':
                 holds['pictures'] += 1
                 tokens += await _picture_tokens(f['url'], user)
@@ -748,12 +889,14 @@ async def chat_state(chat: Any, user: Any) -> dict:
             for n, f in enumerate(files, 1):
                 p = sha12(f['url'])
                 if not any(r['pic'] == p for r in rows):
-                    form, why = H.form_of(hand=hands['pictures'].get((mid, p)), newest=False, replies_after=0,
-                                          has_note=p in notes, expire=False, after=1, pinned=False)
-                    rows.append({'pic': p, 'n': n, 'as': form, 'why': why, 'note': notes.get(p)})
+                    form, why, _line = picture_form(hand=hands['pictures'].get((mid, p)), newest=False, replies_after=0,
+                                                    note=notes.get(p), n=n, prefs={**prefs, 'expire': False},
+                                                    pinned=False)
+                    rows.append(row(m, n, p, notes, form, why))
     holds['tokens'] = int(round(tokens))
-    return {'keep': keep, 'expire': prefs['expire'], 'after': prefs['after'], 'pictures': pictures, 'noted': noted,
-            'fading': fading, 'waiting': waiting, 'messages': messages, 'holds': holds, 'events': len(events)}
+    return {'keep': keep, 'expire': prefs['expire'], 'after': prefs['after'], 'becomes': prefs['becomes'],
+            'pictures': pictures, 'noted': noted, 'fading': fading, 'nothing': nothing, 'waiting': waiting,
+            'unnoted': unnoted, 'messages': messages, 'holds': holds, 'events': len(events)}
 
 
 async def hand(chat: Any, user: Any, msg: str, pic: Optional[str], did: str) -> tuple[Optional[dict], Optional[str]]:
