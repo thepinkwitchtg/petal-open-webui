@@ -19,7 +19,8 @@ as one JSON line (voice, letters, seconds, user agent, petal headers) for the su
 `X-Petal-Group`, in flight from its first take until the audio it gave has been heard end to end (its takes laid one
 after another from their first bytes) and `reading_margin_s` more, or until its `heard` lands; a take with no group
 is a reading of its own. knobs: "reading": "absent" (a gate that doesn't count readings) · "reading_now": n (readings
-held in flight by hand, on top of the real ones) · "reading_margin_s": 1.0
+held in flight by hand, on top of the real ones) · "reading_margin_s": 1.0 · 🤫 A-HUSH-b: POST /__readings/clear lets
+go of the readings left by pages already closed (a fresh page, a hush suite: her voice quiet at the start)
 """
 
 from __future__ import annotations
@@ -276,6 +277,14 @@ async def heard(req: web.Request):
     return web.json_response({'ok': True})
 
 
+async def readings_clear(req: web.Request):
+    """🤫 A-HUSH-b · the readings still counted from pages already closed (a test's page never says `heard` when it
+    closes mid-reading) are let go: a suite or a fresh page starts with her voice quiet · the stand-in's own door"""
+    n = len(READINGS)
+    READINGS.clear()
+    return web.json_response({'cleared': n})
+
+
 async def floor_open(req: web.Request):
     if len(req.headers.get('X-Petal-Veil-Key') or '') < 12:
         return web.json_response({'detail': 'bad key'}, status=401)
@@ -385,6 +394,7 @@ def main(port: int) -> None:
     app.router.add_get('/v1/petal/tail', tail)
     app.router.add_post('/v1/petal/groups/{g}/station', group_ok)
     app.router.add_put('/v1/petal/groups/{g}/heard', heard)
+    app.router.add_post('/__readings/clear', readings_clear)  # 🤫 A-HUSH-b · a quiet start
     app.router.add_post('/v1/petal/floor/open', floor_open)
     app.router.add_post('/v1/petal/floor/close', floor_close)
     app.router.add_route('*', '/v1/petal/incidents', incidents)

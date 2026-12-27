@@ -57,7 +57,7 @@ async def quick_quiet(p, read_base: float | None = None, read_cps: float | None 
     async def fix(route):
         r = await route.fetch()
         data = await r.json()
-        data.update(linger=True, linger_after=QUIET, linger_max=3, linger_growth=2)
+        data.update(linger=True, linger_after=QUIET, linger_max=3, linger_growth=2, linger_floor_s=0)  # A-HUSH-b · no floor here
         if read_base is not None:
             data['reply_read_base'] = read_base
         if read_cps is not None:

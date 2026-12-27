@@ -1712,7 +1712,15 @@ function wire() {
 		return out;
 	});
 	let noted = 0;
+	let told: string | null = null; // 🤫 A-HUSH-b · the state hush was last told
 	voiceThread.subscribe((t) => {
+		if (t.state !== told) {
+			// 🤫 A-HUSH-b · hush hears when her voice begins, pauses and ends (an event, never a poll): no whisper appears
+			// in her field while she listens, nor until her voice has finished plus her speak offset
+			told = t.state;
+			const sounding = t.state === 'playing' || t.state === 'paused' || t.state === 'loading';
+			window.dispatchEvent(new CustomEvent('petal:voice', { detail: { state: t.state, seq: t.seq, sounding } }));
+		}
 		if (t.state === 'ended' && t.why === 'natural' && t.message_id && t.kind !== 'line') {
 			// heard to her last word (a whole reply, never a quote said alone): the bubble may rest on this one
 			const id = t.message_id;

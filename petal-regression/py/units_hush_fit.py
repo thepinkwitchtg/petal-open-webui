@@ -1,5 +1,5 @@
 """🧪 py · A-VIBES-c · the size her one-row dials were fitted at: the pool's fit_px (hush.json fit_px, 15 by default, her
-field before A-VIBES-b, kept between 8 and 40, never a word) · the page fits max_chars / max_chars_phone to her field with
+field before A-VIBES-b · A-HUSH-b: honoured as she set it, only nonsense refused) · the page fits max_chars / max_chars_phone to her field with
 it · the dials themselves never move for it: her prompts, the guard and the rows kept of a live line read them as she
 set them, so a live whisper is never cut any sooner · a throwaway home, her hush.json a stand-in"""
 
@@ -27,7 +27,8 @@ def fit(v: dict):
 
 S.eq('fit_px · none set: 15 (her field before A-VIBES-b)', fit({}), 15)
 S.eq('fit_px · hers, whole or a half', [fit({'fit_px': 18}), fit({'fit_px': 17.5}), fit({'fit_px': '20'})], [18, 17.5, 20])
-S.eq('fit_px · kept between 8 and 40', [fit({'fit_px': 2}), fit({'fit_px': 99})], [8, 40])
+S.eq('fit_px · honoured as she set it, small or large (A-HUSH-b: no hidden clamp)', [fit({'fit_px': 2}), fit({'fit_px': 99})], [2, 99])
+S.eq('fit_px · nonsense refused: below zero, or 0 (it divides)', [fit({'fit_px': -3}), fit({'fit_px': 0})], [15, 15])
 S.eq('fit_px · not a number: 15', [fit({'fit_px': 'big'}), fit({'fit_px': None}), fit({'fit_px': float('nan')}), fit({'fit_px': []})],
      [15, 15, 15, 15])
 

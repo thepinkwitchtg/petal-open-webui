@@ -1,9 +1,32 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.30 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.31 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
-   needs the server's hush block ≥ 0.27 (routers/tasks.py: her words from Petal Hush, the guard (off first),
-   the quote flag, her markdown as marks, the facts by slot, her thumb answered live, her voice's pace and the
-   size her dials were fitted at; the server's startup check reads this line and names an older block)
+   needs the server's hush block ≥ 0.28 (routers/tasks.py: her words from Petal Hush, the guard (off first),
+   the quote flag, her markdown as marks, the facts by slot, her thumb answered live, her voice's pace, the
+   size her dials were fitted at, and her dials honoured as she set them; the server's startup check reads this
+   line and names an older block)
+
+   v0.31 · her dials are hers, and her listening comes first (A-HUSH-b, lily dec 27: "the artificial 10 max takes my
+          sense of agency away"):
+          · no clamp on the page any more: every dial the pool sends is used exactly as it came (linger_max any whole
+            number: 0 = off, a very large one = as long as she's here · linger_growth from 1 up · the rest likewise).
+            the server refuses only nonsense and says which and why (the pool's `dials`, the hush card in Settings
+            → 🌸 Petal, petalHush.dials()); a page left with an older answer refuses the same nonsense, never clamps ·
+            a wait longer than a browser timer can hold (about 24.8 days) sleeps in steps, never fires at once
+          · a small line stays: a whisper holds at least her floor (hush.json linger_floor_s, 30 s) before a linger
+            replaces it, beside her speaking time and her quiet (a short line's speaking time is a couple of seconds,
+            so its quiet was her linger_after alone)
+          · never mid listening: while her voice reads to her (the one voice thread: playing, loading the next
+            sentence, or paused mid-way), no line appears: no new chat line, no reply whisper, no linger, no thumb
+            whisper, no pool line chosen again, no whisper kept from earlier in a chat · each waits until her voice
+            has finished plus her speak offset (the pool's speak.offset_s, hush.json speak_offset_s), then goes on.
+            the thread says when it starts and stops (`petal:voice`, an event: nothing polls), and the server holds
+            any ask while her voice says a reading is in flight anywhere (another tab, her phone, an app reading in
+            her voice): {listening: true, retry_s}, the field keeps what it showed, and before asking again hush looks
+            at the listening door (GET …/petal_hush/listening: nothing asked, her field untouched) until it says she's
+            done · a line already being written when her voice begins writes its last letters; nothing new begins
+          · presence on the right device: presence_min / presence_min_phone (0 on her phone: presence never blocks
+            there, the phone closing itself is the guard) · presence_fade / presence_fade_phone (120 s, as before)
 
    v0.30 · a whisper she can read (A-VIBES-c, lily dec 24: the glass followed a long whisper down as it typed, so its
           start moved away before she had read it):
@@ -255,6 +278,7 @@
 	window.__petalHush = true;
 
 	const POOL_URL = '/api/v1/tasks/petal_hush/pool';
+	const LISTEN_URL = '/api/v1/tasks/petal_hush/listening'; // v0.31 · her voice reading anywhere? (numbers only)
 	const LEGACY_POOL_URL = '/static/petal/hush.json'; // only if the server has no pool yet
 	const LIVE_URL = '/api/v1/tasks/petal_hush/completions';
 	const PIN_URL = '/api/v1/tasks/petal_hush/pin';
@@ -297,6 +321,12 @@
 	let restLine = 'write…'; // what the field says while she writes, and while you read her
 	let pulseOn = true; // how you wrote rides with every message
 	let pulsePause = 5; // seconds without a keystroke that count as a pause
+	// v0.31 · A-HUSH-b · her dials, honoured
+	const HAMMER_S = 2; // a linger's quiet under this would ask her model again and again (the server says the same)
+	let lingerFloor = 30; // seconds a line stays at least before a linger replaces it (hush.json linger_floor_s)
+	let presenceMinPhone = 0; // her phone's own presence floor: 0, presence never blocks there (hush.json presence_min_phone)
+	let presenceFadePhone = 120; // seconds a touch's lift fades over on her phone (hush.json presence_fade_phone)
+	let dialsReport = null; // the server's word on each dial: its value, hers or the default, refused or adjusted and why
 
 	/* open mode */
 	let inflight = false;
@@ -321,6 +351,11 @@
 	let anchor = { at: Date.now(), kind: 'open' };
 	let leaving = false; // a reload cuts requests off — that's not a miss
 	addEventListener('pagehide', () => (leaving = true));
+
+	/* v0.31 · a browser's timer holds at most 2^31 − 1 ms (about 24.8 days) and fires at once past it: every wait she
+	   can set long is armed for at most that, and its clock looks again when it fires (a long wait stays long) */
+	const TIMER_MAX = 2 ** 31 - 1;
+	const timerMs = (ms) => Math.min(TIMER_MAX, Math.max(0, ms));
 
 	const load = (k, d) => {
 		try {
@@ -1573,6 +1608,146 @@
 		}
 	};
 
+	/* ── v0.31 · her listening comes first (A-HUSH-b) ───────────
+	   while her voice reads to her (the one voice thread: a reply, a quote, a pick's sides; playing, loading its next
+	   sentence, or paused mid-way), no line appears in her field, and none until her voice has finished plus her
+	   speak offset · the thread says when it starts and stops (`petal:voice`, an event): nothing polls · a reading
+	   paused longer than PAUSE_HOLD_MS lets go, as her voice's own gate forgets a still reading · what waits: one
+	   action per kind (open · enter · reply · linger · thumb · refit), the newest of each */
+	const PAUSE_HOLD_MS = 180000;
+	const threadNow = () => {
+		try {
+			return window.petalVoice?.thread ?? null;
+		} catch (_) {
+			return null;
+		}
+	};
+	let sounding = false; // what hush last knew of her voice
+	let voiceEndedAt = 0; // when it last stopped holding the field (0: not since this page began)
+	let pausedAt = 0; // when the reading she paused was paused
+	/* ms her voice still holds the field: Infinity while it plays or loads, a pause's time left, 0 when it's quiet */
+	const voiceHoldMs = () => {
+		const state = threadNow()?.state ?? null;
+		const now = Date.now();
+		if (state !== 'paused') pausedAt = 0;
+		let hold = 0;
+		if (state === 'playing' || state === 'loading') hold = Infinity;
+		else if (state === 'paused') {
+			pausedAt = pausedAt || now;
+			hold = Math.max(0, pausedAt + PAUSE_HOLD_MS - now);
+		}
+		if (sounding && hold === 0) voiceEndedAt = state === 'paused' ? pausedAt + PAUSE_HOLD_MS : now;
+		sounding = hold > 0;
+		return hold;
+	};
+	/* ms until a line may appear: her voice's hold, then her speak offset after it */
+	const quietLeftMs = () => {
+		const hold = voiceHoldMs();
+		if (hold === Infinity) return Infinity;
+		if (hold > 0) return hold + speakOffset * 1000;
+		return Math.max(0, voiceEndedAt + speakOffset * 1000 - Date.now());
+	};
+	const quietNow = () => quietLeftMs() === 0;
+	const voiceWaits = new Map(); // kind → { fn, notBefore, timer, since, elsewhere, looking }
+	/* v0.31 · her voice reading where this page can't hear it (the server said so): before asking again, hush looks at
+	   the listening door (nothing asked of her model, her field untouched), and only asks once it says she's done */
+	let listenRetryMs = 3000;
+	const listeningElsewhere = async () => {
+		if (!token()) return null;
+		try {
+			const r = await rawFetch(LISTEN_URL, { headers: { Accept: 'application/json', ...authHeaders() }, cache: 'no-store' });
+			if (!r.ok) return null; // an older server (no door): the ask itself says it
+			const d = await r.json().catch(() => null);
+			listenRetryMs = retryOf(d);
+			return d?.listening === true ? true : d?.listening === false ? false : null;
+		} catch (_) {
+			return null;
+		}
+	};
+	const quietTick = () => {
+		for (const [kind, w] of [...voiceWaits]) {
+			if (voiceWaits.get(kind) !== w) continue;
+			clearTimeout(w.timer);
+			const left = Math.max(quietLeftMs(), w.notBefore - Date.now());
+			if (left === Infinity) continue; // her voice sounds: its own end wakes this
+			if (left > 0) {
+				w.timer = setTimeout(quietTick, timerMs(left));
+				continue;
+			}
+			if (w.elsewhere) {
+				if (w.looking) continue;
+				w.looking = true;
+				void listeningElsewhere().then((still) => {
+					w.looking = false;
+					if (voiceWaits.get(kind) !== w) return;
+					if (still === true) w.notBefore = Date.now() + listenRetryMs; // she still listens: look again later
+					else w.elsewhere = false; // done (or her voice can't say): the ask goes, and says it if not
+					quietTick();
+				});
+				continue;
+			}
+			voiceWaits.delete(kind);
+			note('her voice has finished: it goes on', { what: kind, waited_s: Math.round((Date.now() - w.since) / 1000) });
+			try {
+				w.fn();
+			} catch (e) {
+				console.warn('🌸 petal hush:', kind, e);
+			}
+		}
+	};
+	/* one action waits for quiet (the newest of its kind) · retryMs: not before then either (the server's retry_s, when
+	   her voice reads somewhere this page can't hear) */
+	const afterQuiet = (kind, fn, retryMs = 0) => {
+		const was = voiceWaits.get(kind);
+		if (was) clearTimeout(was.timer);
+		voiceWaits.set(kind, { fn, notBefore: Date.now() + Math.max(0, retryMs), timer: 0, since: was?.since ?? Date.now(), elsewhere: retryMs > 0, looking: false });
+		if (!was) note('waits while she listens', { what: kind, sounding: voiceHoldMs() > 0, retry_s: Math.round(retryMs / 100) / 10 });
+		quietTick();
+	};
+	const quietDrop = (kind) => {
+		const w = voiceWaits.get(kind);
+		if (!w) return;
+		clearTimeout(w.timer);
+		voiceWaits.delete(kind);
+	};
+	const retryOf = (data) => {
+		const n = Number(data?.retry_s);
+		return (Number.isFinite(n) && n > 0 ? n : 3) * 1000;
+	};
+	/* the field back to what it said before a line began to appear (a line that appeared over nothing leaves nothing) */
+	const restoreBefore = (before, why) => {
+		stopFlow(false);
+		if (before?.line != null) {
+			paint(before.line, before.from, before.mode, before.lingered, before.at, { why, quote: before.quote === true, marks: before.marks ?? [] });
+			return;
+		}
+		whole('');
+		inkStop();
+		shown = { line: null, from: null, mode: before?.mode ?? null, at: Date.now(), lingered: 0 };
+		story = { from: null, live: false, why };
+	};
+	/* her voice began while a line was still appearing (its words arriving, or still typing in): it stops appearing.
+	   the field goes back to what it said, the ask is let go, and the path that wrote it asks again once her voice
+	   has finished plus her offset (each path says how: flow.onYield) */
+	const voiceYield = () => {
+		const f = flowing;
+		if (!f || !f.onYield || f.yielded || voiceHoldMs() === 0) return;
+		f.yielded = true;
+		note('her voice began: the line appearing gives way', { from: shown.from, drawn: f.drawn });
+		try {
+			f.onYield();
+		} catch (e) {
+			console.warn('🌸 petal hush: yield', e);
+		}
+	};
+	// her voice began, paused or ended: hush learns it at once (so the end is known, and her offset counted from it,
+	// even with nothing waiting), a line still appearing gives way, then what waits looks again
+	addEventListener('petal:voice', () => {
+		voiceHoldMs();
+		voiceYield();
+		quietTick();
+	});
+
 	/* ── open mode: a new chat ────────────────────────────── */
 	/* v0.16 · she writes the line live, as you open the chat (one ask, the one a refill always made); the pool
 	   (and any line still queued from before) carries the room only when she can't: resting, missed, gently
@@ -1587,6 +1762,11 @@
 					? 'not signed in on this page'
 					: 'her open line could not be asked';
 	const show = () => {
+		// v0.31 · never while she listens: the field rests, and her open line comes once her voice has finished
+		if (!quietNow()) {
+			if (shown.line && shown.mode !== 'rest' && !flowing) paint(restLine, 'rest (while she listens)', 'rest', 0, Date.now(), { why: 'her voice is reading to her: her open line comes once it has finished' });
+			return void afterQuiet('open', () => !chatIdOf() && show());
+		}
 		// v0.17 · her open line still on its way stays (a second new-chat page while she writes it adopts it)
 		if (inflight && openFlow && flowing === openFlow && live && token()) {
 			openNav = navs;
@@ -1615,6 +1795,10 @@
 	   look reached the page (its first petal:look), chosen again for her field at its size: only a line from her pool,
 	   and only for another that fits · an open line that found nothing to fit then, given one now · true when it chose */
 	const poolRefit = () => {
+		if (!quietNow()) {
+			afterQuiet('refit', poolRefit); // v0.31 · never while she listens: chosen again once her voice has finished
+			return false;
+		}
 		const from = shown.from ?? '';
 		if (!shown.line && story?.from === NOTHING_FITS && !chatIdOf() && !flowing) {
 			if (!poolNow().length) return false;
@@ -1642,9 +1826,16 @@
 		if (chatIdOf()) return; // the open line is for new chats — inside a chat, reply mode speaks
 		inflight = true;
 		openNav = navs;
+		const before = { ...shown }; // v0.31 · what the field said, kept if her voice turns out to be reading somewhere
 		const ctrl = new AbortController();
 		const f = flowStart('live (petal, as she writes it)', 'open', 0, ctrl);
 		openFlow = f;
+		f.onYield = () => {
+			lingerStop('her voice began'); // a line already whole had armed its quiet
+			restoreBefore(before, 'her voice began: the field went back to what it said');
+			ctrl.abort();
+			afterQuiet('open', () => !chatIdOf() && show());
+		};
 		let res;
 		try {
 			res = await askLive('a new chat', { mode: 'open' }, ctrl.signal, (text, quote, marks) => flowLine(f, text, quote, marks));
@@ -1653,6 +1844,7 @@
 			if (openFlow === f) openFlow = null;
 		}
 		const navAtAsk = openNav;
+		if (f.yielded) return; // v0.31 · her voice began: asked again once it has finished
 		if (res.aborted || navAtAsk !== navs || chatIdOf()) return; // she moved on: whatever is there now stays
 		const { ok, status, data } = res;
 		const line = data?.whisper;
@@ -1660,6 +1852,12 @@
 			misses = 0;
 			if (flowEnd(f, line, 'live (petal, as she wrote it)', data?.how, data?.quote === true, data?.marks)) lingerArm(null, 0);
 			return;
+		}
+		if (data?.listening) {
+			// v0.31 · her voice reads to her where this page can't hear it (the server knows): nothing was asked, the
+			// field keeps what it said, her open line waits
+			if (flowing === f) restoreBefore(before, 'her voice is reading to her: the field kept what it said');
+			return void afterQuiet('open', () => !chatIdOf() && show(), retryOf(data));
 		}
 		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
 		else if (status === 0) miss(lastAsk?.body?.detail ?? 'offline'); // -1 = not signed in, not a miss
@@ -1738,8 +1936,13 @@
 				if (wait > 0 && fieldIsEmpty() && !pulse) readStart(chatId, line, wait, data.pace);
 				else if (fresh && !fieldIsEmpty()) note('you were already answering — her line waits in the cache');
 				else {
-					paint(line, 'reply (petal, just now)', 'reply', 0, Date.now(), { why: 'an older server answered her reply line whole' });
-					lingerArm(chatId, 0);
+					const land = () => {
+						if (chatIdOf() !== chatId) return;
+						paint(line, 'reply (petal, just now)', 'reply', 0, Date.now(), { why: 'an older server answered her reply line whole' });
+						lingerArm(chatId, 0);
+					};
+					if (quietNow()) land();
+					else afterQuiet('reply', land); // v0.31 · never while she listens
 				}
 			} else note('reply kept for later', { chat: short(chatId), chars: line.length });
 		} else if (status > 0 && !ok) {
@@ -1757,6 +1960,21 @@
 	   what it said before (the rest line, a reply line of the pool) */
 	const streamReply = async (chatId, messageId, why, ctrl = null) => {
 		if (!replyLive || chatIdOf() !== chatId) return;
+		if (!quietNow()) {
+			// v0.31 · her voice is reading to her (her reply aloud, most often): her whisper waits until it has finished
+			// plus her offset · the ask stays hers until then (a newer message lets it go)
+			if (!ctrl || ctrl !== replyCtrl) {
+				replyCtrl?.abort();
+				ctrl = ctrl ?? new AbortController();
+			}
+			replyCtrl = ctrl;
+			replyFor = { chatId, messageId };
+			const c = ctrl;
+			return void afterQuiet('reply', () => {
+				if (c.signal.aborted || replyCtrl !== c || chatIdOf() !== chatId) return;
+				void streamReply(chatId, messageId, why, c);
+			});
+		}
 		if (!ctrl || ctrl !== replyCtrl) {
 			replyCtrl?.abort();
 			ctrl = ctrl ?? new AbortController();
@@ -1765,6 +1983,12 @@
 		replyFor = { chatId, messageId };
 		const before = { ...shown };
 		const f = flowStart('reply (petal, as she writes it)', 'reply', 0, ctrl);
+		f.onYield = () => {
+			lingerStop('her voice began'); // a line already whole had armed its quiet
+			restoreBefore(before, 'her voice began: the field went back to what it said');
+			ctrl.abort();
+			if (chatIdOf() === chatId) void streamReply(chatId, messageId, why); // it waits for her voice, then a fresh ask
+		};
 		const res = await askLive(
 			why,
 			{ mode: 'reply', chat_id: chatId, message_id: messageId, avoid: replyRecent.get(chatId) ?? [] },
@@ -1775,7 +1999,7 @@
 			replyCtrl = null;
 			replyFor = null;
 		}
-		if (res.aborted) return;
+		if (res.aborted || f.yielded) return;
 		const { ok, status, data } = res;
 		const line = data?.whisper;
 		if (line) {
@@ -1783,6 +2007,21 @@
 			replyCache.set(chatId, line);
 			replyRecent.set(chatId, [line, ...(replyRecent.get(chatId) ?? []).filter((l) => l !== line)].slice(0, 6));
 			if (flowEnd(f, line, 'reply (petal, as she wrote it)', data?.how, data?.quote === true, data?.marks)) lingerArm(chatId, 0);
+			return;
+		}
+		if (data?.listening) {
+			// v0.31 · her voice reads to her where this page can't hear it (the server knows): nothing was asked, the
+			// field keeps what it said, and her whisper is asked again once it has finished
+			if (flowing === f && chatIdOf() === chatId) restoreBefore(before, 'her voice is reading to her: the field kept what it said');
+			else if (flowing === f) stopFlow(false);
+			if (!replyCtrl && !ctrl.signal.aborted && chatIdOf() === chatId) {
+				replyCtrl = ctrl;
+				replyFor = { chatId, messageId };
+				afterQuiet('reply', () => {
+					if (ctrl.signal.aborted || replyCtrl !== ctrl || chatIdOf() !== chatId) return;
+					void streamReply(chatId, messageId, why, ctrl);
+				}, retryOf(data));
+			}
 			return;
 		}
 		if (status > 0 && !ok) miss(`${status} ${data?.detail ?? ''}`.trim(), data?.tried);
@@ -1802,8 +2041,21 @@
 		if (tw && tw.chatId !== chatId) thumbStop('a different page');
 		lingerStop('a different page');
 		readStop('a different page');
+		quietDrop('enter');
 		anchor = { at: Date.now(), kind: 'open' };
-		if (cached) {
+		if (!quietNow()) {
+			// v0.31 · her voice is reading to her: the field rests, and the line kept for this chat (or a line of her
+			// reply pool) comes once it has finished, unless her live reply line speaks first
+			paint(restLine, 'rest (while she listens)', 'rest', 0, Date.now(), { why: 'her voice is reading to her: the field rests until it has finished' });
+			afterQuiet('enter', () => {
+				if (chatIdOf() !== chatId || !fieldIsEmpty() || flowing) return;
+				if (cached) {
+					paint(cached, 'reply (petal, earlier in this chat)', 'reply', 0, Date.now(), { why: 'the line she wrote here earlier (this page session), kept' });
+					lingerArm(chatId, 0);
+				} else if (!(replyFor && replyFor.chatId === chatId) && replyNow().length)
+					paint(pick(replyLines, shown.line), 'reply pool', 'reply', 0, Date.now(), { why: 'a line of your reply pool until she speaks here' });
+			});
+		} else if (cached) {
 			paint(cached, 'reply (petal, earlier in this chat)', 'reply', 0, Date.now(), { why: 'the line she wrote here earlier (this page session), kept' });
 			lingerArm(chatId, 0);
 		}
@@ -1828,7 +2080,8 @@
 		lingerStop('you sent a message');
 		readStop('you sent a message');
 		anchor = { at: Date.now(), kind: 'send' }; // until she's done and hush hears when
-		if (replyNow().length) paint(pick(replyLines, shown.line), 'reply pool (while she writes)', 'reply', 0, Date.now(), { why: 'a line of your reply pool while she writes her reply' });
+		quietDrop('enter');
+		if (replyNow().length && quietNow()) paint(pick(replyLines, shown.line), 'reply pool (while she writes)', 'reply', 0, Date.now(), { why: 'a line of your reply pool while she writes her reply' });
 		else paint(restLine, 'rest (while she writes)', 'rest', 0, Date.now(), { why: 'the rest line while she writes her reply' });
 		askReply(chatId, messageId, 'after your message');
 	};
@@ -1849,7 +2102,7 @@
 		if (present()) {
 			rd.resumedAt = rd.resumedAt ?? Date.now();
 			const left = rd.needMs - rd.bankedMs - (Date.now() - rd.resumedAt);
-			rd.timer = setTimeout(readDone, Math.max(0, left));
+			rd.timer = setTimeout(readDone, timerMs(left)); // v0.31 · a long wait is armed in steps (readDone looks again)
 		} else if (rd.resumedAt) {
 			rd.bankedMs += Date.now() - rd.resumedAt;
 			rd.resumedAt = null;
@@ -1868,13 +2121,19 @@
 	};
 	const readDone = () => {
 		const r = rd;
+		if (r && r.resumedAt != null && r.needMs - r.bankedMs - (Date.now() - r.resumedAt) > 50) return readClock(); // v0.31 · not yet
 		rd = null;
 		if (!r || chatIdOf() !== r.chatId) return;
 		if (!fieldIsEmpty() || pulse)
 			return note(r.line ? 'you began first — her line stays in the cache' : 'you began first — no whisper asked');
-		if (!r.line) return void streamReply(r.chatId, r.messageId ?? null, 'after you read her'); // v0.16: live now
-		paint(r.line, 'reply (petal, after you read her)', 'reply', 0, Date.now(), { why: 'an older server answered her reply line whole' });
-		lingerArm(r.chatId, 0);
+		if (!r.line) return void streamReply(r.chatId, r.messageId ?? null, 'after you read her'); // v0.16: live now (v0.31: once her voice has finished)
+		const land = () => {
+			if (chatIdOf() !== r.chatId || !fieldIsEmpty() || pulse) return;
+			paint(r.line, 'reply (petal, after you read her)', 'reply', 0, Date.now(), { why: 'an older server answered her reply line whole' });
+			lingerArm(r.chatId, 0);
+		};
+		if (quietNow()) land();
+		else afterQuiet('reply', land); // v0.31 · never while she listens
 	};
 
 	/* ── linger: you're quiet, she notices ───────────────────
@@ -1893,13 +2152,17 @@
 		return confidenceAt((Date.now() - lastStir) / 1000);
 	};
 	const confidenceAt = (age) => {
-		if (phone) return Math.min(1, 0.75 + 0.25 * Math.exp(-age / 120)); // screen on ≈ in your hand
+		if (phone) return Math.min(1, 0.75 + 0.25 * Math.exp(-age / presenceFadePhone)); // screen on ≈ in your hand
 		return Math.min(1, (document.hasFocus() ? 0.35 : 0.1) + 0.65 * Math.exp(-age / presenceFade));
 	};
+	/* v0.31 · each device its own presence floor: her computer can be left with its window open (an empty room), her
+	   phone closes itself or runs out (presence_min_phone 0: presence never blocks there) */
+	const presenceNeed = () => (phone ? presenceMinPhone : presenceMin);
 	let lastStill = null; // { ms, at } — the most recent stillness a stir ended
 	const presenceWord = (c) => (c >= 0.85 ? 'right here' : c >= 0.65 ? 'probably here' : c >= 0.45 ? 'maybe drifting' : 'likely away');
 
 	const lingerStop = (why) => {
+		quietDrop('linger');
 		if (!lw) return;
 		clearTimeout(lw.timer);
 		lw.ctrl?.abort();
@@ -1908,12 +2171,12 @@
 	};
 
 	const lingerClock = () => {
-		if (!lw || lw.ctrl) return; // already asking her
+		if (!lw || lw.ctrl || lw.voice) return; // already asking her · v0.31: waiting for her voice to finish
 		clearTimeout(lw.timer);
 		if (present()) {
 			lw.resumedAt = lw.resumedAt ?? Date.now();
 			const left = lw.needMs - lw.focusedMs - (Date.now() - lw.resumedAt);
-			lw.timer = setTimeout(lingerFire, Math.max(0, left));
+			lw.timer = setTimeout(lingerFire, timerMs(left)); // v0.31 · a long wait in steps (lingerFire looks again)
 		} else if (lw.resumedAt) {
 			lw.focusedMs += Date.now() - lw.resumedAt; // pause: bank what was focused
 			lw.resumedAt = null;
@@ -1930,6 +2193,7 @@
 	};
 
 	const lingerArm = (chatId, count) => {
+		quietDrop('linger');
 		if (lw) {
 			clearTimeout(lw.timer);
 			lw.ctrl?.abort();
@@ -1940,22 +2204,26 @@
 		const said = flowing?.ending ? flowing.ending.line : shown.line;
 		const waitMs = lingerAfter * 1000 * Math.pow(lingerGrowth, count);
 		const sayMs = said ? speakMs(said) : 0;
+		const floorMs = lingerFloor * 1000; // v0.31 · a small line stays at least her floor before a linger replaces it
 		lw = {
 			chatId,
 			count,
 			shownAt: Date.now(),
 			focusedMs: 0,
-			needMs: Math.max(waitMs, sayMs),
+			needMs: Math.max(waitMs, sayMs, floorMs),
 			speakMs: sayMs,
+			floorMs,
 			resumedAt: null,
 			timer: null,
-			ctrl: null
+			ctrl: null,
+			voice: false // v0.31 · waiting for her voice to finish
 		};
 		note('linger waits', {
 			page: chatId ? 'chat ' + short(chatId) : 'new chat',
 			focused_seconds_needed: Math.round(lw.needMs / 1000),
 			speak_seconds: Math.round(sayMs / 100) / 10,
-			by: sayMs > waitMs ? 'her speaking time' : 'the quiet',
+			floor_seconds: lingerFloor,
+			by: floorMs > Math.max(waitMs, sayMs) ? 'her floor' : sayMs > waitMs ? 'her speaking time' : 'the quiet',
 			written: count
 		});
 		lingerClock();
@@ -1969,8 +2237,26 @@
 		// v0.25 · her reply's whisper comes first (her thumb's linger can meet the reading wait of a reply finished meanwhile)
 		if (rd && rd.chatId === chatId) return lingerStop('her reply is being read: its whisper comes first');
 		if (!present()) return lingerClock();
+		// v0.31 · its clock looks again (a wait longer than a timer holds, a clock moved): early, it waits on
+		if (lw.resumedAt != null && lw.needMs - lw.focusedMs - (Date.now() - lw.resumedAt) > 50) return lingerClock();
+		if (!quietNow()) {
+			// v0.31 · her voice is reading to her: the linger waits, its clock banked, until her voice has finished plus
+			// her offset, then looks again (her presence, her field)
+			if (lw.resumedAt) {
+				lw.focusedMs += Date.now() - lw.resumedAt;
+				lw.resumedAt = null;
+			}
+			clearTimeout(lw.timer);
+			lw.voice = true;
+			const mine = lw;
+			return void afterQuiet('linger', () => {
+				if (lw !== mine || mine.ctrl) return;
+				mine.voice = false;
+				lingerClock();
+			});
+		}
 		const conf = confidence();
-		if (conf < presenceMin) {
+		if (conf < presenceNeed()) {
 			// probably away — don't whisper into an empty room. bank the clock and
 			// wait: the next stir (mouse, key, touch) brings her back at once.
 			if (lw.resumedAt) {
@@ -1997,6 +2283,22 @@
 		const lastWhisper = shown.line ?? '';
 		// v0.16 · her new line streams in as she writes it, over the one that glowed
 		const f = flowStart(`linger ${count} (petal, as she writes it)`, chatId ? 'reply' : 'open', count, ctrl);
+		f.onYield = () => {
+			restoreBefore(before, 'her voice began: the field went back to what it said');
+			lingerStop('her voice began'); // this ask (or the quiet its whole line had armed) lets go
+			lingerArm(chatId, count - 1); // the same linger again, already due…
+			if (!lw) return;
+			clearTimeout(lw.timer);
+			lw.resumedAt = null;
+			lw.focusedMs = lw.needMs;
+			lw.voice = true; // …once her voice has finished plus her offset
+			const mine = lw;
+			afterQuiet('linger', () => {
+				if (lw !== mine || mine.ctrl) return;
+				mine.voice = false;
+				lingerClock();
+			});
+		};
 		const res = await askLive(
 			chatId ? 'you have been quiet' : 'you have not begun yet',
 			{
@@ -2012,9 +2314,21 @@
 			ctrl.signal,
 			(text, quote, marks) => flowLine(f, text, quote, marks)
 		);
-		if (res.aborted || !lw || lw.ctrl !== ctrl) return;
+		if (f.yielded || res.aborted || !lw || lw.ctrl !== ctrl) return;
 		lw.ctrl = null;
 		const line = res.data?.whisper;
+		if (!line && res.data?.listening) {
+			// v0.31 · her voice reads to her where this page can't hear it (the server knows): nothing was asked, the line
+			// before stays, and the linger waits to ask again
+			if (flowing === f) restoreBefore(before, 'her voice is reading to her: the line before stays');
+			lw.voice = true;
+			const mine = lw;
+			return void afterQuiet('linger', () => {
+				if (lw !== mine || mine.ctrl) return;
+				mine.voice = false;
+				lingerClock();
+			}, retryOf(res.data));
+		}
 		if (line) {
 			misses = 0;
 			if (chatId) {
@@ -2472,13 +2786,23 @@
 					: `whole · ${story.from}${story.why ? ' · ' + story.why : ''}`
 				: '(none yet)',
 			'reply on open': replyOnOpen,
+			'your dials': dialsReport // v0.31 · as she set them, or what the server refused or adjusted (petalHush.dials())
+				? (() => {
+						const changed = Object.keys(dialsReport).filter((k) => dialsReport[k]?.refused || dialsReport[k]?.adjusted);
+						return changed.length ? `${changed.length} refused or adjusted: ${changed.join(', ')} · petalHush.dials() says why` : 'all honoured as you set them';
+					})()
+				: 'an older server: no word on them',
+			'her voice': (() => {
+				const left = quietLeftMs(); // v0.31 · never mid listening
+				return `${voiceHoldMs() > 0 ? 'reading to you' : 'quiet'}${left === Infinity ? '' : left > 0 ? ` · a line may come in ${Math.round(left / 1000)}s` : ''}${voiceWaits.size ? ' · waiting: ' + [...voiceWaits.keys()].join(', ') : ''}`;
+			})(),
 			'open queue': `${freshQueue().length}/${cap}`,
 			'reply waiting': replyFor ? `for chat ${short(replyFor.chatId)}` : 'no',
-			presence: `${Math.round(confidence() * 100)}% · ${presenceWord(confidence())} · stirred ${Math.round((Date.now() - lastStir) / 1000)}s ago · ${phone ? 'phone' : 'computer'}`,
+			presence: `${Math.round(confidence() * 100)}% · ${presenceWord(confidence())} · stirred ${Math.round((Date.now() - lastStir) / 1000)}s ago · ${phone ? 'phone' : 'computer'} · waits below ${Math.round(presenceNeed() * 100)}%`,
 			linger: !lingerOn
 				? 'off'
 				: lw
-					? `${Math.round((lw.focusedMs + (lw.resumedAt ? Date.now() - lw.resumedAt : 0)) / 1000)}s / ${Math.round(lw.needMs / 1000)}s focused · ${lw.count}/${lingerMax} written · ${present() ? 'you are here' : 'away (clock paused)'}${lw.ctrl ? ' · asking her now' : ''}${lw.waiting ? ' · waiting for you to stir' : ''}`
+					? `${Math.round((lw.focusedMs + (lw.resumedAt ? Date.now() - lw.resumedAt : 0)) / 1000)}s / ${Math.round(lw.needMs / 1000)}s focused (floor ${lingerFloor}s) · ${lw.count}/${lingerMax} written · ${present() ? 'you are here' : 'away (clock paused)'}${lw.ctrl ? ' · asking her now' : ''}${lw.waiting ? ' · waiting for you to stir' : ''}${lw.voice ? ' · waiting for her voice to finish' : ''}`
 					: 'resting',
 			'linger lens': sources?.linger_lens ?? null,
 			'open-linger lens': sources?.open_linger_lens ?? null,
@@ -2595,6 +2919,7 @@
 	   goes on; a thumb that brings no line gives the loop back where it was */
 	let tw = null; // { chatId, messageId, model, note, ctrl, timer, tries, due, paused }
 	const thumbStop = (why) => {
+		quietDrop('thumb');
 		if (!tw) return;
 		clearTimeout(tw.timer);
 		const ctrl = tw.ctrl;
@@ -2659,6 +2984,17 @@
 		const why = canWhisper();
 		if (why) return thumbStop(why);
 		if (chatIdOf() !== t.chatId) return thumbStop('left the chat');
+		if (!quietNow()) {
+			// v0.31 · her voice is reading to her: her thumb's whisper waits until it has finished plus her offset (the
+			// field keeps what it shows meanwhile)
+			t.voice = true;
+			afterQuiet('thumb', () => {
+				if (tw !== t) return;
+				t.voice = false;
+				void thumbAsk(t);
+			});
+			return note('thumb whisper waits: she is listening');
+		}
 		t.paused ??= loopOf(t.chatId); // v0.25 · kept from her first ask (an ask again after Petal was away finds it paused)
 		// whatever hush was showing or writing gives way: her thumb's whisper takes the field (a reply whisper being
 		// written lets go with its flow, below). v0.25 · a reply ask still waiting for Petal to finish her reply has
@@ -2672,6 +3008,20 @@
 		const f = flowStart('thumb (petal, as she writes it)', 'thumb', 0, ctrl);
 		t.flow = f; // v0.28 · her thumb taken back finds the line it was writing and what the field said before
 		t.before = before;
+		f.onYield = () => {
+			lingerStop('her voice began'); // a line already whole had armed its quiet
+			restoreBefore(before, 'her voice began: the field went back to what it said');
+			ctrl.abort();
+			if (tw && tw !== t) return; // a newer thumb has the field
+			tw = t; // a line already whole had let her thumb go: it's hers again until it's written
+			t.ctrl = null;
+			t.voice = true;
+			afterQuiet('thumb', () => {
+				if (tw !== t) return;
+				t.voice = false;
+				void thumbAsk(t);
+			});
+		};
 		const res = await askLive(
 			t.note ? 'her note' : 'her thumb',
 			{
@@ -2684,6 +3034,7 @@
 			ctrl.signal,
 			(text, quote, marks) => flowLine(f, text, quote, marks)
 		);
+		if (f.yielded) return; // v0.31 · her voice began: her thumb's whisper is asked again once it has finished
 		if (tw !== t) return; // a newer thumb or her note took the field
 		if (res.aborted) {
 			tw = null; // her own words took the field: the whisper lets go (it was hers to answer, not to wait on)
@@ -2703,9 +3054,19 @@
 			return note('thumb whisper', { chars: line.length, note: !!t.note });
 		}
 		if (flowing === f) {
-			stopFlow(false);
-			if (before.line != null && chatIdOf() === t.chatId)
-				paint(before.line, before.from, before.mode, before.lingered, before.at, { why: 'her thumb whisper has not come yet: the field kept what it said', quote: before.quote === true, marks: before.marks ?? [] });
+			if (chatIdOf() === t.chatId) restoreBefore(before, 'her thumb whisper has not come yet: the field kept what it said');
+			else stopFlow(false);
+		}
+		if (data?.listening) {
+			// v0.31 · her voice reads to her where this page can't hear it (the server knows): nothing was asked, the
+			// field kept what it said, and her thumb's whisper is asked again once it has finished
+			t.voice = true;
+			afterQuiet('thumb', () => {
+				if (tw !== t) return;
+				t.voice = false;
+				void thumbAsk(t);
+			}, retryOf(data));
+			return note('thumb whisper waits: her voice is reading to her');
 		}
 		if (data?.away || status === 0) {
 			// her model away, the rig out of reach, or she's being tucked in: she waits and comes later, never a line of ours
@@ -2772,7 +3133,7 @@
 		unthumb,
 		/** what the thumb whisper is doing: waiting for her model, asking, or nothing · numbers only */
 		thumbNow: () =>
-			tw ? { asking: !!tw.ctrl, waiting: !!tw.timer, due: !!tw.due, tries: tw.tries, note: !!tw.note } : null,
+			tw ? { asking: !!tw.ctrl, waiting: !!tw.timer, due: !!tw.due, tries: tw.tries, note: !!tw.note, listening: !!tw.voice } : null,
 		/** v0.25 · what comes after the line she sees, numbers only: the linger's quiet (lingers written, seconds needed,
 		 *  seconds of her presence counted so far, asking her now), the reading wait (seconds needed, read so far), a
 		 *  reply ask on its way */
@@ -2784,15 +3145,49 @@
 						speak_s: Math.round((lw.speakMs ?? 0) / 100) / 10, // v0.28 · her speaking time for the line shown
 						pace: { s_per_char: speakPace, hangul_x: speakHangulX, min_s: speakMin, offset_s: speakOffset, from: speakFrom },
 						quiet_s: Math.round((lw.focusedMs + (lw.resumedAt ? Date.now() - lw.resumedAt : 0)) / 1000),
+						floor_s: lingerFloor, // v0.31 · a small line stays at least this long
 						asking: !!lw.ctrl,
-						in_chat: !!lw.chatId
+						in_chat: !!lw.chatId,
+						listening: !!lw.voice, // v0.31 · waiting for her voice to finish
+						waiting_you: !!lw.waiting // waiting for her to stir (presence)
 					}
 				: null,
 			reading: rd
 				? { need_s: Math.round(rd.needMs / 1000), read_s: Math.round((rd.bankedMs + (rd.resumedAt ? Date.now() - rd.resumedAt : 0)) / 1000) }
 				: null,
-			reply: !!replyFor
+			reply: !!replyFor,
+			listening: [...voiceWaits.keys()] // v0.31 · what waits for her voice to finish
 		}),
+		/** v0.31 · her voice and what waits on it, numbers only: does it hold the field now, its state, seconds until a line
+		 *  may appear (her voice's end plus her offset), her offset, and the kinds that wait */
+		listening() {
+			const left = quietLeftMs();
+			return {
+				sounding: voiceHoldMs() > 0,
+				state: threadNow()?.state ?? null,
+				quiet_in_s: left === Infinity ? null : Math.round(left / 100) / 10,
+				offset_s: speakOffset,
+				waits: [...voiceWaits.keys()],
+				elsewhere: [...voiceWaits].filter(([, w]) => w.elsewhere).map(([k]) => k) // told by the server: she listens elsewhere
+			};
+		},
+		/** v0.31 · her dials as this page uses them (numbers only), and the server's word on each: its value, hers or the
+		 *  default, and what was refused or adjusted, and why (the hush card in Settings → 🌸 Petal says the same) */
+		dials() {
+			return {
+				device: phone ? 'phone' : 'computer',
+				used: {
+					linger_after: lingerAfter, linger_max: lingerMax, linger_growth: lingerGrowth, linger_floor_s: lingerFloor,
+					presence_min: presenceMin, presence_min_phone: presenceMinPhone, presence_fade: presenceFade,
+					presence_fade_phone: presenceFadePhone, presence_now: presenceNeed(), queue: cap,
+					queue_fresh_minutes: freshMs / 60000, max_chars: maxChars, fit_px: fitPx, grow_rows: growRows,
+					keep_rows: keepRows, reply_read_base: readBase, reply_read_cps: readCps, reply_read_max: readMax,
+					pulse_pause: pulsePause, speak_offset_s: speakOffset
+				},
+				server: dialsReport,
+				changed: dialsReport ? Object.keys(dialsReport).filter((k) => dialsReport[k]?.refused || dialsReport[k]?.adjusted) : null
+			};
+		},
 		/** v0.23 · what the field holds right now, names and numbers only: its mode and where it came from, its length,
 		 *  and a live line's steps (drawn so far, held while the page is hidden) */
 		now: () => ({
@@ -2971,37 +3366,49 @@
 		if (data) {
 			const lines = (v) => [...new Set((v ?? []).filter((l) => typeof l === 'string' && l.trim()).map((l) => mendTones(l.trim()).text.trim()))]; // v0.26 · mended
 			live = data.live !== false;
-			cap = Number.isInteger(data.queue) ? Math.max(0, Math.min(data.queue, 6)) : cap;
 			replyLive = data.reply_live !== false;
 			replyOnOpen = data.reply_on_open !== false;
 			lingerOn = data.linger !== false;
-			const num = (v, d, lo, hi) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
-			lingerAfter = num(data.linger_after, lingerAfter, 5, 3600);
-			lingerMax = num(data.linger_max, lingerMax, 0, 10);
-			lingerGrowth = num(data.linger_growth, lingerGrowth, 1, 10);
-			freshMs = num(data.queue_fresh_minutes, freshMs / 60000, 1, 24 * 60) * 60000;
-			presenceMin = num(data.presence_min, presenceMin, 0, 1);
-			presenceFade = num(data.presence_fade, presenceFade, 10, 3600);
+			// v0.31 · her dials exactly as the pool sent them: the server honoured them and refused only nonsense (and said
+			// which, and why, in `dials`); an older answer is held to the same refusals here, never to a clamp
+			const val = (v, d, { whole = false, min = 0, above = false } = {}) => {
+				const n = typeof v === 'number' ? v : NaN; // a word is no number (the server refuses it too)
+				if (!Number.isFinite(n) || n < min || (above && n <= 0)) return d;
+				return whole ? Math.round(n) : n;
+			};
+			cap = val(data.queue, cap, { whole: true });
+			lingerAfter = Math.max(HAMMER_S, val(data.linger_after, lingerAfter));
+			lingerMax = val(data.linger_max, lingerMax, { whole: true });
+			lingerGrowth = Math.max(1, val(data.linger_growth, lingerGrowth));
+			lingerFloor = val(data.linger_floor_s, lingerFloor);
+			freshMs = val(data.queue_fresh_minutes, freshMs / 60000) * 60000;
+			presenceMin = Math.min(1, val(data.presence_min, presenceMin));
+			presenceMinPhone = Math.min(1, val(data.presence_min_phone, presenceMinPhone));
+			presenceFade = val(data.presence_fade, presenceFade, { above: true });
+			presenceFadePhone = val(data.presence_fade_phone, presenceFadePhone, { above: true });
 			pinOn = data.pin !== false;
-			maxChars = num(phone ? data.max_chars_phone : data.max_chars, maxChars, 8, 200);
-			fitPx = num(data.fit_px, fitPx, 8, 40); // v0.30 · the size her dials were fitted at (an older server: 15)
-			growRows = Math.round(num(phone ? data.grow_rows_phone : data.grow_rows, growRows, 1, 12)); // v0.20
-			keepRows = Math.round(num(phone ? data.keep_rows_phone : data.keep_rows, keepRows, 1, 64)); // v0.22
-			readBase = num(data.reply_read_base, readBase, 0, 60);
-			readCps = num(data.reply_read_cps, readCps, 2, 200);
-			readMax = num(data.reply_read_max, readMax, 0, 600);
+			maxChars = val(phone ? data.max_chars_phone : data.max_chars, maxChars, { whole: true, min: 1 });
+			fitPx = val(data.fit_px, fitPx, { above: true }); // v0.30 · the size her dials were fitted at (an older server: 15)
+			growRows = val(phone ? data.grow_rows_phone : data.grow_rows, growRows, { whole: true, min: 1 }); // v0.20
+			keepRows = val(phone ? data.keep_rows_phone : data.keep_rows, keepRows, { whole: true, min: 1 }); // v0.22
+			readBase = val(data.reply_read_base, readBase);
+			readCps = val(data.reply_read_cps, readCps, { above: true });
+			readMax = val(data.reply_read_max, readMax);
+			dialsReport = data.dials && typeof data.dials === 'object' ? data.dials : null;
 			// v0.28 · her voice's pace (an older server sends none: the defaults stay)
 			const sp = data.speak && typeof data.speak === 'object' ? data.speak : null;
 			if (sp) {
+				// her voice's own pace, ranged as her voice ranges it (its tail.json) · her offset is her hush.json dial: as she set it
+				const num = (v, d, lo, hi) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
 				speakPace = num(sp.s_per_char, speakPace, 0.005, 1);
 				speakHangulX = num(sp.hangul_pace_x, speakHangulX, 0.5, 10);
 				speakMin = num(sp.min_expected_s, speakMin, 0, 30);
-				speakOffset = num(sp.offset_s, speakOffset, 0, 30);
+				speakOffset = val(sp.offset_s, speakOffset);
 				speakFrom = typeof sp.from === 'string' ? sp.from.slice(0, 24) : speakFrom;
 			}
 			if (typeof data.reply_rest === 'string') restLine = data.reply_rest.trim();
 			pulseOn = data.pulse !== false;
-			pulsePause = num(data.pulse_pause, pulsePause, 1, 600);
+			pulsePause = val(data.pulse_pause, pulsePause, { above: true });
 			mine = lines(data.mine);
 			petal = lines(data.petal);
 			replyAll = lines(data.reply_lines);

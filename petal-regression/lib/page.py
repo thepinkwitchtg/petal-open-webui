@@ -116,6 +116,16 @@ async def _keep_jar(ctx) -> None:
         pass
 
 
+def quiet_voice() -> None:
+    """🤫 A-HUSH-b · each scenario's fresh page starts with her voice quiet: readings a page closed mid-way never said
+    `heard` for are let go at the stand-in voice (hush holds every whisper while her voice reads)"""
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{STATE['ports']['voice']}/__readings/clear", method='POST', data=b'')
+        urllib.request.urlopen(req, timeout=5).read()
+    except Exception:  # noqa: BLE001 · an older stand-in: nothing to let go
+        pass
+
+
 def init_script(device: str, extra: dict | None = None) -> str:
     ls = {'petal-autoplay': 'writing', 'petal-earphones': 'on' if device == 'phone' else 'off',
           'locale': 'en-US'}
@@ -154,7 +164,11 @@ class Page:
         await self.until('!!window.petalAutoplay', 30, what='autoplay')
 
     async def send(self, text: str):
-        await self.p.click('#chat-input')
+        try:
+            await self.p.click('#chat-input', timeout=5000)
+        except Exception:  # noqa: BLE001 · a long whisper's glass lies over her field and takes the pointer while it
+            # scrolls (A-VIBES-c: her tap there writes, a pointer test can't click through it): her field by focus
+            await self.p.evaluate("document.querySelector('#chat-input')?.focus()")
         await self.p.keyboard.type(text, delay=2)
         if self.device == 'phone':  # the phone's Enter is a new line: her thumb on the send arrow
             await self.p.tap('#send-message-button')
@@ -191,6 +205,7 @@ async def _run(suite, scenarios, device: str, fresh_chat: bool = True, storage: 
             label = f'{device} · {name}'
             if suite.only and suite.only not in label:
                 continue
+            quiet_voice()
             ctx = await browser.new_context(**(PHONE if device == 'phone' else DESKTOP))
             await _signed_in(ctx)  # 0.14 · a browser session, its cookies handed on
             await ctx.add_init_script(init_script(device, storage))

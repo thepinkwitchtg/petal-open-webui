@@ -231,7 +231,8 @@ async def quick_quiet(p) -> None:
     async def fix(route):
         r = await route.fetch()
         data = await r.json()
-        data.update(linger=True, linger_after=QUIET, linger_max=3, linger_growth=2, reply_read_base=0, reply_read_cps=200)
+        data.update(linger=True, linger_after=QUIET, linger_max=3, linger_growth=2, reply_read_base=0, reply_read_cps=200,
+                    linger_floor_s=0)  # A-HUSH-b · no floor here: her quiet and her speaking time are what this reads
         await route.fulfill(response=r, json=data)
     await p.p.route('**/api/v1/tasks/petal_hush/pool', fix)
 

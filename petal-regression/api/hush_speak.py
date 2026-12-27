@@ -12,6 +12,7 @@ from check import Suite  # noqa: E402
 
 S = Suite('api · hush speak')
 A = Api()
+A.voice_clear()  # 🤫 A-HUSH-b · readings left by suites before let go: hush holds every whisper while her voice reads
 KNOBS = Path(A.state['voice_knobs'])
 TAIL = Path(A.state['app']) / 'petal-voice' / 'tail.json'
 

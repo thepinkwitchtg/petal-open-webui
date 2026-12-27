@@ -108,6 +108,16 @@ class Api:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(k))
 
+    def voice_clear(self) -> int:
+        """🤫 A-HUSH-b · the stand-in voice lets go of readings left by suites before (pages closed mid-reading): hush
+        holds every whisper while her voice reads, so a hush suite starts quiet · → how many were let go"""
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.state['ports']['voice']}/__readings/clear", method='POST', data=b'')
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return int(json.loads(r.read() or b'{}').get('cleared') or 0)
+        except Exception:  # noqa: BLE001 · an older stand-in: nothing to let go
+            return 0
+
     def model_knobs(self, **k) -> None:
         """the stand-in model's knobs (whisper · chunk_bytes), read at every ask · none: its defaults"""
         p = Path(self.state['model_knobs'])

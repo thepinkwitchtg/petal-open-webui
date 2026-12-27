@@ -39,6 +39,7 @@
 		type FusionRules
 	} from '$lib/utils/petal-fusion';
 	import { AFTER_CHOICES, picturesPrefs, type PicturesPrefs } from '$lib/utils/petal-pictures'; // 🖼️ A58
+	import { dialLines, dialsLine, hushDials, type HushDials } from '$lib/utils/petal-hush-dials'; // 🤫 A-HUSH-b · the hush card
 	import { WINDOW_RANGE, sleepRules, sleepStatus, type SleepRules, type SleepStatus } from '$lib/utils/petal-sleep'; // 😴 A61b
 	import { KEEP_RANGE, keepDaysOf, pruneReplay, replayStatus, sizeWords, tallyWords, type ReplayStatus } from '$lib/utils/petal-replay'; // 🔁 A62 (+ A62c's tally)
 	import Switch from '$lib/components/common/Switch.svelte';
@@ -293,11 +294,21 @@
 		save();
 	};
 
+	// 🤫 A-HUSH-b · the hush card: her hush.json dials as the rig honours them, and what it refused or adjusted, and why
+	let hush: HushDials | null = null;
+	let hushAsked = false;
+	const loadHush = async () => {
+		hush = await hushDials(petalToken());
+		hushAsked = true;
+	};
+	$: hushRows = dialLines(hush);
+
 	onMount(() => {
 		loadModes();
 		if (keeper) void loadShelf();
 		if (keeper) void loadAsk(); // 📜 A53
 		void loadHome(); // 💗 A54
+		void loadHush(); // 🤫 A-HUSH-b
 		void loadFusionNow();
 		void loadSleepNow(); // 😴 A61b
 		void loadReplayNow(); // 🔁 A62
@@ -476,6 +487,31 @@
 				}}
 			/>
 		</UserSettingRow>
+	</UserSettingSection>
+
+	<UserSettingSection title={$i18n.t('👄 Hush · your dials, as you set them')}>
+		<p class="text-xs text-gray-700 dark:text-gray-300" data-petal-hush-card-line>
+			{hushAsked ? dialsLine(hush, $i18n.t) : $i18n.t('Asking the rig…')}
+		</p>
+		{#if hushRows.some((r) => r.changed)}
+			<ul class="flex flex-col gap-1 text-xs text-gray-700 dark:text-gray-300" data-petal-hush-card-changed>
+				{#each hushRows.filter((r) => r.changed) as row (row.name)}
+					<li data-petal-hush-dial={row.name}><span class="font-medium">{row.name}</span> · {row.said}</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if hushRows.length}
+			<div class="flex flex-wrap gap-1.5 text-[0.6875rem] text-gray-700 dark:text-gray-300" data-petal-hush-card-dials>
+				{#each hushRows.filter((r) => !r.changed) as row (row.name)}
+					<span class="petal-chip" class:on={row.by === 'yours'} data-petal-hush-dial={row.name} data-by={row.by}
+						title={row.by === 'yours' ? $i18n.t('yours, as you set it') : $i18n.t('the default')}>{row.name} {row.value}</span>
+				{/each}
+			</div>
+		{/if}
+		<p class="text-[0.6875rem] text-gray-400 dark:text-gray-600">
+			{$i18n.t('Your hush.json is read as you wrote it: no hidden limit. Only nonsense is refused (not a number, below zero, a linger wait under 2 s that would ask her model again and again), and this card says which and why. linger_floor_s keeps a small line at least that long; presence_min_phone 0 lets your phone close itself be the guard; while her voice reads to you, hush waits until it has finished.')}
+			<button type="button" class="underline" data-petal-hush-card-again on:click={loadHush}>{$i18n.t('read again')}</button>
+		</p>
 	</UserSettingSection>
 
 	<UserSettingSection title={$i18n.t('📜 Titles · names that grow')}>

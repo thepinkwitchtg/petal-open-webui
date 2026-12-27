@@ -692,6 +692,23 @@ async def get_task_chats(
 #         the dials as she set them, so a live whisper is never cut any sooner (it scrolls in the glass instead) ·
 #         the page (hush.js v0.30) needs ≥ 0.27
 #
+# v0.28 · her dials are hers (A-HUSH-b, lily dec 27: "the artificial 10 max takes my sense of agency away"):
+#         · every hush.json dial she sets is honoured as she set it, whatever its size (linger_max any whole number:
+#           0 = off, a very large one = as long as she's here · linger_growth from 1 up · the rest likewise): no clamp
+#           here or on the page any more · only nonsense is refused (not a number, below zero, 0 where a pace or a
+#           fade must divide) or adjusted (a half where a whole number belongs, a linger wait under 2 s that would ask
+#           her model again and again, a share past 1, Infinity kept JSON-safe as 10^9), and the pool says which
+#           and why: `dials {name: {value, by: yours|default, refused?|adjusted? {asked, why[, kept]}}}` ·
+#           GET /petal_hush/dials (the hush card in Settings → 🌸 Petal) · nothing is ever silently overridden
+#         · new dials: linger_floor_s (30: a line stays at least that long before a linger replaces it) ·
+#           presence_min_phone (0: presence never blocks on her phone, its own closing is the guard) ·
+#           presence_fade_phone (120, as the page always faded a phone)
+#         · never mid listening: while her voice says a reading is in flight (utils/petal_listening.py: any page, any
+#           app speaking in her voice), no whisper is asked: {whisper: null, listening: true, retry_s} and the page
+#           waits (it waits on its own voice thread too, until her voice has finished plus her speak offset) · GET
+#           /petal_hush/listening {listening, retry_s}: where the page looks before asking again (its field untouched)
+#         · the page (hush.js v0.31) needs ≥ 0.28
+#
 ##################################
 
 # 0.14 · upstream's tasks router now holds folder tasks (the old one became system_model): what the hush block took
@@ -831,6 +848,26 @@ def _petal_hush_thumb_wait(stop):
     return {'whisper': None, 'mode': 'thumb', 'away': True, 'gentle_stop': True,
             'why': 'gentle stop — Petal is being tucked in' + (f' ({why})' if why else ''),
             'retry_s': _petal_hush_thumb.RETRY_S}
+
+
+async def _petal_hush_listening(mode):
+    """🤫 v0.28 · never mid listening: while her voice says a reading is in flight (utils/petal_listening.py · any page,
+    any device, any app that speaks in her voice), no whisper is asked · → the answer the page waits on, or None (no
+    reading, or her voice can't say: as before)"""
+    try:
+        from open_webui.utils import petal_listening
+
+        now = await petal_listening.reading()
+    except Exception:
+        now = None
+    if now is not True:
+        return None
+    _PETAL_HUSH_HELD['listening'] += 1
+    return {'whisper': None, 'mode': mode, 'listening': True, 'retry_s': _PETAL_HUSH_LISTEN_RETRY_S,
+            'reason': 'her voice is reading to her: nothing asked until it has finished'}
+
+
+_PETAL_HUSH_HELD = {'listening': 0}  # 🤫 v0.28 · asks held while her voice read to her (numbers only, since boot)
 
 
 def _petal_hush_resting(mode, stop):
@@ -1166,6 +1203,142 @@ def _petal_hush_config():
     return {}, 'defaults (no hush.json found)'
 
 
+# 🤫 v0.28 · A-HUSH-b · her dials, honoured as she set them · each one's default and its kind:
+#   count  a whole number from 0 (0 = none · off)      whole  a whole number from 1
+#   secs   seconds from 0                               wait   a linger's quiet: seconds, never under _PETAL_HUSH_HAMMER_S
+#   growth from 1 up                                    share  0 to 1 (how sure she's here)
+#   pace   above 0 (it divides: a pace, a fade, a size)
+_PETAL_HUSH_HAMMER_S = 2.0  # a linger's quiet under this would ask her model again and again: held here, and said
+_PETAL_HUSH_MANY = 10**9  # Infinity, kept JSON-safe: as long as she's here
+_PETAL_HUSH_DIALS = {
+    'queue': (2, 'count'),
+    'linger_after': (20, 'wait'),
+    'linger_max': (3, 'count'),
+    'linger_growth': (2, 'growth'),
+    'linger_floor_s': (30, 'secs'),
+    'queue_fresh_minutes': (15, 'secs'),
+    'presence_min': (0.55, 'share'),
+    'presence_min_phone': (0, 'share'),
+    'presence_fade': (60, 'pace'),
+    'presence_fade_phone': (120, 'pace'),
+    'max_chars': (72, 'whole'),
+    'max_chars_phone': (44, 'whole'),
+    'max_words': (14, 'whole'),
+    'max_words_phone': (9, 'whole'),
+    'grow_rows': (6, 'whole'),
+    'grow_rows_phone': (6, 'whole'),
+    'keep_rows': (24, 'whole'),
+    'keep_rows_phone': (40, 'whole'),
+    'fit_px': (15, 'pace'),
+    'reply_read_base': (2, 'secs'),
+    'reply_read_cps': (22, 'pace'),
+    'reply_read_max': (120, 'secs'),
+    'pulse_pause': (5, 'pace'),
+    'speak_offset_s': (1.5, 'secs'),
+}
+_PETAL_HUSH_LISTEN_RETRY_S = 3  # while her voice reads to her, the page asks again after this (and on her voice's end)
+# her hush.json's other keys: switches and words, never numbers to honour (a key that's none of these is named on the card)
+_PETAL_HUSH_WORDS_KEYS = frozenset({'petal', 'mine', 'reply_lines', 'reply_rest', 'live', 'reply_live', 'reply_on_open',
+                                    'linger', 'pin', 'pulse', 'length_guard'})
+
+
+def _petal_hush_echo(raw):
+    """what she wrote, said back JSON-safe (a number as it is, words cut short, anything else by its kind)"""
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return raw if raw == raw and raw not in (float('inf'), float('-inf')) else str(raw).replace('inf', 'Infinity').replace('nan', 'NaN')
+    if isinstance(raw, str):
+        return raw[:60]
+    return type(raw).__name__
+
+
+def _petal_hush_dial(cfg, name):
+    """🤫 v0.28 · one hush.json dial as she set it → (value, note) · honoured whatever its size; nonsense is refused
+    (not a number, below zero, 0 where it must divide: her default stands) or adjusted (a half where a whole number
+    belongs, a linger wait so short it would ask her model again and again, a share past 1, Infinity kept JSON-safe),
+    and the note says which and why · note: {value, by: yours | default, refused? | adjusted? {asked, why}}"""
+    default, kind = _PETAL_HUSH_DIALS[name]
+    if not isinstance(cfg, dict) or name not in cfg:
+        return default, {'value': default, 'by': 'default'}
+    raw = cfg.get(name)
+    asked = _petal_hush_echo(raw)
+
+    def refused(why):
+        return default, {'value': default, 'by': 'default', 'refused': {'asked': asked, 'why': why}}
+
+    def adjusted(value, why):
+        return value, {'value': value, 'by': 'yours', 'adjusted': {'asked': asked, 'why': why}}
+
+    worded = None
+    if isinstance(raw, str):  # a number written in quotes is still her number ("20" reads as 20, and the card says so)
+        try:
+            worded = float(raw.strip())
+        except ValueError:
+            worded = None
+        if worded is None or worded != worded:
+            return refused('not a number')
+        raw = int(worded) if worded == int(worded) and worded not in (float('inf'), float('-inf')) else worded
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return refused('not a number')
+    v = float(raw)
+    if v != v:
+        return refused('not a number (NaN)')
+    if v < 0:
+        return refused('below zero')
+    if v == float('inf'):
+        if kind == 'share':
+            return adjusted(1, 'a share runs from 0 to 1: Infinity kept as 1')
+        return adjusted(_PETAL_HUSH_MANY, f'Infinity kept as {_PETAL_HUSH_MANY:,} (as long as you are here)')
+    if kind in ('count', 'whole'):
+        n = int(round(v))
+        if kind == 'whole' and n < 1:
+            return refused('it needs at least 1')
+        if n != v:
+            return adjusted(n, f'a whole number: {asked} kept as {n}')
+        if worded is not None:
+            return adjusted(n, f'a number written in quotes, read as {n}')
+        return n, {'value': n, 'by': 'yours'}
+    value = int(v) if v == int(v) and isinstance(raw, int) else v
+    if kind == 'wait' and v < _PETAL_HUSH_HAMMER_S:
+        return adjusted(_PETAL_HUSH_HAMMER_S, f'a wait under {_PETAL_HUSH_HAMMER_S:g} s would ask her model again and '
+                                               f'again: kept at {_PETAL_HUSH_HAMMER_S:g} s')
+    if kind == 'growth' and v < 1:
+        return adjusted(1, 'below 1 each linger would come sooner than the one before: kept at 1 (each waits the same)')
+    if kind == 'share' and v > 1:
+        return adjusted(1, 'a share runs from 0 to 1: kept at 1 (she waits until she is surely here)')
+    if kind == 'pace' and v == 0:
+        return refused('0 cannot be a pace or a fade (it divides)')
+    if worded is not None:
+        return adjusted(value, f'a number written in quotes, read as {value:g}')
+    return value, {'value': value, 'by': 'yours'}
+
+
+def _petal_hush_dials(cfg=None):
+    """🤫 v0.28 · every dial at once → ({name: value}, {name: note}) · the rows kept never fewer than the rows her field
+    grows to (a structural floor, said when it moves her number)"""
+    if cfg is None:
+        cfg, _src = _petal_hush_config()
+    values, notes = {}, {}
+    for name in _PETAL_HUSH_DIALS:
+        values[name], notes[name] = _petal_hush_dial(cfg, name)
+    for keep, grow in (('keep_rows', 'grow_rows'), ('keep_rows_phone', 'grow_rows_phone')):
+        if values[keep] < values[grow]:
+            asked = notes[keep].get('value')
+            values[keep] = values[grow]
+            notes[keep] = {'value': values[grow], 'by': notes[keep].get('by', 'default'),
+                           'adjusted': {'asked': asked, 'why': f'the rows kept never fewer than {grow} ({values[grow]}): '
+                                                              f'kept at {values[grow]}'}}
+    return values, notes
+
+
+def _petal_hush_dial_value(name, cfg=None):
+    """🤫 v0.28 · one dial's value as honoured"""
+    if cfg is None:
+        cfg, _src = _petal_hush_config()
+    return _petal_hush_dials(cfg)[0][name]
+
+
 # 🎙️ v0.26 · her speaking time: the pace her voice reads a line at (VOICE-TAIL's tail.json and its defaults)
 _PETAL_SPEAK_DEFAULTS = {'s_per_char': 0.065, 'hangul_pace_x': 3.0, 'min_expected_s': 0.8}
 _PETAL_SPEAK_RANGE = {'s_per_char': (0.005, 1.0), 'hangul_pace_x': (0.5, 10.0), 'min_expected_s': (0.0, 30.0)}
@@ -1230,10 +1403,7 @@ async def _petal_hush_speak(cfg):
                 got = None
         got = got or {**_PETAL_SPEAK_DEFAULTS, 'from': 'default'}
         _PETAL_SPEAK_CACHE.update(at=now, got=got)
-    try:
-        offset = min(30.0, max(0.0, float(cfg.get('speak_offset_s', 1.5))))
-    except (TypeError, ValueError):
-        offset = 1.5
+    offset = _petal_hush_dial_value('speak_offset_s', cfg)  # 🤫 v0.28 · honoured as she set it (nonsense refused)
     return {**got, 'offset_s': offset}
 
 
@@ -1249,18 +1419,12 @@ def _petal_hush_exposed():
 
 # ── words in, words out ──────────────────────────────────────
 def _petal_hush_limits(form_data):
-    """(device, max_chars, max_words) — the field is narrower on a phone."""
-    cfg, _ = _petal_hush_config()
+    """(device, max_chars, max_words) — the field is narrower on a phone · 🤫 v0.28: as she set them"""
+    values, _notes = _petal_hush_dials()
     device = 'phone' if (form_data or {}).get('device') == 'phone' else 'computer'
-
-    def dial(key, default, lo, hi):
-        try:
-            return min(hi, max(lo, int(cfg.get(key, default))))
-        except (TypeError, ValueError):
-            return default
     if device == 'phone':
-        return device, dial('max_chars_phone', 44, 8, 200), dial('max_words_phone', 9, 2, 40)
-    return device, dial('max_chars', 72, 8, 200), dial('max_words', 14, 2, 40)
+        return device, values['max_chars_phone'], values['max_words_phone']
+    return device, values['max_chars'], values['max_words']
 
 
 def _petal_hush_limit_values(form_data):
@@ -1271,26 +1435,15 @@ def _petal_hush_limit_values(form_data):
 def _petal_hush_rows(form_data):
     """🌸 A53 · how many rows her field grows to (hush.json: grow_rows · grow_rows_phone) · A57: 6 by default, and
     past them the page's glass scrolls"""
-    cfg, _ = _petal_hush_config()
-    key, default = ('grow_rows_phone', 6) if (form_data or {}).get('device') == 'phone' else ('grow_rows', 6)
-    try:
-        return min(12, max(1, int(cfg.get(key, default))))
-    except (TypeError, ValueError):
-        return default
+    key = 'grow_rows_phone' if (form_data or {}).get('device') == 'phone' else 'grow_rows'
+    return _petal_hush_dial_value(key)  # 🤫 v0.28 · as she set it
 
 
 def _petal_hush_fit_px():
     """🌸 v0.27 · the size her one-row dials (max_chars · max_chars_phone) were fitted at, in px (hush.json fit_px: 15,
     her field before A-VIBES-b): the page fits them to her field's own size on each device · never read here for a
     live line (her prompts, the guard and the rows kept read the dials as she set them)"""
-    cfg, _ = _petal_hush_config()
-    try:
-        px = float(cfg.get('fit_px', 15))
-    except (TypeError, ValueError):
-        return 15
-    if px != px:  # NaN
-        return 15
-    px = min(40.0, max(8.0, px))
+    px = float(_petal_hush_dial_value('fit_px'))  # 🤫 v0.28 · as she set it (nonsense refused)
     return int(px) if px == int(px) else round(px, 2)
 
 
@@ -1298,13 +1451,8 @@ def _petal_hush_keep_rows(form_data):
     """🌸 A57 · how many rows of her line are kept before it's let go at a word (hush.json: keep_rows 24 ·
     keep_rows_phone 40, the phone's rows being shorter: about 1,700 characters and 340 words either way): the glass
     scrolls past the rows her field grows to, so a long whisper is read whole · never fewer than those rows"""
-    cfg, _ = _petal_hush_config()
-    key, default = ('keep_rows_phone', 40) if (form_data or {}).get('device') == 'phone' else ('keep_rows', 24)
-    try:
-        keep = min(64, max(1, int(cfg.get(key, default))))
-    except (TypeError, ValueError):
-        keep = default
-    return max(keep, _petal_hush_rows(form_data))
+    key = 'keep_rows_phone' if (form_data or {}).get('device') == 'phone' else 'keep_rows'
+    return _petal_hush_dial_value(key)  # 🤫 v0.28 · as she set it, never fewer than the rows her field grows to
 
 
 def _petal_hush_cap(form_data):
@@ -1750,6 +1898,35 @@ async def _petal_hush_models(request, user):
     return {mid: m for mid, m in models.items() if mid in local}
 
 
+# ── 🤫 v0.28 · her dials, as the hush card shows them (Settings → 🌸 Petal → 👄 Hush) ─────────
+@router.get('/petal_hush/dials')
+async def petal_hush_dials(request: Request, user=Depends(get_verified_user)):
+    """every hush.json dial: its value, hers or the default, and what was refused or adjusted, and why · numbers and
+    dial names only (no line of hers)"""
+    cfg, cfg_src = _petal_hush_config()
+    _values, dials = _petal_hush_dials(cfg)
+    changed = [n for n, d in dials.items() if 'refused' in d or 'adjusted' in d]
+    unknown = sorted(k for k in cfg if isinstance(k, str) and k not in _PETAL_HUSH_DIALS and k not in _PETAL_HUSH_WORDS_KEYS
+                     and not k.startswith(('_', '#', '//')))  # her notes to herself are hers
+    return {'source': cfg_src, 'dials': dials, 'changed': changed, 'unknown': unknown[:40], 'block': 'v0.28',
+            'hammer_s': _PETAL_HUSH_HAMMER_S}
+
+
+# ── 🤫 v0.28 · is her voice reading to her right now? (the page looks here while it waits: nothing asked) ─────────
+@router.get('/petal_hush/listening')
+async def petal_hush_listening_now(request: Request, user=Depends(get_verified_user)):
+    """{listening: true | false | null, retry_s} · her voice's own word (utils/petal_listening.py: any page, any device,
+    any app reading in her voice) · null: her voice can't say · the page that was told she listens looks here before
+    it asks again, so its field is never touched while she listens elsewhere · numbers only"""
+    try:
+        from open_webui.utils import petal_listening
+
+        now = await petal_listening.reading()
+    except Exception:
+        now = None
+    return {'listening': now, 'retry_s': _PETAL_HUSH_LISTEN_RETRY_S}
+
+
 # ── the pool: your lines, to the signed-in page only ─────────
 @router.get('/petal_hush/pool')
 async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
@@ -1760,32 +1937,37 @@ async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
         return list(dict.fromkeys(l.strip() for l in (values or []) if isinstance(l, str) and l.strip()))
 
     petal = lines((cfg.get('petal') or []) + grown)
+    dial, dials = _petal_hush_dials(cfg)  # 🤫 v0.28 · her dials as she set them (only nonsense refused, and said)
     return {
         'live': cfg.get('live', True) is not False,
-        'queue': cfg.get('queue', 2),
+        'queue': dial['queue'],
         'reply_live': cfg.get('reply_live', True) is not False,
         'reply_on_open': cfg.get('reply_on_open', True) is not False,
         'linger': cfg.get('linger', True) is not False,
-        'linger_after': cfg.get('linger_after', 20),
-        'linger_max': cfg.get('linger_max', 3),
-        'linger_growth': cfg.get('linger_growth', 2),
-        'queue_fresh_minutes': cfg.get('queue_fresh_minutes', 15),
-        'presence_min': cfg.get('presence_min', 0.55),
-        'presence_fade': cfg.get('presence_fade', 60),
-        'max_chars': _petal_hush_limits({})[1],
-        'max_chars_phone': _petal_hush_limits({'device': 'phone'})[1],
+        'linger_after': dial['linger_after'],
+        'linger_max': dial['linger_max'],
+        'linger_growth': dial['linger_growth'],
+        'linger_floor_s': dial['linger_floor_s'],  # 🤫 v0.28 · a line stays at least this long before a linger
+        'queue_fresh_minutes': dial['queue_fresh_minutes'],
+        'presence_min': dial['presence_min'],
+        'presence_min_phone': dial['presence_min_phone'],  # 🤫 v0.28 · her phone's own (0: presence never blocks)
+        'presence_fade': dial['presence_fade'],
+        'presence_fade_phone': dial['presence_fade_phone'],
+        'max_chars': dial['max_chars'],
+        'max_chars_phone': dial['max_chars_phone'],
         'fit_px': _petal_hush_fit_px(),  # 🌸 v0.27 · the size those two were fitted at: the page fits them to her field
-        'grow_rows': _petal_hush_rows({}),  # 🌸 A53 · the rows her field grows to (A57: then her glass scrolls)
-        'grow_rows_phone': _petal_hush_rows({'device': 'phone'}),
-        'keep_rows': _petal_hush_keep_rows({}),  # 🌸 A57 · the rows of her line kept (then it's let go at a word)
-        'keep_rows_phone': _petal_hush_keep_rows({'device': 'phone'}),
+        'grow_rows': dial['grow_rows'],  # 🌸 A53 · the rows her field grows to (A57: then her glass scrolls)
+        'grow_rows_phone': dial['grow_rows_phone'],
+        'keep_rows': dial['keep_rows'],  # 🌸 A57 · the rows of her line kept (then it's let go at a word)
+        'keep_rows_phone': dial['keep_rows_phone'],
         'pin': cfg.get('pin', True) is not False,
-        'reply_read_base': cfg.get('reply_read_base', 2),
-        'reply_read_cps': cfg.get('reply_read_cps', 22),
-        'reply_read_max': cfg.get('reply_read_max', 120),
+        'reply_read_base': dial['reply_read_base'],
+        'reply_read_cps': dial['reply_read_cps'],
+        'reply_read_max': dial['reply_read_max'],
         'reply_rest': cfg.get('reply_rest', 'write…') if isinstance(cfg.get('reply_rest', 'write…'), str) else 'write…',
         'pulse': cfg.get('pulse', True) is not False,
-        'pulse_pause': cfg.get('pulse_pause', 5),
+        'pulse_pause': dial['pulse_pause'],
+        'dials': dials,  # 🤫 v0.28 · each dial: its value, yours or the default, and what was refused or adjusted, why
         'speak': await _petal_hush_speak(cfg),  # 🎙️ v0.26 · a whisper stays as long as she'd take to say it
         'mine': lines(cfg.get('mine')),
         'petal': petal,
@@ -1804,6 +1986,7 @@ async def petal_hush_pool(request: Request, user=Depends(get_verified_user)):
             'petal_hush': (await _petal_hush_words.words(request.app))['installed'],
             'guard': (await _petal_hush_guard(request))[0],
             'guard_counts': dict(_PETAL_HUSH_GUARD),  # numbers only
+            'held': dict(_PETAL_HUSH_HELD),  # 🤫 v0.28 · asks held while her voice read to her, since boot
             'exposed': _petal_hush_exposed(),
         },
     }
@@ -2072,6 +2255,10 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
     if stop is not None:
         log.info('petal hush[%s]: gentle stop began while reading — nothing asked', mode)
         return _petal_hush_thumb_wait(stop) if mode == 'thumb' else _petal_hush_resting(mode, stop)
+    heard = await _petal_hush_listening(mode)  # 🤫 v0.28 · never mid listening (any reading in her voice)
+    if heard is not None:
+        log.info('petal hush[%s]: her voice is reading to her — nothing asked, the page waits', mode)
+        return heard
     asker = _petal_hush_door_ask if mode == 'thumb' else None  # ✍🏻 HUSH-THUMB · her thumb asks through the ask door
     if form_data.get('stream') is True:  # 🌸 A47 · her line as she writes it
         return _PetalStreamingResponse(
@@ -2221,7 +2408,7 @@ async def petal_hush_pin(request: Request, form_data: dict, user=Depends(get_ver
     waited_s = _petal_hush_int(form_data.get('waited_seconds'))
     wrote_s = _petal_hush_int(form_data.get('wrote_seconds'))
     still_s = _petal_hush_int(form_data.get('stillest_seconds'))
-    lingers = _petal_hush_int(form_data.get('linger_count'), hi=100)
+    lingers = _petal_hush_int(form_data.get('linger_count'))  # 🤫 v0.28 · as many as she let come (no cap of 100)
     score = _petal_hush_int(form_data.get('presence'), hi=100, default=100)
     word = 'right here' if score >= 85 else 'probably here' if score >= 65 else 'maybe drifting' if score >= 45 else 'likely away'
     kind_words = {

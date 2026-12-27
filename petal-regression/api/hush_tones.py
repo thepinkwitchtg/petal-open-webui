@@ -13,6 +13,7 @@ from turns import chat_for, turn_full  # noqa: E402
 
 S = Suite('api · hush tones')
 A = Api()
+A.voice_clear()  # 🤫 A-HUSH-b · readings left by suites before let go: hush holds every whisper while her voice reads
 DOOR = '/api/v1/tasks/petal_hush/completions'
 TONES = range(0x1F3FB, 0x1F400)
 RAW = '🏻a gentle look 👁️🏻🎀🏻 with 💅🏻 nails and a 👍🏻 for you'

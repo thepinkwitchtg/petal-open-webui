@@ -14,6 +14,7 @@ from check import Suite  # noqa: E402
 
 S = Suite('api · hush')
 A = Api()
+A.voice_clear()  # 🤫 A-HUSH-b · readings left by suites before let go: hush holds every whisper while her voice reads
 HOME = A.app() / 'petal-hush'  # 🌸 A59 · hush's own small store
 
 

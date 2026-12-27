@@ -19,6 +19,7 @@ from turns import chat_for, turn_full  # noqa: E402
 
 S = Suite('api · hush thumb')
 A = Api()
+A.voice_clear()  # 🤫 A-HUSH-b · readings left by suites before let go: hush holds every whisper while her voice reads
 APP = A.app()
 CARD = 'stub'
 DOOR = '/api/v1/tasks/petal_hush/completions'

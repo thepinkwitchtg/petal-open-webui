@@ -66,7 +66,8 @@ n = len(asked)
 got = speak({'speak_offset_s': 'soon'})
 S.eq('pace · her tail.json first (the gate never asked), a broken offset is 1.5 s',
      (got, len(asked) - n), ({**D, 's_per_char': 0.059, 'from': 'tail.json', 'offset_s': 1.5}, 0))
-S.eq('pace · an offset is kept inside 0–30 s', (speak({'speak_offset_s': -4})['offset_s'], speak({'speak_offset_s': 99})['offset_s']), (0.0, 30.0))
+S.eq('pace · her offset as she set it, however long (A-HUSH-b), below zero refused (1.5 s)',
+     (speak({'speak_offset_s': -4})['offset_s'], speak({'speak_offset_s': 99})['offset_s'], speak({'speak_offset_s': 0})['offset_s']), (1.5, 99, 0))
 
 # read at most once a minute
 TK._PETAL_SPEAK_CACHE.update(at=None, got=None)
