@@ -11,13 +11,13 @@
 	import {
 		guessWords,
 		labelSleep,
+		sleepFace,
 		standing,
 		standingWords,
 		sureWords,
 		type SleepStamp,
 		type SleepVerdict
 	} from '$lib/utils/petal-sleep';
-	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n: any = getContext('i18n');
 
@@ -25,6 +25,7 @@
 	export let message: { id: string; petal_sleep?: SleepStamp | null };
 
 	let stamp: SleepStamp | null = message?.petal_sleep ?? null;
+	const face = sleepFace(message.id); // 🎀 A-KEEP · 😴, rarely 😪 (never twice in a row), kept per card
 	let open = false; // the two taps shown again, to change what stands
 	let busy = false;
 	let failed = false; // the rig couldn't be reached: a tap tries again
@@ -81,13 +82,13 @@
 				on:click={() => (open = true)}
 				in:scale={{ duration: 200, start: 0.8 }}
 			>
-				<span class="ps-ico" aria-hidden="true"><PetalIcon name="sleep" className="size-4" /></span>
+				<span class="ps-ico" aria-hidden="true" data-sleep-face={face}>{face}</span>
 				<span class="ps-q">{guessWords(stamp)}</span>
 				<span class="ps-said" data-sleep-said>{standingWords(stamp)}</span>
 			</button>
 		{:else}
 			<div class="ps-card" role="group" aria-label={guessWords(stamp)}>
-				<span class="ps-ico" aria-hidden="true"><PetalIcon name="sleep" className="size-4" /></span>
+				<span class="ps-ico" aria-hidden="true" data-sleep-face={face}>{face}</span>
 				<span class="ps-words">
 					<span class="ps-q">{guessWords(stamp)}</span>
 					<span class="ps-sure">{sureWords(stamp)}{now?.by === 'measured' ? ` · ${standingWords(stamp)}` : ''}</span>
@@ -137,8 +138,8 @@
 			0 0 20px -12px rgb(168 115 240 / 0.4);
 	}
 	.ps-ico {
-		display: inline-flex;
-		align-items: center;
+		font-family: var(--font-emoji, 'Noto Color Emoji', 'Segoe UI Emoji', sans-serif);
+		font-size: 0.95rem;
 		line-height: 1;
 	}
 	.ps-words {

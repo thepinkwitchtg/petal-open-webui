@@ -52,7 +52,6 @@
 	} from '$lib/utils/petal-twin';
 
 	import ResponseMessage from './ResponseMessage.svelte';
-	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
 
 	const i18n: Writable<any> = getContext('i18n');
 
@@ -327,7 +326,21 @@
 		watch();
 	}
 
-	const show = (slot: number) => cols[slot]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+	// 🎀 A-KEEP · nothing above the two replies (lily: the two cards speak for themselves): the words the head
+	// used to show are the pick's name now, for whoever can't see the cards (a screen reader says them on the way in)
+	$: pickName = bothDead
+		? $i18n.t('neither reply finished')
+		: anyDead
+			? $i18n.t("one reply didn't finish")
+			: typing
+				? $i18n.t('two replies, typing together')
+				: !pair.ready
+					? held
+						? $i18n.t('two replies on their way · they show together')
+						: $i18n.t('two replies on their way')
+					: $mobile
+						? $i18n.t('swipe between them · tap the one that feels right')
+						: $i18n.t('two replies · tap the one that feels right');
 
 	// A31 · the floating ▶︎ plays the reply her eyes are on here: the one she swiped to (phone), the one her
 	// pointer last rested on (desktop: a pointer passing over the other on its way to the button changes
@@ -407,41 +420,9 @@
 	data-pick-typing={typing ? '' : undefined}
 	data-pick-dead={anyDead ? '' : undefined}
 	data-pick-seen={$mobile ? seen : undefined}
+	role="group"
+	aria-label={pickName}
 >
-	<div class="pp-head">
-		<span class="inline-flex" aria-hidden="true"><PetalIcon name="pick" className="size-3.5" /></span>
-		<span>
-			{#if bothDead}
-				{$i18n.t("neither reply finished")}
-			{:else if anyDead}
-				{$i18n.t("one reply didn't finish")}
-			{:else if typing}
-				{$i18n.t('two replies, typing together')}
-			{:else if !pair.ready}
-				{held ? $i18n.t('two replies on their way · they show together') : $i18n.t('two replies on their way')}
-			{:else if $mobile}
-				{$i18n.t('swipe between them · tap the one that feels right')}
-			{:else}
-				{$i18n.t('two replies · tap the one that feels right')}
-			{/if}
-		</span>
-		{#if $mobile}
-			<span class="pp-dots" role="tablist" aria-label={$i18n.t('Replies')}>
-				{#each ids as id, slot (id)}
-					<button
-						type="button"
-						role="tab"
-						class="pp-dot"
-						class:pp-dot-on={seen === slot}
-						aria-selected={seen === slot}
-						aria-label={$i18n.t('Reply {{n}} of 2', { n: slot + 1 })}
-						on:click={() => show(slot)}
-					></button>
-				{/each}
-			</span>
-		{/if}
-	</div>
-
 	<div class="pp-cols" bind:this={scroller}>
 		{#each ids as id, slot (id)}
 			<section
@@ -501,18 +482,18 @@
 				<div class="pp-foot">
 					{#if pair.ready && !typing && !anyDead}
 						<button type="button" class="pp-this" data-pick-this={id} on:click={() => pick(id)}>
-							<span class="pp-heart" aria-hidden="true"><PetalIcon name="heart" className="size-3.5" /></span>
+							<span aria-hidden="true">💗</span>
 							{$i18n.t('this one')}
 						</button>
 					{:else if anyDead && !dead[slot] && history.messages[id]?.done === true}
 						<button type="button" class="pp-this" data-pick-keep={id} on:click={() => keep(id)}>
-							<span class="pp-heart" aria-hidden="true"><PetalIcon name="heart" className="size-3.5" /></span>
+							<span aria-hidden="true">💗</span>
 							{$i18n.t('keep this one')}
 						</button>
 					{:else if dead[slot]}
 						{#if bothDead && wordsOf(history.messages[id]).trim()}
 							<button type="button" class="pp-this" data-pick-keep={id} on:click={() => keep(id)}>
-								<span class="pp-heart" aria-hidden="true"><PetalIcon name="heart" className="size-3.5" /></span>
+								<span aria-hidden="true">💗</span>
 								{$i18n.t('keep what it wrote')}
 							</button>
 						{/if}
@@ -540,32 +521,6 @@
 	   fallback for the other themes. nothing here animates: at rest the pick costs the 3080 nothing */
 	.petal-pick {
 		width: 100%;
-	}
-	.pp-head {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.45rem;
-		margin: 0.15rem 0 0.75rem;
-		font-size: 0.8rem;
-		letter-spacing: 0.01em;
-		color: var(--mist, #9a8f98);
-	}
-	.pp-dots {
-		display: inline-flex;
-		gap: 0.35rem;
-		margin-left: auto;
-	}
-	.pp-dot {
-		width: 0.5rem;
-		height: 0.5rem;
-		padding: 0;
-		border-radius: 999px;
-		border: 1px solid oklch(0.711 0.214 var(--p-h-accent, 352) / 0.55);
-		background: transparent;
-	}
-	.pp-dot-on {
-		background: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.75);
 	}
 	/* desktop: the chat area split into two real columns. each is as wide as the chat reads (its own max
 	   width), or half the chat when the window can't hold two; both as tall as the longer reply, so the two
@@ -639,9 +594,6 @@
 	}
 	/* phone: one at a time, swipe between them (the browser's own scroll, nothing animated by us); the
 	   other card's edge peeks in, so she knows there's a second one without reading a word */
-	.pp-phone .pp-head {
-		justify-content: flex-start;
-	}
 	.pp-phone .pp-cols {
 		display: flex;
 		justify-content: flex-start; /* a centred row that overflows clips its start: the first card from its edge */
@@ -674,11 +626,6 @@
 		color: var(--pearl, inherit);
 		font-size: 0.85rem;
 		line-height: 1.2;
-	}
-	/* 🧹 A-NOEMOJI · her heart on the choice: OWUI's outline heart in her pink */
-	.pp-heart {
-		display: inline-flex;
-		color: oklch(0.8 0.14 var(--p-h-accent, 352));
 	}
 	.pp-this:hover {
 		border-color: transparent;
@@ -715,8 +662,7 @@
 		color: var(--mist, #9a8f98);
 	}
 	.pp-again:focus-visible,
-	.pp-this:focus-visible,
-	.pp-dot:focus-visible {
+	.pp-this:focus-visible {
 		outline: 2px solid oklch(0.711 0.214 var(--p-h-accent, 352) / 0.7);
 		outline-offset: 2px;
 	}

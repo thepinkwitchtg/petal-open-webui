@@ -128,7 +128,7 @@
 		<div class="pc-note">
 			<p class="pc-words" aria-live="polite">{note}</p>
 			<div class="pc-row">
-				<button type="button" class="pc-app" on:click={onAppCamera}>{$i18n.t('Open the camera app')}</button>
+				<button type="button" class="pc-app" on:click={onAppCamera}>📷 {$i18n.t('Open the camera app')}</button>
 				<button type="button" class="pc-quiet" on:click={close}>{$i18n.t('Not now')}</button>
 			</div>
 		</div>

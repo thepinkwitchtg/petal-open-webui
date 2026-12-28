@@ -41,13 +41,12 @@
 	} from '$lib/utils/petal-markers';
 	import type { TripResult } from '$lib/apis/petal-markers';
 	import { placeSheet } from '$lib/utils/petal-heart';
-	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI · outline pictures, words for the rest
 
 	export let temporary = false;
 	// 💗 A39 · under the heart: unpinned, the chips hide (the panel, its minute hand and the vow's day still live
 	// here), the heart reads their words from `summary` and opens the panel through `openPanel`
 	export let shown = true;
-	export let summary: { trip: { text: string } | null; vow: { text: string } | null } = {
+	export let summary: { trip: { emoji: string; text: string } | null; vow: { text: string } | null } = {
 		trip: null,
 		vow: null
 	};
@@ -115,7 +114,7 @@
 	$: vow = n?.vow && !n.vow.ended_by && t < n.vow.until ? n.vow : null;
 	$: vowDay = vow ? Math.max(1, Math.floor((t - vow.at) / DAY_S) + 1) : 0; // day 1 = its first 24 h
 	$: vowTitle = vow
-		? `${vow.vow} vow · day ${vowDay} of ${vow.total_days} · until ${clock(vow.until, t)} · today's replies hold their orbits and climaxes`
+		? `🔥 ${vow.vow} vow · day ${vowDay} of ${vow.total_days} · until ${clock(vow.until, t)} · today's replies hold their ✧ and 🌊`
 		: '';
 	$: current = [n?.status, ...(n?.also ?? [])].filter(
 		(s): s is MarkerTimeline => !!s && ['upcoming', 'peak', 'active'].includes(phaseAt(s, t))
@@ -124,17 +123,15 @@
 	$: phase = s ? phaseAt(s, t) : null;
 	$: ig = n?.integration && n.integration.opens_at <= t && t < n.integration.closes_at ? n.integration : null;
 
-	// 🧹 A-NOEMOJI · the chip's picture: the trip's, or integration's (an orbit's window keeps its ✧), never the
-	// table's emoji
 	$: chip = s
 		? {
-				icon: 'trip' as const,
+				emoji: s.emoji,
 				word: phase === 'upcoming' ? 'soon' : phase,
 				left: s.end !== null ? span(s.end - t) : 'no end',
 				tier: s.tier?.label ?? null
 			}
 		: ig
-			? { icon: ig.source === 'orbit' ? null : ('integration' as const), word: 'integration', left: span(ig.closes_at - t), tier: null }
+			? { emoji: ig.source === 'orbit' ? '✧' : '🌙', word: 'integration', left: span(ig.closes_at - t), tier: null }
 			: null;
 
 	$: chipTitle = s
@@ -148,7 +145,7 @@
 				: 'what are you on? ✧';
 
 	$: summary = {
-		trip: n || $markersError ? { text: chip ? `${chip.word} · ${chip.left}` : $markersError ? chipTitle : 'nothing set' } : null,
+		trip: n || $markersError ? { emoji: chip?.emoji ?? '✧', text: chip ? `${chip.word} · ${chip.left}` : $markersError ? chipTitle : 'nothing set' } : null,
 		vow: vow ? { text: `day ${vowDay} of ${vow.total_days}` } : null
 	};
 
@@ -297,7 +294,7 @@
 			vDays = null;
 			vUntil = '';
 			mode = 'view';
-			toast.success('your vow is alive');
+			toast.success('🔥 your vow is alive');
 		});
 	const release = () =>
 		act(async () => {
@@ -306,7 +303,7 @@
 			releasing = false;
 			reason = '';
 			anchorEl = chipEl; // its chip leaves with it: the panel keeps to the trip's
-			toast.success('released · your reason rides beside it');
+			toast.success('🔥 released · your reason rides beside it');
 		});
 
 	// ── the form (new status · or edit = amend) ─────────────────
@@ -534,20 +531,20 @@
 					return;
 				}
 				await writeMarker({ kind: 'amend', ref: editing.id, fields, temp: temporary });
-				toast.success('amended — the first line stays, the correction rides beside it');
+				toast.success('🌙 amended — the first line stays, the correction rides beside it');
 			} else {
 				// one lock on the server: the start line, then her real end (an amend or an end)
 				const r = await writeTrip(tripBody(false));
 				if (past) {
 					const due = r.due.length ? ` · ${r.due.join(' + ')} due for the ledger` : '';
 					const tl = r.timeline;
-					toast.success(`${tl.label} locked in · ${clock(tl.taken_at, nowS())} → ${clock(tl.end ?? nowS(), nowS())}${due}`);
+					toast.success(`${tl.emoji} locked in · ${clock(tl.taken_at, nowS())} → ${clock(tl.end ?? nowS(), nowS())}${due}`);
 				}
 			}
 			t = nowS();
 			close();
 		} catch (e) {
-			toast.error(`trip markers · ${e}`);
+			toast.error(`🌙 ${e}`);
 		} finally {
 			busy = false;
 		}
@@ -560,7 +557,7 @@
 				label: 'undo',
 				onClick: () =>
 					writeMarker({ kind: 'void', ref: id, reason: 'undo', temp: temporary }).catch((e) =>
-						toast.error(`trip markers · ${e}`)
+						toast.error(`🌙 ${e}`)
 					)
 			}
 		});
@@ -572,7 +569,7 @@
 			await fn();
 			t = nowS();
 		} catch (e) {
-			toast.error(`trip markers · ${e}`);
+			toast.error(`🌙 ${e}`);
 		} finally {
 			busy = false;
 		}
@@ -581,13 +578,13 @@
 	const endNow = (st: MarkerTimeline) =>
 		act(async () => {
 			const { id } = await writeMarker({ kind: 'status.end', ref: st.id, temp: temporary });
-			undoable(`${st.label} ended · integration opens now`, id);
+			undoable(`${st.emoji} ended · integration opens now`, id);
 		});
 
 	const closeIntegration = (id: string) =>
 		act(async () => {
 			const r = await writeMarker({ kind: 'integration.end', ref: id, temp: temporary });
-			undoable('integration closed', r.id);
+			undoable('🌙 integration closed', r.id);
 		});
 
 	// A11 · ✧ an orbit's window: its outcome is one tap here too (tap the lit one again → open)
@@ -600,7 +597,7 @@
 	const openIntegration = () =>
 		act(async () => {
 			const r = await writeMarker({ kind: 'integration.start', temp: temporary });
-			undoable('integration open · it closes itself after the window in settings.json', r.id);
+			undoable('🌙 integration open · it closes itself after the window in settings.json', r.id);
 		});
 
 	// 1.2 · 👽 the monsters are declared: on until taken + mutation_h, never shorter (one tap, undoable)
@@ -608,7 +605,7 @@
 		act(async () => {
 			const h = subOf(st.substance)?.mutation_h;
 			const r = await writeMarker({ kind: 'mutation', ref: st.id, temp: temporary });
-			undoable(`the monsters are declared${h ? ` · on until ${clock(st.taken_at + h * 3600, nowS())}` : ''}`, r.id);
+			undoable(`👽 the monsters are declared${h ? ` · on until ${clock(st.taken_at + h * 3600, nowS())}` : ''}`, r.id);
 		});
 	$: mutationOpen = (st: MarkerTimeline | undefined | null) => {
 		const h = st ? subOf(st.substance)?.mutation_h : null;
@@ -651,7 +648,7 @@
 		voidArm = null;
 		act(async () => {
 			const r = await writeMarker({ kind: 'void', ref: st.id, reason: 'never happened', temp: temporary });
-			undoable(`${st.label} voided — kept in the log, gone from the view`, r.id);
+			undoable(`${st.emoji} voided — kept in the log, gone from the view`, r.id);
 		});
 	};
 
@@ -687,13 +684,11 @@
 		aria-expanded={open}
 		on:click|preventDefault={toggle}
 	>
-		<span class="pmk-emoji" aria-hidden="true">{#if chip?.icon}<PetalIcon name={chip.icon} className="size-3.5" />{:else}✧{/if}</span>
+		<span class="pmk-emoji" aria-hidden="true">{chip?.emoji ?? '✧'}</span>
 		{#if chip}
 			<span class="pmk-word">{chip.word}</span>
 			<span class="pmk-left">{chip.left}</span>
-			{#if s && ig}<span class="pmk-soft">·</span><span class="pmk-moon" role="img" aria-label="integration open"
-					><PetalIcon name="integration" className="size-3.5" /></span
-				>{/if}
+			{#if s && ig}<span class="pmk-soft">·</span><span class="pmk-moon" aria-label="integration open">🌙</span>{/if}
 			{#if current.length > 1}<span class="pmk-plus">+{current.length - 1}</span>{/if}
 			{#if chip.tier}<span class="pmk-tier">{chip.tier}</span>{/if}
 		{/if}
@@ -709,7 +704,7 @@
 			aria-expanded={open && anchorEl === vowEl}
 			on:click|preventDefault={toggleVow}
 		>
-			<span class="pmk-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-3.5" /></span>
+			<span class="pmk-emoji" aria-hidden="true">🔥</span>
 			<span class="pmk-word">day {vowDay}</span>
 			<span class="pmk-left">of {vow.total_days}</span>
 		</button>
@@ -731,7 +726,7 @@
 				{@const ph = phaseAt(st, t)}
 				<section class="pmk-card">
 					<header class="pmk-head">
-						<span class="pmk-big" aria-hidden="true"><PetalIcon name="trip" className="size-5" /></span>
+						<span class="pmk-big" aria-hidden="true">{st.emoji}</span>
 						<div class="pmk-title">
 							<div class="pmk-name">
 								{st.label}{#if st.dose}<span class="pmk-dose"
@@ -739,7 +734,7 @@
 												class="pmk-eff">{effText(st)}</span
 											>{/if}</span
 									>{/if}
-								{#if st.mutated}<span class="pmk-mini" title="the monsters are declared">monsters</span>{/if}
+								{#if st.mutated}<span class="pmk-mini" title="the monsters are declared">👽</span>{/if}
 								{#if st.amended}<span class="pmk-mini" title="corrected by an amend">✎</span>{/if}
 							</div>
 							{#if st.tier}<div class="pmk-tiername">{st.tier.label}</div>{/if}
@@ -770,7 +765,7 @@
 							<dd class="pmk-soft">no end known — {st.why_no_end ?? 'end it by hand'}</dd>
 						{/if}
 						{#if st.mutated}
-							<dt>monsters</dt>
+							<dt>👽</dt>
 							<dd>declared {clock(st.mutated.at, t)}</dd>
 						{/if}
 						{#if st.purged}
@@ -795,7 +790,7 @@
 									class="pmk-soft-btn"
 									disabled={busy}
 									title="the monsters are declared · stays on until {subOf(st.substance)?.mutation_h} h after ingestion, never shorter"
-									on:click={() => mutate(st)}>monsters</button
+									on:click={() => mutate(st)}>👽 monsters</button
 								>
 							{/if}
 							{#if st.can_purge}
@@ -828,7 +823,7 @@
 			{#if ig}
 				<section class="pmk-card integ">
 					<header class="pmk-head">
-						<span class="pmk-big" aria-hidden="true">{#if ig.source === 'orbit'}✧{:else}<PetalIcon name="integration" className="size-5" />{/if}</span>
+						<span class="pmk-big" aria-hidden="true">{ig.source === 'orbit' ? '✧' : '🌙'}</span>
 						<div class="pmk-title">
 							<div class="pmk-name">integration</div>
 							<div class="pmk-soft">
@@ -861,7 +856,7 @@
 								disabled={busy}
 								title="still deep? the monsters are declared · the trip comes back on until {subOf(ig.status.substance)
 									?.mutation_h} h after ingestion"
-								on:click={() => ig?.status && mutate(ig.status)}>still deep</button
+								on:click={() => ig?.status && mutate(ig.status)}>👽 still deep</button
 							>
 						{/if}
 						<button type="button" class="pmk-soft-btn" disabled={busy} on:click={() => closeIntegration(ig.id)}
@@ -874,7 +869,7 @@
 			{#if vow}
 				<section class="pmk-card vow" aria-label="your vow">
 					<header class="pmk-head">
-						<span class="pmk-big" aria-hidden="true"><PetalIcon name="vow" className="size-5" /></span>
+						<span class="pmk-big" aria-hidden="true">🔥</span>
 						<div class="pmk-title">
 							<div class="pmk-name">{vow.vow} vow</div>
 							<div class="pmk-soft">day {vowDay} of {vow.total_days} · until {clock(vow.until, t)}</div>
@@ -885,7 +880,7 @@
 						<i class="pmk-now" style="left:{Math.max(0, Math.min(100, ((t - vow.at) / Math.max(1, vow.until - vow.at)) * 100))}%"></i>
 					</div>
 					<p class="pmk-words">“{vow.words}”</p>
-					<div class="pmk-soft small">today's replies hold their orbits and climaxes while it lives · the past stays open</div>
+					<div class="pmk-soft small">today's replies hold their ✧ and 🌊 while it lives · the past stays open</div>
 					{#if !releasing}
 						<div class="pmk-actions">
 							<button type="button" class="pmk-soft-btn ghost" disabled={busy} on:click={() => (releasing = true)}
@@ -915,16 +910,16 @@
 					>＋ status</button
 				>
 				{#if !ig}
-					<button type="button" class="pmk-soft-btn" disabled={busy} on:click={openIntegration}>open integration</button>
+					<button type="button" class="pmk-soft-btn" disabled={busy} on:click={openIntegration}>🌙 open integration</button>
 				{/if}
 				{#if !vow}
-					<button type="button" class="pmk-soft-btn" disabled={busy} on:click={openRitual}>a vow</button>
+					<button type="button" class="pmk-soft-btn" disabled={busy} on:click={openRitual}>🔥 a vow</button>
 				{/if}
 			</div>
 		{:else if mode === 'vow'}
 			<div class="pmk-form" role="group" aria-label="a vow">
 				{#if step === 1}
-					<div class="pmk-k">a vow · sacred and deliberate</div>
+					<div class="pmk-k">🔥 a vow · sacred and deliberate</div>
 					<input class="pmk-field" aria-label="its name" placeholder="its name" maxlength="60" bind:value={vName} />
 					<div class="pmk-k">how long</div>
 					<div class="pmk-subs">
@@ -950,7 +945,7 @@
 						<button type="button" class="pmk-soft-btn ghost" on:click={leaveRitual}>not now</button>
 					</div>
 				{:else}
-					<div class="pmk-k">{vName.trim()} · {daysOf(vEnd)} days</div>
+					<div class="pmk-k">🔥 {vName.trim()} · {daysOf(vEnd)} days</div>
 					<div class="pmk-soft">from now until {vEnd ? clock(vEnd, t) : ''}</div>
 					<p class="pmk-words">“{vWords.trim()}”</p>
 					<div class="pmk-actions foot">
@@ -970,11 +965,11 @@
 							class:on={fSub === sub.key}
 							on:click={() => pickSub(sub.key)}
 						>
-							{sub.label}
+							<span class="pmk-sub-emoji" aria-hidden="true">{sub.emoji}</span>{sub.label}
 						</button>
 					{/each}
 					<button type="button" class="pmk-sub" class:on={fSub === '__other'} on:click={() => pickSub('__other')}>
-						other
+						<span class="pmk-sub-emoji" aria-hidden="true">✧</span>other
 					</button>
 				</div>
 
@@ -988,7 +983,7 @@
 					</div>
 					{#if fStrainRow?.note}
 						<div class="pmk-warn">
-							heads up · {fStrainRow.label} · {fStrainRow.note}{#if fStrainRow.potency === null && fStrainRow.duration_x === null}<span
+							⚠ {fStrainRow.label} · {fStrainRow.note}{#if fStrainRow.potency === null && fStrainRow.duration_x === null}<span
 									class="pmk-soft"
 								>{'\u00a0· not tuned yet, so it changes nothing'}</span
 								>{/if}
@@ -1183,13 +1178,13 @@
 
 				<div class="pmk-actions foot">
 					<button type="submit" class="pmk-go" disabled={!canSubmit}>
-						{editing ? 'save the correction' : past ? 'lock it in' : fEntry?.label ? `set ${fEntry.label}` : 'set it'}
+						{editing ? 'save the correction' : past ? `lock it in ${fEntry?.emoji ?? '✧'}` : `set ${fEntry?.emoji ?? '✧'}`}
 					</button>
 					{#if !showNote}
 						<button type="button" class="pmk-soft-btn ghost" on:click={() => (showNote = true)}>＋ note</button>
 					{/if}
 					{#if !editing && !vow}
-						<button type="button" class="pmk-soft-btn ghost" on:click={openRitual}>a vow</button>
+						<button type="button" class="pmk-soft-btn ghost" on:click={openRitual}>🔥 a vow</button>
 					{/if}
 					{#if current.length || ig || vow}
 						<button type="button" class="pmk-soft-btn ghost" on:click={() => (mode = 'view')}>back</button>
@@ -1266,13 +1261,11 @@
 		border-color: oklch(0.72 0.17 calc(var(--p-h-accent, 352) + 53) / 0.6);
 		background: oklch(0.72 0.17 calc(var(--p-h-accent, 352) + 53) / 0.15);
 	}
-	/* 🧹 A-NOEMOJI · outline pictures in the old emoji's places (an orbit's ✧ keeps its letter) */
 	.pmk-emoji,
 	.pmk-big,
-	.pmk-moon {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
+	.pmk-moon,
+	.pmk-sub-emoji {
+		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
 	}
 	.pmk-emoji {
 		font-size: 0.95rem;
@@ -1553,6 +1546,9 @@
 		background: var(--abyss, #0c0910);
 		color: var(--mist, #cfc3cc);
 	}
+	.pmk-sub-emoji {
+		font-size: 1.05rem;
+	}
 	.pmk-sub.on {
 		border-color: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.55);
 		background: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.1);
@@ -1720,6 +1716,9 @@
 			min-height: 1.5rem;
 			padding: 0 0.5rem;
 			font-size: 0.68rem;
+		}
+		.pmk-sub-emoji {
+			font-size: 0.9rem;
 		}
 		.pmk-field,
 		.pmk-num {

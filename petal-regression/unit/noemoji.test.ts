@@ -3,6 +3,9 @@
 // the real parsers (svelte's, TypeScript's), an emoji told by its Unicode properties, never a hand list · what stays
 // is named below, each with its reason, and every allowance must still be needed · the outline pictures that took the
 // emoji's places come from OWUI's own icon set, one name each, and every name the page asks for exists
+// 🎀 A-KEEP (dec 28) · after living with the calm house, Lily picked what still serves: her keep list below, every
+// entry "Lily's choice", so no later cleanup takes them again · the guard stays on for everything else (a kept file
+// holds exactly its emoji: one more, anywhere, fails)
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -17,8 +20,48 @@ const read = (rel: string) => readFileSync(new URL(rel, FORK), 'utf8');
 
 type Finding = { file: string; line: number; kind: string; call: string; text: string; emoji: string[] };
 
-/** what stays, and why · a finding stays when its file matches and its words are exactly these */
-const ALLOWED: { file: string; texts: string[]; why: string }[] = [
+type Allowance = { file: string; texts: string[]; why: string; what?: string };
+
+/** 🎀 A-KEEP · what she chose, by her choice (dec 28): the chat bar exactly as it was before A-NOEMOJI (its chips,
+ *  her 💗 heart before her model's name and its sheet, the trip panel, the camera's note, the toasts those files say),
+ *  her 💗 on a pick's "this one", the sleep card's 😴 (and its rare 😪), the fusion moons */
+const LILY = "Lily's choice";
+const KEEP: Allowance[] = [
+	{ file: 'src/lib/components/chat/MessageInput.svelte', texts: ['📦 ', '📦 '], why: LILY, what: 'the chat bar as it was: a zip in its toasts' },
+	{ file: 'src/lib/components/chat/MessageInput/PetalCamera.svelte', texts: ['📷 '], why: LILY, what: "the chat bar as it was: the camera's note" },
+	{ file: 'src/lib/components/chat/MessageInput/PetalEarChip.svelte', texts: ['🎧', '🛰️'], why: LILY, what: 'the chat bar as it was: the ear and the trail' },
+	{
+		file: 'src/lib/components/chat/MessageInput/PetalHeart.svelte',
+		texts: [
+			'💗', '🌀', '📌', '🍒', '📌', '🤍', '🎧', '📌', '💅🏻', '🛰️', '📌', '🌊', '📌', '🔥', '🌕', '😴', '🖐️', '🖼️', '📌', '✂️',
+			'✂️', 'a quiet ✂️ by each mended reply’s name', '🎀', ' · 📌 ', '📖', '🎧', '⏹', '🌊 ', '🛰️ ', '⚠ '
+		],
+		why: LILY,
+		what: 'the chat bar as it was: her 💗 heart before her model’s name, and its sheet'
+	},
+	{ file: 'src/lib/components/chat/MessageInput/PetalPickArm.svelte', texts: ['🍒'], why: LILY, what: 'the chat bar as it was: the pick-arm' },
+	{
+		file: 'src/lib/components/chat/MessageInput/PetalStatusChip.svelte',
+		texts: [
+			'🌙', '🔥', '👽', '👽', '👽 monsters', '🌙', '👽 still deep', '🔥', "today's replies hold their ✧ and 🌊 while it lives · the past stays open",
+			'🌙 open integration', '🔥 a vow', '🔥 a vow · sacred and deliberate', '🔥 ', ' ⚠ ', '🔥 a vow', '🔥 ',
+			" · today's replies hold their ✧ and 🌊", '🌙', '🔥 your vow is alive', '🔥 released · your reason rides beside it',
+			'🌙 amended — the first line stays, the correction rides beside it', '🌙 ', '🌙 ', '🌙 ', '🌙 integration closed',
+			'🌙 integration open · it closes itself after the window in settings.json', '👽 the monsters are declared'
+		],
+		why: LILY,
+		what: 'the chat bar as it was: the status chip and its trip panel'
+	},
+	{ file: 'src/lib/components/chat/MessageInput/PetalVoiceBubble.svelte', texts: ['🎙️ '], why: LILY, what: "the chat bar as it was: her voice's note" },
+	{ file: 'src/lib/components/chat/MessageInput/PetalZipChip.svelte', texts: ['📦'], why: LILY, what: 'the chat bar as it was: the zip chip' },
+	{ file: 'src/lib/components/chat/Messages/PetalPick.svelte', texts: ['💗', '💗', '💗'], why: LILY, what: 'her 💗 on "this one" (and on its keep chips)' },
+	{ file: 'src/lib/utils/petal-fusion.ts', texts: ['🌕', '🌗', '🌑'], why: LILY, what: 'the fusion moons: flowing · ignore · off' },
+	{ file: 'src/lib/utils/petal-sleep.ts', texts: ['😴', '😪'], why: LILY, what: "the sleep card's face, and its rare tease" }
+];
+
+/** what stays, and why · a finding stays when its file matches and its words are exactly these (each as often as
+ *  named; runs of spaces read as one) */
+const ALLOWED: Allowance[] = [
 	// upstream's own, untouched (never the fork's words)
 	{ file: 'src/lib/components/admin/Settings/Models.svelte', texts: ['😕'], why: "upstream's own (its empty models list)" },
 	{ file: 'src/lib/components/chat/FileNav/JsonTreeView.svelte', texts: ['▶'], why: "upstream's own (its tree's fold)" },
@@ -31,8 +74,34 @@ const ALLOWED: { file: string; texts: string[]; why: string }[] = [
 	{ file: 'src/lib/components/chat/Settings/PetalHarvest.svelte', texts: ['🌷 harvests'], why: 'her harvest folder, found by its own name' },
 	{ file: 'src/lib/utils/petal-heart.ts', texts: ['💗'], why: "her heart filter's mark in its function's icon (data it is told by)" },
 	// the garden's export format (md files planted on her rig, read by her tools, never shown by the page)
-	{ file: 'src/lib/utils/petal-harvest.ts', texts: ['👍🏻', '👎🏻', '🌸 ', '🦋 ', '# 🌷 '], why: "the harvest's md format, its readers' to keep" }
+	{ file: 'src/lib/utils/petal-harvest.ts', texts: ['👍🏻', '👎🏻', '🌸 ', '🦋 ', '# 🌷 '], why: "the harvest's md format, its readers' to keep" },
+	// 🎀 A-KEEP · hers
+	...KEEP
 ];
+
+const norm = (t: string) => t.replace(/\s+/g, ' ');
+const said = (f: Finding) => `${f.file}:${f.line} ${f.kind}${f.call ? `/${f.call}` : ''} ${JSON.stringify(f.text).slice(0, 120)}`;
+
+/** the page's findings against the allowances, each word as often as named: what's left over (stray) and what an
+ *  allowance names that the page no longer holds (missing) */
+function judge(found: Finding[], allowed: Allowance[] = ALLOWED): { stray: string[]; missing: string[] } {
+	const stray: string[] = [];
+	const missing: string[] = [];
+	const left = new Map<string, string[]>();
+	for (const a of allowed) left.set(a.file, [...(left.get(a.file) ?? []), ...a.texts.map(norm)]);
+	for (const f of found) {
+		const pool = left.get(f.file);
+		const i = pool ? pool.indexOf(norm(f.text)) : -1;
+		if (pool && i >= 0) pool.splice(i, 1);
+		else stray.push(said(f));
+	}
+	for (const a of allowed) {
+		const pool = left.get(a.file) ?? [];
+		if (pool.length) missing.push(`${a.file} · ${a.why}${a.what ? ` (${a.what})` : ''}: ${JSON.stringify(pool)}`);
+		left.set(a.file, []);
+	}
+	return { stray, missing };
+}
 
 const isLog = (f: Finding) => f.call.startsWith('console.');
 
@@ -82,19 +151,42 @@ describe('the page’s own words', () => {
 		const left = scan().filter((f) => !isLog(f));
 		const unreadable = left.filter((f) => f.kind === 'unreadable');
 		expect(unreadable, 'every file reads').toEqual([]);
-		const stray = left.filter((f) => {
-			const a = ALLOWED.find((x) => x.file === f.file);
-			return !a || !a.texts.includes(f.text);
-		});
-		expect(stray.map((f) => `${f.file}:${f.line} ${f.kind}${f.call ? `/${f.call}` : ''} ${JSON.stringify(f.text).slice(0, 120)}`)).toEqual([]);
+		expect(judge(left).stray).toEqual([]);
 	}, 180_000);
 
 	it('need every allowance still (each named place holds exactly what it says, no more, no less)', () => {
-		const left = scan().filter((f) => !isLog(f));
-		for (const a of ALLOWED) {
-			const here = left.filter((f) => f.file === a.file).map((f) => f.text).sort();
-			expect(here, `${a.file} · ${a.why}`).toEqual([...a.texts].sort());
-		}
+		expect(judge(scan().filter((f) => !isLog(f))).missing).toEqual([]);
+	}, 180_000);
+});
+
+describe('🎀 her keep list (A-KEEP)', () => {
+	it('names every place she chose, each "Lily\'s choice": the bar as it was, her 💗 on "this one", the sleep face, the moons', () => {
+		expect(KEEP.every((k) => k.why === "Lily's choice" && !!k.what)).toBe(true);
+		const bar = KEEP.filter((k) => k.file.startsWith('src/lib/components/chat/MessageInput')).map((k) => k.file.split('/').pop());
+		expect(bar.sort()).toEqual(
+			['MessageInput.svelte', 'PetalCamera.svelte', 'PetalEarChip.svelte', 'PetalHeart.svelte', 'PetalPickArm.svelte',
+				'PetalStatusChip.svelte', 'PetalVoiceBubble.svelte', 'PetalZipChip.svelte'].sort()
+		);
+		const at = (file: string) => KEEP.find((k) => k.file.endsWith(file))?.texts ?? [];
+		expect(at('PetalHeart.svelte')[0]).toBe('💗'); // her heart before her model's name
+		expect(at('Messages/PetalPick.svelte')).toEqual(['💗', '💗', '💗']);
+		expect(at('petal-fusion.ts')).toEqual(['🌕', '🌗', '🌑']);
+		expect(at('petal-sleep.ts')).toEqual(['😴', '😪']);
+	});
+
+	it('keeps the guard on: one emoji more in a kept file, or any outside one, is stray · one gone is missing', () => {
+		const found = scan().filter((f) => !isLog(f));
+		const base = judge(found);
+		const pick = found.find((f) => f.file.endsWith('Messages/PetalPick.svelte'));
+		expect(pick).toBeTruthy();
+		const more = judge([...found, { ...(pick as Finding), line: 1, text: '💗' }]);
+		expect(more.stray.length - base.stray.length).toBe(1); // a fourth heart on the pick
+		const cherry = judge([...found, { ...(pick as Finding), line: 2, text: '🍒' }]);
+		expect(cherry.stray.some((s) => s.includes('🍒'))).toBe(true); // the pick's cherry stays gone
+		const elsewhere = judge([...found, { file: 'src/lib/components/chat/Messages/Message.svelte', line: 3, kind: 'text', call: '', text: '💗 ', emoji: ['💗'] }]);
+		expect(elsewhere.stray.some((s) => s.startsWith('src/lib/components/chat/Messages/Message.svelte:3'))).toBe(true);
+		const fewer = judge(found.filter((f) => !(f.file.endsWith('petal-sleep.ts') && f.text === '😪')));
+		expect(fewer.missing.some((m) => m.includes('petal-sleep.ts') && m.includes('😪'))).toBe(true);
 	}, 180_000);
 });
 
@@ -126,7 +218,7 @@ describe('the outline pictures', () => {
 			}
 		}
 		for (const m of read('src/lib/utils/petal-voice-diary.ts').matchAll(/icon: '(\w+)'/g)) asked.add(m[1]);
-		expect(asked.size).toBeGreaterThan(25);
+		expect(asked.size).toBeGreaterThan(15); // 🎀 A-KEEP · fewer since the bar wears its own emoji again
 		expect([...asked].filter((n) => !names.has(n))).toEqual([]);
 	}, 60_000);
 

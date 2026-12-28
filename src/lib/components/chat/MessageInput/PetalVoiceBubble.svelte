@@ -269,7 +269,7 @@
 	const offNotes = voiceNotes.subscribe((n) => {
 		if (!n || n.seq === noted) return;
 		noted = n.seq;
-		toast.warning(n.note); // 🧹 A-NOEMOJI · her voice's own words, no mark before them
+		toast.warning(`🎙️ ${n.note}`);
 	});
 
 	onMount(() => {

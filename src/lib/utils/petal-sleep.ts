@@ -24,6 +24,51 @@ export type SleepStamp = {
 	auto?: SleepPart; // measured: she wrote within the window
 };
 export type SleepRules = { on: boolean; window_min: number | null };
+
+// 🎀 A-KEEP · the card's face (lily, dec 28: "cuter with 😴"): 😴, and rarely 😪 instead, to tease, never twice in a
+// row · a card keeps the face it was first shown with (a chat opened again shows the same one) · remembered on this
+// device only (a private window keeps them for the page's life)
+export const SLEEPY = '😴';
+export const TEASE = '😪';
+export const TEASE_CHANCE = 1 / 8;
+export const FACES_KEY = 'petal-sleep-faces';
+const FACES_KEPT = 64; // the latest cards' faces (one further back simply draws again)
+export type Faces = { last: string | null; by: Record<string, string> };
+const isFace = (f: unknown): f is string => f === SLEEPY || f === TEASE;
+
+/** the face for one card: the one it already wore, else 😴 · or 😪, when the roll is small and the card before
+ *  wasn't one already */
+export function faceFor(id: string, faces: Faces, roll: number): { face: string; faces: Faces } {
+	const kept = faces.by[id];
+	if (isFace(kept)) return { face: kept, faces };
+	const face = faces.last !== TEASE && roll < TEASE_CHANCE ? TEASE : SLEEPY;
+	const by = Object.fromEntries([...Object.entries(faces.by).filter(([k]) => k !== id), [id, face]].slice(-FACES_KEPT));
+	return { face, faces: { last: face, by } };
+}
+
+let facesHere: Faces = { last: null, by: {} };
+const readFaces = (): Faces => {
+	try {
+		const raw = JSON.parse(localStorage.getItem(FACES_KEY) ?? 'null');
+		if (!raw || typeof raw !== 'object' || !raw.by || typeof raw.by !== 'object') return facesHere;
+		const by: Record<string, string> = {};
+		for (const [k, v] of Object.entries(raw.by)) if (isFace(v)) by[k] = v;
+		return { last: isFace(raw.last) ? raw.last : null, by };
+	} catch {
+		return facesHere;
+	}
+};
+/** a card's face, drawn once and kept (the device's memory, else this page's) */
+export function sleepFace(id: string, roll: number = Math.random()): string {
+	const { face, faces } = faceFor(id, readFaces(), roll);
+	facesHere = faces;
+	try {
+		localStorage.setItem(FACES_KEY, JSON.stringify(faces));
+	} catch {
+		/* a device that keeps nothing: this page remembers */
+	}
+	return face;
+}
 export const SLEEP_DEFAULTS: SleepRules = { on: true, window_min: null };
 export const WINDOW_RANGE: [number, number] = [1, 1440];
 
