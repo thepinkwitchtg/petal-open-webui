@@ -92,12 +92,12 @@ describe('the rows her text takes (counted, never measured)', () => {
 		expect(F.rowsOf('x'.repeat(101), 100)).toBe(2);
 		expect(F.rowsOf('x'.repeat(250) + '\nshort', 100)).toBe(4);
 	});
-	it('letters a row on each device at her size: 112 on a computer at 15, 39 on a phone at 16', () => {
-		expect(F.ROW_PX).toEqual({ pc: 774, phone: 293 });
-		expect(F.perRowOf('pc', 15)).toBe(112);
+	it('letters a row on each device at her size: 111 on a computer at 15, 39 on a phone at 16', () => {
+		expect(F.ROW_PX).toEqual({ pc: 772, phone: 291 }); // beside their strand (A-SKIN)
+		expect(F.perRowOf('pc', 15)).toBe(111);
 		expect(F.perRowOf('phone', 16)).toBe(39);
 		expect(F.perRowOf('pc', 18)).toBe(93); // a bigger size, fewer letters a row
-		expect(F.perRowOf('phone', Number.NaN)).toBe(39); // her size unknown: the device's own
+		expect(F.perRowOf('phone', Number.NaN)).toBe(37); // her size unknown: the device's own (17)
 		expect(F.perRowOf('phone', 400)).toBe(12); // never fewer than 12
 	});
 	it('long: more rows than her threshold · the same paragraph folds on her phone, not on her computer', () => {
@@ -116,8 +116,8 @@ describe('the rows her text takes (counted, never measured)', () => {
 		expect(F.isLong(huge, 112, 8)).toBe(true);
 	});
 	it('her bubbles’ size from the look she wears (the skin’s own when none is saved)', () => {
-		expect(F.herSizeOf({}, 'pc')).toBe(15);
-		expect(F.herSizeOf({}, 'phone')).toBe(16);
+		expect(F.herSizeOf({}, 'pc')).toBe(17); // the first look: the pairing (A-SKIN)
+		expect(F.herSizeOf({}, 'phone')).toBe(17);
 		const s = { petalVibes: { v: 2, on: 'a', looks: [{ id: 'a', sizes: { pc: { her: { size: 18 } }, phone: { her: { size: 20 } } } }] } };
 		expect([F.herSizeOf(s, 'pc'), F.herSizeOf(s, 'phone')]).toEqual([18, 20]);
 	});
@@ -181,9 +181,19 @@ describe('the page’s pieces', () => {
 	const msgs = read('src/lib/components/chat/Messages.svelte');
 	const menu = read('src/lib/components/layout/Navbar/Menu.svelte');
 	const fold = read('src/lib/utils/petal-fold.ts');
-	it('her bubble: a CSS clamp of 3 lines with a soft fade, one button, never a download', () => {
-		expect(um).toMatch(/\.petal-folded \{\s*max-height: 3lh;\s*overflow: hidden;/);
-		expect(um).toContain('mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent)');
+	it('her words: a CSS clamp, 3 lines to read and a fourth dissolving, one small word to open them (A-SKIN)', () => {
+		expect(um).toMatch(/\.petal-folded \{\s*max-height: 4lh;\s*overflow: hidden;/);
+		const fade = um.slice(um.indexOf('--petal-fade:'), um.indexOf('mask-image: var(--petal-fade)'));
+		expect(fade.match(/rgb\(0 0 0 \/ 0\.\d+\)/g)?.length).toBeGreaterThanOrEqual(3); // eased, never one hard ramp
+		expect(fade).toMatch(/#000 2\.35lh/); // the first lines whole
+		expect(fade).toMatch(/transparent 4lh/); // and gone before the edge: nothing is cut
+		expect(F.FOLD_SHOW).toBe(3);
+		const toggle = um.slice(um.indexOf('.petal-fold-toggle {'), um.indexOf('</style>'));
+		expect(toggle).toMatch(/background: none;/);
+		expect(toggle).not.toMatch(/border-radius|width: 100%|min-height/); // a word, not a button's shape
+		expect(toggle).toMatch(/::after \{\s*content: '';\s*position: absolute;\s*inset: -0\.\d+rem/); // its reach is unseen
+		expect(um).toContain("on:click={toggleFold}>{folded ? $i18n.t('unfold') : $i18n.t('fold')}</button");
+		expect(um).not.toContain('petal-fold-chevron');
 		expect(um.match(/class:petal-folded=\{folded\}/g)?.length).toBe(2); // markdown and plain text alike
 		expect(um.match(/data-petal-fold-toggle/g)?.length).toBe(1);
 		expect(um).toContain("data-petal-fold={foldable ? (folded ? 'folded' : 'open') : undefined}");
@@ -196,9 +206,10 @@ describe('the page’s pieces', () => {
 		expect(um).toContain("lendWords(id, () => (message?.id === id ? (message.content ?? '') : ''))");
 		expect(um).toMatch(/const editMessageHandler = async \(\) => \{\s*openFold\(message\.id\);/);
 	});
-	it('a jump opens it, and the message she just edited opens on its own', () => {
+	it('a jump opens it · an edit she sends folds again, the one she sent and the one she edited (A-SKIN)', () => {
 		expect(msgs).toMatch(/export const scrollToMessage = async \(id: string\) => \{\s*openFold\(id\);/);
-		expect(msgs).toMatch(/let userMessageId = uuidv4\(\);\s*openFold\(userMessageId\);/);
+		expect(msgs).toMatch(/let userMessageId = uuidv4\(\);\s*foldAgain\(messageId\);/);
+		expect(msgs).not.toMatch(/openFold\(userMessageId\)/);
 	});
 	it('Petal’s replies never fold', () => {
 		const rm = read('src/lib/components/chat/Messages/ResponseMessage.svelte');

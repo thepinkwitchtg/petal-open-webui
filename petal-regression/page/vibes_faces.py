@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from check import Skip, Suite  # noqa: E402
+from looks import kept  # noqa: E402
 from page import call, model_knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · Petal and me, each her own face (vibes-c)')
@@ -93,7 +94,7 @@ def look0(ui: dict) -> dict:
 
 # ── the two new rows: Petal's and hers, each starting as the look's ──
 async def two_new_rows(p):
-    settings(petalVibes=None)
+    settings(petalVibes=kept())  # a look every part of hers follows
     await p.new_chat()
     await reply(p, '[[rich]] her faces', 1)
     await open_vibes(p)
@@ -139,7 +140,7 @@ async def two_new_rows(p):
 
 # ── the look's face: the one the others follow ──
 async def look_face_moves_followers(p):
-    settings(petalVibes=None)
+    settings(petalVibes=kept())
     await p.new_chat()
     await reply(p, '[[single]] the look and its parts', 1)
     await open_vibes(p)

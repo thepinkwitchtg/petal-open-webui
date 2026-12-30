@@ -1660,6 +1660,7 @@ export async function speakQuote(quote: HTMLElement) {
 		kind: 'line',
 		origin: 'a quote she tapped',
 		message_id: mid,
+		chat_id: (mid && replies.get(mid)?.meta?.()?.chat_id) || null, // ☁️ whose chat the line belongs to
 		voice: voiceFor(quote),
 		revoice: () => voiceFor(quote),
 		playbackRate: s.playbackRate ?? 1,

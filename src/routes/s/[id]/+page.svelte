@@ -214,6 +214,7 @@
 
 {#if loaded}
 	<div
+		data-petal-room
 		class="h-screen max-h-[100dvh] w-full flex flex-col text-base-700 dark:text-base-100 bg-base-0 dark:bg-base-900"
 	>
 		<div class="flex flex-col flex-auto justify-center relative">

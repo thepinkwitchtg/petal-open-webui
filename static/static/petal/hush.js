@@ -1,10 +1,13 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.31 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.32 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.28 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot, her thumb answered live, her voice's pace, the
    size her dials were fitted at, and her dials honoured as she set them; the server's startup check reads this
    line and names an older block)
+
+   v0.32 · her quote's emoji, whole (A-SKIN): a bare ❤ (and every emoji of the basic plane, ☀ ☁ ✂ …) and a
+          subdivision flag keep their own colours in her quote, as in her replies' (petal-quote.ts, the same rule)
 
    v0.31 · her dials are hers, and her listening comes first (A-HUSH-b, lily dec 27: "the artificial 10 max takes my
           sense of agency away"):
@@ -552,7 +555,7 @@
 	   words are ProseMirror's), at the empty paragraph's place, in its font. chat.css shows it, and the field keeps
 	   its grown height, only while the field is empty (her first letter takes both away, the height easing back) */
 	const EMOJI =
-		/\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic})(?:\p{Emoji_Modifier}|\uFE0F)*(?:\u200D\p{Extended_Pictographic}\uFE0F?(?:\p{Emoji_Modifier}|\uFE0F)*)*/gu;
+		/\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|(?=[\u2300-\uFFFF])(?=\p{Emoji})\p{Extended_Pictographic}(?!\uFE0E))(?:\p{Emoji_Modifier}|\uFE0F)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?(?:\u200D\p{Extended_Pictographic}\uFE0F?(?:\p{Emoji_Modifier}|\uFE0F)*)*/gu;
 	const KINDS = ['b', 'i', 'code'];
 	let growRows = 6; // the rows her field grows to (the pool's grow_rows / grow_rows_phone) · v0.22: 6, then the glass scrolls
 	let keepRows = matchMedia('(pointer: coarse)').matches ? 40 : 24; // v0.22 · the rows of her line the server keeps (the pool's keep_rows / keep_rows_phone)

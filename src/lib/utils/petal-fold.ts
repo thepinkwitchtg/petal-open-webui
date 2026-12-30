@@ -2,13 +2,14 @@
 // the whole screen every time she scrolled past it)
 //
 //  · a sent message of hers longer than her threshold (8 lines at first, 4–40 in 💗 vibes, or off) shows its first 3
-//    lines with a soft fade and one "expand" tap · one more tap folds it again · Petal's replies never fold
+//    lines, a fourth dissolving, and one small word, "unfold" · one more tap folds it again · Petal's replies never fold
 //  · lines are counted from her text alone, never measured on the page: each of its own lines is a row, a long one
 //    counts the rows it wraps into at her size on this device (her bubble's widest line, set once per device below)
 //  · the fold itself is a CSS clamp on her bubble (UserMessage.svelte): copy, edit and the voice read the whole text,
 //    which is all there, only folded out of sight · nothing measures or redraws while she's idle
 //  · each message remembers its open/folded state for the session (this tab): open ones are listed, folded is where
-//    a long one starts · editing a message opens it, and so does a jump to it (search, the diary)
+//    a long one starts · editing a message opens it, and so does a jump to it (search, the diary) · an edit she sends
+//    folds again (A-SKIN): the message she sent and the one she edited; her own tap opens either after that
 //  · each chat may say otherwise in its ⋯: on · off · as the heart says (her rules keep the newest 500 chats' words)
 //
 // the pure pieces are tested in petal-regression/unit/fold.test.ts
@@ -20,7 +21,7 @@ import { settings } from '$lib/stores';
 import { petalToken } from '$lib/utils/petal-auth';
 import { currentLook, DEFAULT_SIZES, deviceOf, saved, vibesOf, type Device } from '$lib/utils/petal-vibes';
 
-export const FOLD_SHOW = 3; // the lines a folded message shows (UserMessage.svelte's clamp: 3lh)
+export const FOLD_SHOW = 3; // the lines a folded message lets her read; a fourth dissolves (UserMessage.svelte's clamp: 4lh)
 export const LINES_MIN = 4; // a threshold always above what a fold shows
 export const LINES_MAX = 40;
 export const LINES_DEFAULT = 8;
@@ -32,9 +33,10 @@ export type ChatFold = 'on' | 'off';
 export type FoldRules = { on: boolean; lines: number; chats: Record<string, ChatFold> };
 export const FOLD_DEFAULTS: FoldRules = { on: true, lines: LINES_DEFAULT, chats: {} };
 
-/** her bubble's widest line on each device, in px, and an average letter of hers in ems (Josefin at her weights,
- *  measured once on the replica: 774 px on a computer, 293 on a phone, 0.46 em a letter) · only a long line uses them */
-export const ROW_PX: Record<Device, number> = { pc: 774, phone: 293 };
+/** her words' widest line on each device, in px, and an average letter of hers in ems (Josefin at her weights,
+ *  measured once on the replica: 772 px on a computer, 291 on a phone beside their strand (A-SKIN), 0.46 em a letter) ·
+ *  only a long line uses them */
+export const ROW_PX: Record<Device, number> = { pc: 772, phone: 291 };
 export const LETTER_EM = 0.46;
 
 export const clampLines = (n: number): number =>
@@ -145,7 +147,7 @@ export function openFold(id: string | null | undefined): void {
 	});
 }
 
-/** a message folded again (her tap) */
+/** a message folded again (her tap, or her edit sent) */
 export function foldAgain(id: string | null | undefined): void {
 	if (!id) return;
 	foldOpen.update((s) => {

@@ -648,16 +648,21 @@
 						audioCache.set(content, new Audio(url));
 					}
 				} else if ($config.audio.tts.engine !== '') {
-					const res = await synthesizeOpenAISpeech(getAccessToken(), getVoiceId(), content).catch(
-						(error) => {
-							console.error(error);
-							if (!failedMessages[id]) {
-								failedMessages[id] = true;
-								toast.error(`${error}`);
-							}
-							return null;
+					// ☁️ A-SKIN · with the chat's id: a cloud room's call keeps nothing of what is said (B-CLOUD)
+					const res = await synthesizeOpenAISpeech(
+						getAccessToken(),
+						getVoiceId(),
+						content,
+						undefined,
+						chatId
+					).catch((error) => {
+						console.error(error);
+						if (!failedMessages[id]) {
+							failedMessages[id] = true;
+							toast.error(`${error}`);
 						}
-					);
+						return null;
+					});
 
 					if (res) {
 						const blob = await res.blob();

@@ -254,7 +254,7 @@
 
 <div class="w-full h-dvh text-white relative" id="auth-page">
 	<div id="main-content" tabindex="-1" class="sr-only start-0 top-0"></div>
-	<div class="w-full h-full absolute top-0 start-0 bg-base-0 dark:bg-base-1000"></div>
+	<div class="w-full h-full absolute top-0 start-0 bg-base-0 dark:bg-base-1000" data-petal-room></div>
 
 	<div class="w-full absolute top-0 start-0 end-0 h-8 drag-region" />
 

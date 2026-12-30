@@ -474,6 +474,7 @@
 	<div
 		class="relative {className} flex flex-col rounded-2xl border border-base-100/30 dark:border-base-850/30 my-0.5 overflow-clip"
 		dir="ltr"
+		data-petal-code
 	>
 		{#if markdown?.allowRemoteContent !== false && ['mermaid', 'vega', 'vega-lite'].includes(lang)}
 			{#if renderHTML}

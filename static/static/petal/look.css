@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · her look  ·  v0.4 (A-VIBES, lily dec 24)
+   🌸 petal · her look  ·  v0.5 (A-VIBES, lily dec 24)
    v0.2 · A-VIBES-b: her sizes per device (her field its own face,
    size and weight · Petal's replies and her bubbles their own
    sizes, lined at 1.625) · the inks of Petal's words and hers
@@ -10,6 +10,9 @@
    wear their own weight on this device (Petal the look's normal,
    her bubbles their old 400, until she steps them in vibes) ·
    bold stays at the look's bold
+   v0.5 · A-SKIN: the pairing she wears on claude.ai is the first
+   look here too: her words in Petal Josefin, Petal's in Inter ·
+   her words while she edits them wear her face and size
    the 0.14.3 update moved her look (titles bigger, greys dimmer,
    her picture shrank). she fitted it live in the console; here it
    is Petal's own, on tokens (tokens.css · her look), so upstream
@@ -30,6 +33,21 @@
 @font-face {
 	font-family: 'Josefin Sans';
 	src: url('/static/petal/fonts/JosefinSans-Italic-Variable.ttf') format('truetype');
+	font-weight: 100 700;
+	font-style: italic;
+	font-display: swap;
+}
+/* Petal Josefin: the same face with her ~ lowered to the line of + and = (OFL: renamed, its notice beside it) */
+@font-face {
+	font-family: 'Petal Josefin';
+	src: url('/static/petal/fonts/PetalJosefin-Variable.ttf') format('truetype');
+	font-weight: 100 700;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Petal Josefin';
+	src: url('/static/petal/fonts/PetalJosefin-Italic-Variable.ttf') format('truetype');
 	font-weight: 100 700;
 	font-style: italic;
 	font-display: swap;
@@ -137,12 +155,11 @@ html.petal
 	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
 	font-family: var(--petal-say-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important; /* Petal: the look's face, or her own */
 }
-html.petal .chat-user .markdown-prose,
+html.petal :is(.chat-user .markdown-prose, [data-petal-her-words]),
 html.petal
-	.chat-user
-	.markdown-prose
+	:is(.chat-user .markdown-prose, [data-petal-her-words])
 	*:not(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *, .katex, .katex *, .petal-quote, .petal-quote *, .emoji, span[role='img']) {
-	font-family: var(--petal-her-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important; /* her bubbles: the look's face, or their own */
+	font-family: var(--petal-her-face, var(--petal-face)), 'Inter', var(--font-emoji), sans-serif !important; /* her words: the look's face, or their own */
 }
 /* her field, its whisper and the glass: the field's own face on this device (the look's, unless she chose another) */
 html.petal :is(#chat-input, [id^='chat-tab-input-'], .petal-hush-glass),
@@ -165,9 +182,10 @@ html.petal [data-petal-say] .markdown-prose :where(strong, b) * {
 	font-weight: var(--petal-w-bold);
 }
 
-/* ── 8 · her bubbles: their face (the look's, or their own) at their own size and weight on this device (400 until
-   she sets one, A-VIBES-d), lined at 1.625, in her ink, bold at the look's bold ─ */
-html.petal .chat-user .markdown-prose {
+/* ── 8 · her words: their face (the look's, or their own) at their own size and weight on this device (400 until
+   she sets one, A-VIBES-d), lined at 1.625, in her ink, bold at the look's bold · A-SKIN: the same with markdown off,
+   and in the box she edits them in ([data-petal-her-words]) ─ */
+html.petal :is(.chat-user .markdown-prose, [data-petal-her-words]) {
 	--tw-prose-body: var(--petal-her-ink);
 	--tw-prose-invert-body: var(--petal-her-ink);
 	--tw-prose-headings: var(--petal-her-ink);

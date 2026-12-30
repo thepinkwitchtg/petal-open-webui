@@ -28,6 +28,11 @@
 //    part that follows it) · a number is the part's own, inside its face's range · bold stays at the look's bold ·
 //    read without loss: Petal starts as the look's (as she always was), her bubbles at 400 (their old fixed weight),
 //    so nothing changes until she taps · v stays 2 (additive again)
+//  · A-SKIN (lily dec 29: "Petal Josefin for her words, Inter for Petal's", the pairing she wears on claude.ai): the
+//    first look is that pairing now (hers at 17, Petal's in Inter at 16 and 400) · a look saved before it meets it once,
+//    the one she wears: a part of Petal's that only followed the look's Josefin takes Inter at its normal weight; every
+//    size of hers, every face she chose, her other looks and a look in another face stay exactly as she left them ·
+//    `pair` in her account says it was met, so a tap back to the look's own face holds
 //
 // this file holds the pure pieces (tested in petal-regression/unit/vibes.test.ts) · petal-vibes-live.ts wears them
 
@@ -69,9 +74,13 @@ export type Look = {
 	sizes: Sizes;
 	inks: Inks;
 };
-export type Vibes = { v: typeof VIBES_V; on: string; looks: Look[] };
+export type Vibes = { v: typeof VIBES_V; on: string; looks: Look[]; pair?: number };
 
 export const FALLBACK_FONT = 'Inter';
+/** the pairing (A-SKIN): the face of her words, the face of Petal's · `pair` in her saved looks: she has met it */
+export const PAIR = 1;
+export const PAIR_HER = 'Petal Josefin';
+export const PAIR_SAY = 'Inter';
 export const PIC_MIN = 24;
 export const PIC_MAX = 40;
 export const PIC_STEP = 2;
@@ -121,9 +130,23 @@ export const SHIPPED_FONTS: FontEntry[] = [
 /** her bubbles' weight before they had one of their own (tokens.css --petal-her-weight): where a saved look starts */
 export const HER_WEIGHT = 400;
 
-/** her sizes on first boot (tokens.css carries the same numbers) · her field bigger than her bubbles: her eye ·
- *  Petal's weight the look's normal (null), her bubbles' their old 400 (A-VIBES-d: nothing changes until she taps) */
+/** her sizes on first boot (tokens.css carries the same numbers) · the pairing she wears on claude.ai (A-SKIN): her
+ *  words in the look's face at 17, Petal's in Inter at 16 and its own 400 · her field bigger than her words: her eye */
 export const DEFAULT_SIZES: Sizes = {
+	pc: {
+		field: { font: null, size: 18, weight: 400 },
+		say: { font: PAIR_SAY, size: 16, weight: 400 },
+		her: { font: null, size: 17, weight: HER_WEIGHT }
+	},
+	phone: {
+		field: { font: null, size: 20, weight: 400 },
+		say: { font: PAIR_SAY, size: 16, weight: 400 },
+		her: { font: null, size: 17, weight: HER_WEIGHT }
+	}
+};
+/** where a saved look's missing parts read (one saved before A-VIBES-b, -c or -d): what the page drew then, so nothing
+ *  she saved moves because a first look did · Petal's weight the look's normal (null), her bubbles' their old 400 */
+export const SAVED_SIZES: Sizes = {
 	pc: {
 		field: { font: null, size: 18, weight: 400 },
 		say: { font: null, size: 15, weight: null },
@@ -135,14 +158,16 @@ export const DEFAULT_SIZES: Sizes = {
 		her: { font: null, size: 16, weight: HER_WEIGHT }
 	}
 };
+export const SAVED_FONT = 'Josefin Sans'; // and the face a saved look that names none was drawn in
 export const DEFAULT_INKS: Inks = { say: '#ffffff', her: '#ffffff' };
-const freshSizes = (): Sizes => JSON.parse(JSON.stringify(DEFAULT_SIZES));
+const copySizes = (from: Sizes): Sizes => JSON.parse(JSON.stringify(from));
+const freshSizes = (): Sizes => copySizes(DEFAULT_SIZES);
 
 /** the first look: the theme's own defaults (tokens.css) */
 export const DEFAULT_LOOK: Look = {
 	id: 'petal',
 	name: 'Petal',
-	font: 'Josefin Sans',
+	font: PAIR_HER,
 	normal: 300,
 	bold: 700,
 	pic: 32,
@@ -308,10 +333,10 @@ export const weightOf = (look: Pick<Look, 'font' | 'normal'>, d: Partial<DeviceS
  *  (Petal the look's, her bubbles 400) */
 export function sanitizeSizes(raw: unknown, fonts: FontEntry[], lookFont: string): Sizes {
 	const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-	const out = freshSizes();
+	const out = copySizes(SAVED_SIZES);
 	const obj = (x: unknown) => (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
 	for (const d of DEVICES) {
-		const def = DEFAULT_SIZES[d];
+		const def = SAVED_SIZES[d];
 		const dv = obj(o[d]);
 		const f = obj(dv.field);
 		const font = str(f.font, 80);
@@ -350,7 +375,7 @@ const idOf = (x: unknown): string | null => {
 /** one look as she saved it, made whole and kept inside its font's range */
 export function sanitizeLook(raw: unknown, fonts: FontEntry[], fallbackId = 'look'): Look {
 	const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-	const font = str(o.font, 80) ?? DEFAULT_LOOK.font;
+	const font = str(o.font, 80) ?? SAVED_FONT;
 	const range = rangeOf(fonts, font);
 	const w = (o.whisper && typeof o.whisper === 'object' ? o.whisper : {}) as Record<string, unknown>;
 	const ink = inkOf(w.ink) ?? DEFAULT_LOOK.whisper.ink;
@@ -368,6 +393,19 @@ export function sanitizeLook(raw: unknown, fonts: FontEntry[], fallbackId = 'loo
 	};
 }
 
+const JOSEFINS = ['josefin sans', PAIR_HER.toLowerCase()];
+/** a look saved before the pairing, meeting it (A-SKIN): only a look in Josefin, and only what followed it. Petal's part
+ *  on each device takes Inter at its normal weight, its size kept; the look's own face becomes Petal Josefin (the same
+ *  drawing, her ~ lowered), so her words and her field, which follow it, keep their size and weight */
+export function pairLook(look: Look, fonts: FontEntry[]): Look {
+	if (!JOSEFINS.includes(look.font.toLowerCase())) return look; // a look in a face of its own keeps it whole
+	const inter = fontOf(fonts, PAIR_SAY) ?? SHIPPED_FONTS[1];
+	const sizes = copySizes(look.sizes);
+	for (const d of DEVICES)
+		if (sizes[d].say.font === null) sizes[d].say = { ...sizes[d].say, font: inter.name, weight: inter.normal };
+	return { ...look, font: fontOf(fonts, PAIR_HER)?.name ?? look.font, sizes };
+}
+
 /** her saved looks (ui.petalVibes), or the first look alone when she saved none */
 export function vibesOf(settings: unknown, fonts: FontEntry[] = SHIPPED_FONTS): Vibes {
 	const raw = (settings as Record<string, unknown> | null | undefined)?.petalVibes as Record<string, unknown> | undefined;
@@ -378,9 +416,15 @@ export function vibesOf(settings: unknown, fonts: FontEntry[] = SHIPPED_FONTS): 
 		if (looks.some((l) => l.id === look.id)) look.id = `${look.id}-${i + 1}`;
 		looks.push(look);
 	}
-	if (!looks.length) looks.push(firstLook());
-	const on = idOf(raw?.on);
-	return { v: VIBES_V, on: on && looks.some((l) => l.id === on) ? on : looks[0].id, looks };
+	const mine = looks.length > 0;
+	if (!mine) looks.push(firstLook());
+	const said = idOf(raw?.on);
+	const on = said && looks.some((l) => l.id === said) ? said : looks[0].id;
+	if (mine && raw?.pair !== PAIR) {
+		const i = looks.findIndex((l) => l.id === on);
+		looks[i] = pairLook(looks[i], fonts); // the look she wears meets the pairing, once (her next save says so)
+	}
+	return { v: VIBES_V, on, looks, pair: PAIR };
 }
 
 /** a fresh copy of the first look (nothing shared with the constant) */

@@ -276,6 +276,7 @@
 
 			{#if edit === true}
 				<div
+					data-petal-edit
 					class=" w-full bg-base-50 dark:bg-base-800 rounded-3xl px-4 py-3 mb-2 {($settings?.highContrastMode ??
 					false)
 						? 'focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-blue-500'
@@ -362,6 +363,7 @@
 						<textarea
 							aria-label={$i18n.t('Message')}
 							id="message-edit-{message.id}"
+							data-petal-her-words={isOwn ? '' : undefined}
 							bind:this={messageEditTextAreaElement}
 							class=" bg-transparent outline-hidden focus-visible:outline-none! w-full resize-none text-[0.90625rem]"
 							bind:value={editedContent}
@@ -441,6 +443,7 @@
 										message.files ? (isOwn ? 'rounded-se-lg' : 'rounded-ss-lg') : ''
 									}`
 								: ' w-full'}"
+							data-petal-her={chatBubble && isOwn ? '' : undefined}
 							data-petal-fold={foldable ? (folded ? 'folded' : 'open') : undefined}
 						>
 							{#if message.content}
@@ -471,6 +474,7 @@
 								{:else}
 									<div
 										class="whitespace-pre-wrap text-[0.90625rem]"
+										data-petal-her-words={isOwn ? '' : undefined}
 										class:petal-folded={folded}
 										id={foldable ? `petal-fold-${message.id}` : undefined}
 										use:commentSurface={{
@@ -489,17 +493,15 @@
 								{/if}
 							{/if}
 							{#if foldable}
-								<!-- 🪭 one tap: her whole message · one more: its first lines again -->
+								<!-- 🪭 one tap: her whole message · one more: its first lines again (A-SKIN: a small word, not a button) -->
 								<button
 									type="button"
 									class="petal-fold-toggle"
+									class:petal-fold-more={folded}
 									data-petal-fold-toggle
 									aria-expanded={!folded}
 									aria-controls={`petal-fold-${message.id}`}
-									on:click={toggleFold}
-									><span class="petal-fold-chevron" class:up={!folded} aria-hidden="true">⌄</span>{folded
-										? $i18n.t('expand')
-										: $i18n.t('fold')}</button
+									on:click={toggleFold}>{folded ? $i18n.t('unfold') : $i18n.t('fold')}</button
 								>
 							{/if}
 						</div>
@@ -743,47 +745,59 @@
 </div>
 
 <style>
-	/* 🪭 A-VIBES-d · a long message of hers, folded: its first 3 lines (petal-fold.ts FOLD_SHOW), the last one fading
-	   softly · a clamp only (the whole text stays in the page): nothing moves, nothing redraws at rest */
+	/* 🪭 A-VIBES-d · a long message of hers, folded: its first 3 lines to read (petal-fold.ts FOLD_SHOW) and a fourth
+	   that dissolves · A-SKIN (lily, dec 29): the words fade out in a gradient instead of being cut, and one small word
+	   opens them, not a button · a clamp only (the whole text stays in the page): nothing moves, nothing redraws at rest */
 	.petal-folded {
-		max-height: 3lh;
+		max-height: 4lh;
 		overflow: hidden;
-		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
-		mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
+		--petal-fade: linear-gradient(
+			to bottom,
+			#000 2.35lh,
+			rgb(0 0 0 / 0.74) 2.8lh,
+			rgb(0 0 0 / 0.36) 3.3lh,
+			rgb(0 0 0 / 0.11) 3.7lh,
+			transparent 4lh
+		);
+		-webkit-mask-image: var(--petal-fade);
+		mask-image: var(--petal-fade);
 	}
 	.petal-fold-toggle {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.35rem;
-		width: 100%;
-		min-height: 2rem;
-		margin: 0.2rem 0 0.15rem;
-		padding: 0.15rem 0.75rem;
-		border-radius: 0.75rem;
-		font-size: 0.8125rem;
-		line-height: 1.2;
-		color: inherit; /* her own ink, never dimmed */
-		background: color-mix(in oklab, currentColor 9%, transparent);
+		position: relative;
+		display: block;
+		width: fit-content;
+		margin-top: 0.2rem;
+		font-size: 0.75rem;
+		line-height: 1.35;
+		letter-spacing: 0.015em;
+		color: color-mix(in oklab, currentColor 74%, transparent); /* her own ink, a step quieter than her words */
+		background: none;
 		touch-action: manipulation;
 		cursor: pointer;
 	}
+	.petal-fold-more {
+		margin-top: -0.15rem; /* it rests in the last of the fade */
+	}
+	/* its reach: a thumb needs 44 px, her eye doesn't */
+	.petal-fold-toggle::after {
+		content: '';
+		position: absolute;
+		inset: -0.4rem -0.75rem;
+	}
 	.petal-fold-toggle:hover,
 	.petal-fold-toggle:focus-visible {
-		background: color-mix(in oklab, currentColor 16%, transparent);
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: var(--candy, currentColor);
+		text-underline-offset: 0.25em;
 		outline: none;
-	}
-	.petal-fold-chevron {
-		display: inline-block;
-		font-size: 1.1em;
-		line-height: 1;
-	}
-	.petal-fold-chevron.up {
-		transform: rotate(180deg);
 	}
 	@media (pointer: coarse) {
 		.petal-fold-toggle {
-			min-height: 2.75rem; /* 44 px: a thumb's reach */
+			font-size: 0.8125rem;
+		}
+		.petal-fold-toggle::after {
+			inset: -0.85rem -1.25rem;
 		}
 	}
 </style>

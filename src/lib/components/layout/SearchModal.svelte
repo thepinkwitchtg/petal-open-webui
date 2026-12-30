@@ -335,7 +335,7 @@
 	size={preview ? 'xl' : 'lg'}
 	ariaLabel={$i18n.t('Search workspace')}
 	onRequestClose={close}
-	className="bg-base-0 dark:bg-base-900 rounded-2xl !border-base-100 dark:!border-base-850"
+	className="bg-base-0 dark:bg-base-900 rounded-2xl not-dark:!border-base-100 dark:border-base-850"
 >
 	<!-- svelte-ignore a11y-no-static-element-interactions -->
 	<div

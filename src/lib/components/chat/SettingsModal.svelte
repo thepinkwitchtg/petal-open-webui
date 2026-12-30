@@ -856,7 +856,7 @@
 <Modal
 	size="full"
 	containerClassName="p-0 [scrollbar-gutter:auto]!"
-	className="h-[100dvh] flex flex-col md:flex-row bg-base-0 dark:bg-base-900 border-0! overflow-hidden"
+	className="petal-room h-[100dvh] flex flex-col md:flex-row bg-base-0 dark:bg-base-900 border-0! overflow-hidden"
 	ariaLabel={$i18n.t('Settings')}
 	show={modalShow && mounted}
 	onRequestClose={close}

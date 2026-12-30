@@ -30,6 +30,11 @@ memory only: no word of hers is written by this module.
 "broken · follow · <error>", which the page heals), never her finish · a reply that goes quiet for good is said
 whole up to its last complete sentence (a sentence cut mid-way stays unsaid) and her `end` says why · while it
 follows, the follower keeps the stream's one idle clock.
+
+🌀 A-SKIN · a reply that runs away is never read past its fold: the follower reads each reply the way the page's
+collapse guard does (petal_runaway), before it gives a word. a storm's last "sentence" is the whole storm, and the
+page's own guard came too late on a busy page and never on a phone with its screen off · what came before the storm is
+said, her `end` says why.
 """
 
 from __future__ import annotations
@@ -40,8 +45,10 @@ import re
 import time
 
 try:
+    from open_webui.utils import petal_runaway as storm
     from open_webui.utils import petal_words as words
-except ImportError:  # alone, beside petal_words.py (tests)
+except ImportError:  # alone, beside petal_words.py and petal_runaway.py (tests)
+    import petal_runaway as storm
     import petal_words as words
 
 log = logging.getLogger(__name__)
@@ -211,6 +218,7 @@ class Follower:
     async def _segment(self, seg: Segment, last: bool) -> bool:
         """→ False when the stream is gone (cut short, she stopped it)"""
         given, quiet_since, last_db, pulse = seg.given, time.monotonic(), [0.0], None
+        guard = storm.Watch()  # 🌀 A-SKIN · the page's collapse guard, here too
         if given:  # 🧵 A46 · picked up mid-reply: her cue was said already
             seg.lead_given = True
         while True:
@@ -238,6 +246,12 @@ class Follower:
                 quiet_since = time.monotonic()
                 self.parts.fed_at = quiet_since  # the reply moves: the stream waits for it however long it thinks
             text, finished, pulse = snap
+            ran = guard.look(text, finished)
+            if ran is not None:  # numbers only, never its words
+                log.info("🌀 petal follow: %s ran away (%s, %d characters): her voice ends before it", seg.message_id[:8],
+                         ran["why"], ran["chars"])
+                self.parts.why = "the reply ran away: she said what came before it"
+                return True
             if seg.whole and not finished:
                 await asyncio.sleep(POLL_S)
                 continue

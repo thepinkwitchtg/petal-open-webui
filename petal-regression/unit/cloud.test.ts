@@ -1,7 +1,7 @@
 // 🧪 A-CLOUD (dec 26) · cloud rooms on the page: the server's word on each model (local only when it says so), a room
 // by its folder's tick, the pickers (every model in a room, the local ones elsewhere, nothing taken away before the
 // folder is known), a cloud reply by its stamp, the pair (her summons and Petal's reply, folded once Petal is done,
-// open for the tab), her voice's mark in a room, the move-in question asked once · and the page's pieces: every
+// open for the tab), her voice's mark in a room (on every ask of the page), the move-in question asked once · and the page's pieces: every
 // picker reads the room, a cloud reply loses its thumbs, mends and voice, the move door asks, hush keeps no pin there
 import { readFileSync } from 'node:fs';
 import { get } from 'svelte/store';
@@ -13,7 +13,7 @@ vi.stubGlobal('sessionStorage', {
 	setItem: (k: string, v: string) => void kept.set(k, String(v)),
 	removeItem: (k: string) => void kept.delete(k)
 });
-vi.mock('$lib/constants', () => ({ WEBUI_API_BASE_URL: '/api/v1' }));
+vi.mock('$lib/constants', () => ({ WEBUI_API_BASE_URL: '/api/v1', AUDIO_API_BASE_URL: '/api/v1/audio' }));
 const C = await import('$lib/utils/petal-cloud');
 
 const FORK = new URL('../../', import.meta.url);
@@ -152,6 +152,48 @@ describe('her voice in a room', () => {
 		C.petalCloudHere.set({ ...C.NOWHERE, touched: true });
 		expect(C.cloudVoiceHeader()).toEqual({ 'X-Petal-Cloud': 'touched' });
 		C.petalCloudHere.set({ ...C.NOWHERE });
+	});
+});
+
+// 🧪 A-SKIN (dec 30) · every ask for her voice on the page says where it is: the call's sentences and the previews
+// (synthesizeOpenAISpeech) wear the room's mark as her stream and her clips do, and name the chat they belong to, so a
+// cloud room's words are kept nowhere even if one of the two is missing
+describe('every ask for her voice', () => {
+	const asked: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+	const hear = async (...args: unknown[]) => {
+		const { synthesizeOpenAISpeech } = await import('$lib/apis/audio');
+		asked.length = 0;
+		vi.stubGlobal('fetch', async (url: string, init: { headers: Record<string, string>; body: string }) => {
+			asked.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) });
+			return { ok: true, json: async () => ({}) };
+		});
+		await (synthesizeOpenAISpeech as (...a: unknown[]) => Promise<unknown>)(...args);
+		return asked[0];
+	};
+	it('in a room: the mark and the chat, beside the words', async () => {
+		C.petalCloudHere.set({ ...C.NOWHERE, room: true, folderId: 'f1' });
+		const a = await hear('stand-in', 'lantern', 'hello there', undefined, 'chat-1');
+		expect(a.headers['X-Petal-Cloud']).toBe('touched');
+		expect(a.body).toEqual({ input: 'hello there', voice: 'lantern', petal: { chat_id: 'chat-1' } });
+		C.petalCloudHere.set({ ...C.NOWHERE });
+	});
+	it('anywhere else: no mark · no chat known (a preview in Settings), nothing said of one', async () => {
+		const a = await hear('stand-in', 'lantern', 'hello there', 'tts-1');
+		expect('X-Petal-Cloud' in a.headers).toBe(false);
+		expect(a.body).toEqual({ input: 'hello there', voice: 'lantern', model: 'tts-1' });
+	});
+	it('the call hands its chat over, a clip names its chat, a tapped line too · each beside the mark', () => {
+		expect(read('src/lib/components/chat/MessageInput/CallOverlay.svelte')).toMatch(
+			/synthesizeOpenAISpeech\(\s*getAccessToken\(\),\s*getVoiceId\(\),\s*content,\s*undefined,\s*chatId\s*\)/
+		);
+		const stream = read('src/lib/utils/petalStream.ts');
+		const clip = stream.slice(stream.indexOf('async function speechClip('), stream.indexOf('async function speechClip(') + 1200);
+		expect(clip).toMatch(/\.\.\.cloudVoiceHeader\(\)/);
+		expect(clip).toMatch(/a\.chat_id \? \{ chat_id: a\.chat_id \} : \{\}/);
+		expect(read('src/lib/utils/petal-voice.ts')).toMatch(/chat_id: \(mid && replies\.get\(mid\)\?\.meta\?\.\(\)\?\.chat_id\) \|\| null/);
+		// no ask for her voice leaves the page without the mark
+		for (const f of ['src/lib/apis/audio/index.ts', 'src/lib/utils/petalStream.ts'])
+			for (const [, near] of read(f).matchAll(/\/speech(?:\/petal)?`, \{([\s\S]{0,420}?)body:/g)) expect(near, f).toContain('cloudVoiceHeader()');
 	});
 });
 

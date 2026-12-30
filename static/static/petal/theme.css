@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · theme  ·  v0.3
+   🌸 petal · theme  ·  v0.4
    an abyssal-violet skin for open-webui, grown from
    petal-gen-sequence-mockup-v0.4
 
@@ -13,3 +13,4 @@
 @import url('/static/petal/rooms.css');
 @import url('/static/petal/toasts.css');
 @import url('/static/petal/look.css'); /* A-VIBES · her look, on her tokens */
+@import url('/static/petal/woven.css'); /* A-SKIN · her words and Petal's, one thread */

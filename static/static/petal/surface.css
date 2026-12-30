@@ -24,10 +24,43 @@
 
 /* self-hosted, never linked from fonts.googleapis.com on a sovereign rig 🌷
    Fraunces (OFL, licence beside it in petal/fonts/) is the display face: quotes, titles. it rides
-   with the skin so a phone never falls back to a plain serif (A18b). JetBrains Mono: self-host it
-   into petal/fonts/ and uncomment.
-@font-face { font-family:'JetBrains Mono'; src:url('/static/petal/fonts/JetBrainsMono-Variable.woff2') format('woff2'); font-display:swap }
+   with the skin so a phone never falls back to a plain serif (A18b). JetBrains Mono (OFL too) is
+   the code face since A-SKIN, as on claude.ai: a browser may hide the fonts installed on the rig
+   from a page, so the page brings its own. three small files, each fetched only when a page draws
+   a letter of its own range (latin · accents · arrows, boxes and math).
 */
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('/static/petal/fonts/JetBrainsMono-Variable.woff2') format('woff2');
+	font-weight: 100 800;
+	font-style: normal;
+	font-display: swap;
+	unicode-range:
+		U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+2013-2014, U+2018-201A, U+201C-201E, U+2022,
+		U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF;
+}
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('/static/petal/fonts/JetBrainsMono-LatinExt-Variable.woff2') format('woff2');
+	font-weight: 100 800;
+	font-style: normal;
+	font-display: swap;
+	unicode-range:
+		U+100-130, U+134-151, U+154-17F, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1E6-1E7, U+1EA-1EB, U+1F4-1F5,
+		U+1FC-1FF, U+218-21B, U+232-233, U+237, U+259, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+20AB, U+20AE, U+20BD, U+20BF;
+}
+@font-face {
+	font-family: 'JetBrains Mono';
+	src: url('/static/petal/fonts/JetBrainsMono-Symbols-Variable.woff2') format('woff2');
+	font-weight: 100 800;
+	font-style: normal;
+	font-display: swap;
+	unicode-range:
+		U+2070, U+2074-207A, U+2080-2089, U+2190, U+2192, U+2194-2199, U+2200, U+2202-2203, U+2208-2209, U+220B-220C,
+		U+220F-2211, U+2218-221A, U+221E, U+2227-2228, U+222B, U+2248-2249, U+2260-2261, U+2264-2265, U+2282-2287,
+		U+2500-25A1, U+25B2-25C7, U+25CA, U+25CC, U+25CE-25CF, U+276E-2771, U+27E8-27E9, U+27F5-27F7, U+E0A0-E0A2,
+		U+E0B0-E0B3;
+}
 @font-face {
 	font-family: 'Fraunces';
 	src: url('/static/petal/fonts/Fraunces-Variable.woff2') format('woff2');
@@ -52,8 +85,13 @@ html.petal code,
 html.petal pre,
 html.petal kbd,
 html.petal samp,
-html.petal [class*='font-mono'] {
+html.petal [class*='font-mono'],
+/* and the editor every code block is drawn in: app.css names a face of its own for all of these, so this one says it
+   louder (A-SKIN) */
+html.petal
+	:is(pre, pre *, code, code *, kbd, samp, .font-mono, .font-mono *, .cm-editor, .cm-editor *):not(.katex, .katex *) {
 	font-family: var(--font-mono), var(--font-emoji), monospace !important;
+	font-variant-ligatures: none; /* each character as it was typed: a -- in a command stays two dashes */
 }
 
 /* emoji get a touch more presence, as they did in your block */
@@ -63,39 +101,119 @@ html.petal span[role='img'] {
 	font-size: 1.1em;
 }
 
-/* ── ambient wash ───────────────────────────────────────────
-   your mockup lights the room with two radials. open-webui
-   paints dark:bg-gray-900 over its whole shell, so a wash
-   *behind* content would never be seen. this one floats above
-   everything on screen blend — additive only, never darkens,
-   pointer-events:none so it cannot be touched.
-   want it behind instead? z-index: -1 and drop the blend.
+/* ── the room (v0.5 · A-SKIN) ───────────────────────────────
+   violet rising on the left, a trace of rose in the far corner.
+   until now it was a sheet of light laid over the whole window
+   on a screen blend: pretty, and the most expensive thing on
+   the page (the perf audit: about half of what her 3080 spent
+   drawing a chat). it is painted into the room's own ground now,
+   under the words, once: no blend, nothing drawn again while a
+   chat scrolls or Petal writes.
+   the top edge is the seam (tokens.css), flat across the whole
+   width, where her browser's bar ends; the light rises lower.
+   [data-petal-room] marks each full-window ground (the app, a
+   shared chat, the sign-in page), .petal-room the settings, which
+   open over the whole window in a dialog's frame.
    ──────────────────────────────────────────────────────────── */
-html.petal body::after {
-	content: '';
-	position: fixed;
-	inset: 0;
-	z-index: 2147483000;
-	pointer-events: none;
-	mix-blend-mode: screen;
-	background:
-		radial-gradient(
-			ellipse 50% 42% at 15% 6%,
-			oklch(0.45 0.12 var(--p-h-ground) / 0.16),
-			transparent 60%
-		),
-		radial-gradient(
-			ellipse 46% 38% at 90% 98%,
-			oklch(0.6 0.18 var(--p-h-accent) / 0.07),
-			transparent 62%
-		);
+html.petal {
+	--room-seam: linear-gradient(
+		180deg,
+		var(--petal-seam) 0,
+		color-mix(in oklab, var(--petal-seam) 84%, transparent) 2.25rem,
+		color-mix(in oklab, var(--petal-seam) 38%, transparent) 6.5rem,
+		transparent 11rem
+	);
+	--room-iris: oklch(0.43 calc(0.135 * var(--p-chroma)) var(--p-h-ground) / var(--room-iris-a, 0.3));
+	--room-rose: oklch(0.56 calc(0.17 * var(--p-chroma)) calc(var(--p-h-accent) - 20) / var(--room-rose-a, 0.1));
+	/* a soft fall, not a disc: strong near its heart, long and faint at its rim */
+	--room-glow-iris: radial-gradient(
+		ellipse var(--room-iris-w, 50rem) var(--room-iris-h, 37rem) at var(--room-iris-x, 9rem) var(--room-iris-y, 17rem),
+		var(--room-iris) 0%,
+		color-mix(in oklab, var(--room-iris) 90%, transparent) 14%,
+		color-mix(in oklab, var(--room-iris) 63%, transparent) 32%,
+		color-mix(in oklab, var(--room-iris) 34%, transparent) 52%,
+		color-mix(in oklab, var(--room-iris) 13%, transparent) 72%,
+		color-mix(in oklab, var(--room-iris) 3%, transparent) 89%,
+		transparent 100%
+	);
+	--room-glow-rose: radial-gradient(
+		ellipse var(--room-rose-w, 48rem) var(--room-rose-h, 27rem) at 100% 103%,
+		var(--room-rose) 0%,
+		color-mix(in oklab, var(--room-rose) 74%, transparent) 22%,
+		color-mix(in oklab, var(--room-rose) 36%, transparent) 50%,
+		color-mix(in oklab, var(--room-rose) 10%, transparent) 77%,
+		transparent 100%
+	);
+}
+html.petal :is([data-petal-room], .petal-room) {
+	background-color: var(--obsidian);
+	background-image: var(--room-seam), var(--room-glow-iris), var(--room-glow-rose);
+	background-repeat: no-repeat;
+}
+/* a wide window: the light stands under the glow behind her browser's tabs (300 px from the left), as if one light rose
+   through both, and her words still sit in the dark */
+@media (min-width: 96rem) {
+	html.petal {
+		--room-iris-x: 300px;
+	}
+}
+/* a narrow window: a smaller light, so her words sit in the dark */
+@media (max-width: 48rem) {
+	html.petal {
+		--room-iris-w: 27rem;
+		--room-iris-h: 24rem;
+		--room-iris-x: 2rem;
+		--room-iris-y: 14rem;
+		--room-iris-a: 0.3;
+		--room-rose-w: 24rem;
+		--room-rose-h: 18rem;
+	}
 }
 
-/* A/B switch for the paint probe — petalPaint('wash-off') mutes the
-   wash so we can tell whether the full-screen blend layer is what
-   makes buttons lose their gradient until a refresh. */
-html.petal.petal-no-wash body::after {
-	display: none;
+/* the sidebar stands in the same room (v0.5): beside the chat its ground is clear, so the light runs through it
+   unbroken, and it deepens to the abyss below, where nothing is read. over the chat (a phone) it brings its own */
+@media (min-width: 48rem) {
+	html.petal :is(#sidebar, #settings-tabs-container) {
+		background-color: transparent;
+	}
+	html.petal :is(#sidebar[data-state], #settings-tabs-container) {
+		background-image: linear-gradient(
+			180deg,
+			transparent 13rem,
+			color-mix(in oklab, var(--abyss) 40%, transparent) 26rem,
+			color-mix(in oklab, var(--abyss) 78%, transparent) 42rem
+		);
+	}
+}
+@media not all and (min-width: 48rem) {
+	html.petal #sidebar {
+		background-color: var(--abyss);
+		background-image: var(--room-seam), var(--room-glow-iris);
+		background-repeat: no-repeat;
+	}
+}
+
+/* a page without its tab strip (her phone, a window with tabs off) lets the chat run on under its header: the words fade
+   into the seam there, whole at the very edge, so the top stays one flat colour and the title stays easy to read */
+html.petal #navbar-bg-gradient-to-b {
+	background-image: linear-gradient(
+		180deg,
+		var(--petal-seam) 0,
+		color-mix(in oklab, var(--petal-seam) 95%, transparent) 42%,
+		color-mix(in oklab, var(--petal-seam) 70%, transparent) 60%,
+		color-mix(in oklab, var(--petal-seam) 26%, transparent) 80%,
+		transparent 100%
+	);
+}
+
+/* the first frame, before the app is here: the seam, so nothing flashes black */
+html.petal #splash-screen {
+	background: var(--petal-seam);
+}
+
+/* petalPaint('wash-off') in the console (probe.js) turns the lights off, to see what they cost */
+html.petal.petal-no-wash :is([data-petal-room], .petal-room, #sidebar, #settings-tabs-container) {
+	background-image: none;
 }
 
 html.petal body {
@@ -140,9 +258,21 @@ html.petal {
 }
 
 /* ── the small alive things ────────────────────────────────── */
+/* what she selects: her best highlight tint, and nothing else. no colour here on purpose: the words keep theirs
+   (lily, dec 29) · the code editor paints its own layer, in the same tint */
 html.petal ::selection {
-	background: oklch(0.711 0.214 var(--p-h-accent) / 0.28);
-	color: var(--pearl);
+	background: var(--petal-select);
+}
+html.petal .cm-editor .cm-selectionBackground,
+html.petal .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+html.petal .cm-editor .cm-content ::selection {
+	background: var(--petal-select) !important;
+}
+/* a word found (the search) wears the same tint: the browser's own mark is a hard yellow */
+html.petal mark:not([class]) {
+	border-radius: 0.2em;
+	background: var(--petal-select);
+	color: inherit;
 }
 html.petal input,
 html.petal textarea,
@@ -191,8 +321,13 @@ html.petal .shimmer {
 	color: var(--whisper);
 }
 
-/* ── code wells ─────────────────────────────────────────────
-   deepest ground for blocks, candy-glow for inline breath.
+/* ── code (v0.5 · A-SKIN) ───────────────────────────────────
+   the deepest ground, never pure black, in a hairline that runs
+   from porcelain to iris. the block, its header, its gutter and
+   its output are one frame ([data-petal-code], CodeBlock.svelte)
+   · the syntax colours are left alone, they were made for dark ·
+   lines set at 1.6, as on claude.ai · the line under a cursor
+   lights only while she is in it.
    ──────────────────────────────────────────────────────────── */
 html.petal pre,
 html.petal .hljs {
@@ -200,11 +335,91 @@ html.petal .hljs {
 	border: 1px solid var(--edge-soft);
 	border-radius: var(--radius-sm);
 }
-html.petal :not(pre) > code {
-	color: var(--candy-glow);
-	background: oklch(0.711 0.214 var(--p-h-accent) / 0.09);
+html.petal [data-petal-code] {
+	margin-block: 0.7rem; /* a frame wants a little air around it */
+	border: 1px solid transparent;
+	background:
+		linear-gradient(var(--abyss), var(--abyss)) padding-box,
+		var(--grad-hairline-rest) border-box;
+}
+html.petal [data-petal-code] :is(pre, .hljs) {
+	border: 0;
+	background: transparent !important; /* the frame is already painted, and rounded */
+}
+html.petal [data-petal-code] .cm-editor .cm-scroller,
+html.petal [data-petal-code] pre code {
+	line-height: 1.6;
+}
+html.petal [data-petal-code] .cm-editor:not(.cm-focused) :is(.cm-activeLine, .cm-activeLineGutter) {
+	background-color: transparent;
+}
+/* code in a sentence: white like the words around it, on a veil of iris */
+html.petal :not(pre) > code,
+html.petal .codespan {
+	color: inherit;
+	background: var(--tint-2);
 	border-radius: 5px;
 	padding: 0.1em 0.34em;
+}
+
+/* ── what floats (v0.5 · A-SKIN) ─────────────────────────────
+   one frame for everything that opens over the page: the ground
+   her browser's own menus wear (tokens.css), the hairline, and a
+   deep drop to lift it off the words.
+   · open-webui's menus and floating cards are all the same two
+     words: a dark 850 ground and a shadow · both dialects (gray
+     and base)
+   · its dialogs (the settings are a room of their own, above)
+   · the fork's own: the ⋯ and the ✧ of a reply, a voice's report
+     and its sheet, the trip panel, the quick note (the heart
+     brings its own)
+   ──────────────────────────────────────────────────────────── */
+html.petal.dark
+	:is(
+		:is([class~='dark:bg-base-850'], [class~='dark:bg-gray-850']):is([class~='shadow-lg'], [class~='shadow-xl']),
+		.modal > [class~='shadow-3xl']:not(.petal-room),
+		.prm,
+		.pom,
+		.pvr,
+		.pvs,
+		.pmk-panel,
+		.pqn
+	) {
+	border-color: transparent;
+	background:
+		linear-gradient(var(--petal-menu), var(--petal-menu)) padding-box,
+		var(--grad-hairline-rest) border-box;
+	box-shadow: 0 24px 60px -20px #000;
+}
+/* the row under her hand is one violet in all of them, her browser's own (candy thinned over black turns burgundy) */
+html.petal.dark
+	:is(
+		:is([class~='dark:bg-base-850'], [class~='dark:bg-gray-850']):is([class~='shadow-lg'], [class~='shadow-xl']),
+		.modal > [class~='shadow-3xl']:not(.petal-room)
+	)
+	:is(
+		[class*='dark:hover:bg-base-8'],
+		[class*='dark:hover:bg-base-9'],
+		[class*='dark:hover:bg-gray-8'],
+		[class*='dark:hover:bg-gray-9']
+	):hover:not(:disabled),
+html.petal.dark .modal > [class~='shadow-3xl'] [role='option'][aria-selected='true'],
+html.petal :is(.prm-item, .pom-line, .phh-go, .phh-back, .phh-foot):is(:hover, :focus-visible):not(:disabled) {
+	border-color: transparent;
+	background-color: var(--petal-menu-row);
+}
+/* a reply's ⋯ speaks in white like the page's own menus: what is on says so with its picture, never in pink words */
+html.petal .prm-item,
+html.petal .prm-item[aria-checked='true'] .prm-name {
+	color: var(--petal-white);
+}
+html.petal .prm-item[aria-checked='true'] .prm-ico {
+	color: var(--candy-glow);
+}
+/* a tooltip lifts off the abyss: a step of light, a fine edge */
+html.petal .tippy-box[data-theme~='dark'] {
+	background-color: var(--petal-tip);
+	border-color: var(--petal-fine);
 }
 
 /* ── reusable moves, ready to attach ────────────────────────

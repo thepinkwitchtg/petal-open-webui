@@ -49,10 +49,12 @@ const MARKS = '“”„«»';
 // an emoji drawn in colour: one shown as emoji by default, or a symbol asked to be one (VS16), with
 // its skin tone and any ZWJ sequence it joins · flags and keycaps too · and every pictograph past the
 // basic plane (👁 🕯 🗝…): text-style by Unicode, but the colour font draws them anyway, so the gradient
-// cut them to a blob (lily, nov 26). a text-style symbol of the basic plane (✧, ©, ™, ♀) stays text,
-// so it takes the gradient like the words around it
+// cut them to a blob (lily, nov 26) · A-SKIN: the same for a bare ❤ and every emoji of the basic plane from
+// U+2300 up (☀ ☁ ✂ …), as her films draw them; one that asks to be text (VS15), a mark that is no emoji
+// (✧), and the old signs below it (© ® ™ ‼ ℹ ↔) still take the gradient like the words around them · a
+// subdivision flag (🏴 and its tag letters) is one whole flag
 const EMOJI =
-	/\p{Regional_Indicator}{2}|[#*0-9]️?⃣|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}️|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic})(?:\p{Emoji_Modifier}|️)*(?:‍\p{Extended_Pictographic}️?(?:\p{Emoji_Modifier}|️)*)*/gu;
+	/\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|(?=[\u2300-\uFFFF])(?=\p{Emoji})\p{Extended_Pictographic}(?!\uFE0E))(?:\p{Emoji_Modifier}|\uFE0F)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?(?:\u200D\p{Extended_Pictographic}\uFE0F?(?:\p{Emoji_Modifier}|\uFE0F)*)*/gu;
 
 /** the words in runs: plain text, quotation marks and emoji, in order (joined, they give back the text) */
 export function quoteSegs(text: string): QuoteSeg[] {

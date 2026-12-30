@@ -7,12 +7,13 @@
   ✂️ opened later          a chat that opens on a broken reply (it finished while the page was away) mends it
   ✂️ her voice first       a broken reply her voice reads as it is written stays until her voice lets go of it
   🌀 a storm folds         a reply that runs away renders folded while it grows ("still growing"), the page answering all
-                           along · once whole, "open" shows its words as one piece of plain text, "fold it again" folds
+                           along (its own longest task, as the browser counts it) · once whole, "open" shows its words as one piece of plain text, "fold it again" folds
                            it · the console says numbers only · no ✂️ on it
   🌀 two storms open       a chat whose pick holds two collapsed replies (120k characters each) opens at once, folded
   🌀 a long poem lands     a long reply that is words (thousands of lines, bold and italics) renders whole, its big
                            block's direction read once
-  🌀 never in her ears     a reply that collapses mid-song is never read aloud past its fold
+  🌀 never in her ears     a reply that collapses mid-song is never read aloud past its fold (the page's guard and, since
+                           A-SKIN, the rig's own: py/units_follow.py holds that one, storm by storm)
   🤍 a bare pick           with picks without heartstrings on (her default), a pick under her 💗 slider and her arms
                            sends no pull on either side, records bare: true and what it set down, wears 0 · the 🤍 row
                            flips it · the 💗 row says "picks bare"
@@ -252,21 +253,24 @@ async def storm_folds(p):
 
     p.p.on('console', lambda m: asyncio.ensure_future(keep(m)))
     await p.new_chat()
+    # A-SKIN · the page's own longest task, not how long this script waited for its answer (on a busy machine the wait
+    # was the script's: the two storm misses of dec 27)
+    await p.js("(() => { window.__long = 0; new PerformanceObserver((l) => { for (const e of l.getEntries())"
+               " window.__long = Math.max(window.__long, e.duration); }).observe({ type: 'longtask' }); })()")
     await p.send('[[storm=80000]] [[pace=4]] tell me of the vibes')
     rid = await p.until("(() => { const f = document.querySelector('" + FOLD + "'); const m = f && f.closest('[id^=message-]');"
                         " return m ? m.id.slice(8) : null; })()", 60, what='the fold')
-    growing, slow = 0, 0
+    growing = 0
     t0 = time.monotonic()
     while time.monotonic() - t0 < 180:
-        a = time.monotonic()
         line = await p.js(f"document.querySelector('#message-{rid} [data-petal-runaway-line]')?.textContent ?? ''")
-        slow = max(slow, time.monotonic() - a)
         if 'still growing' in line:
             growing += 1
         elif line and await p.js(f"!!document.querySelector('#message-{rid} button[aria-label=\"Good Response\"]')"):
             break
         await asyncio.sleep(0.3)
-    assert slow < 2.0, f'the page answered within 2 s all along (slowest {slow:.2f} s)'
+    slow = await p.js('window.__long') / 1000
+    assert slow < 2.0, f'the page never held still for 2 s (its longest task {slow:.2f} s)'
     assert not await p.js(f"!!document.querySelector('#message-{rid} [data-row-act=\"mend\"]')"), 'no ✂️ on a storm'
     await tap(p, f'#message-{rid} [data-petal-runaway-open]')
     n = await p.until(f"document.querySelector('#message-{rid} [data-petal-runaway-plain]')?.textContent.length ?? 0", 10,
@@ -281,7 +285,7 @@ async def storm_folds(p):
     assert len(mine) == 1, f'said once ({len(mine)})'
     assert set(mine[0]) <= {'v', 'why', 'chars', 'times', 'period', 'variety', 'small', 'punct', 'done'}, mine[0]
     assert all(isinstance(v, (int, float, bool)) or k == 'why' for k, v in mine[0].items()), mine[0]
-    return f"{mine[0].get('why')} · still growing ×{growing} · slowest look {slow:.2f} s · open {n} characters"
+    return f"{mine[0].get('why')} · still growing ×{growing} · longest task {slow:.2f} s · open {n} characters"
 
 
 # ── 🌀 two storms open ──────────────────────────────────────────────────────────────────────────────────────────────

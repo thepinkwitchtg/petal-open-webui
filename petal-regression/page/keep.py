@@ -1,8 +1,10 @@
 """🧪 page · A-KEEP (dec 28) · what she chose stays, as she sees it (desktop and phone, in her skin)
 
   the bar      exactly as it was before A-NOEMOJI: her 💗 heart just before her model's name, her pinned heart filter
-               in its own 💗, the pick-arm's 🍒, the ear's 🎧 on the phone · the heart's sheet in its emoji (each pin a
-               📌), its view of the reply row in the row's own pictures (the row stays calm) · the same 30 px heart
+               in its own 💗, the pick-arm's 🍒, the ear's 🎧 on the phone · the same 30 px heart
+  the heart    its rows went back to their calm pictures (A-KEEP-b, dec 29: "the cherry gone for good"): an outline
+               picture on every row, a pin on every pin, no emoji in it but what is hers on the bar · what is on reads
+               in true white with its picture in pink · its view of the reply row in the row's own pictures
   the pick     nothing above its two replies (PC and phone): no words, no picture, no dots · its name kept for
                screen readers · her 💗 on "this one" · on the phone the browser's own swipe, one card at a time, and
                her tap picks the card she swiped to
@@ -86,15 +88,20 @@ async def the_bar(p):
 
         await tap(p, HEART)
         await p.p.wait_for_selector('.phh-sheet', state='visible', timeout=5000)
-        ico = lambda row: f"document.querySelector('[data-petal-heart-row=\"{row}\"] .phh-ico')?.textContent.trim()"  # noqa: E731
+        ico = lambda row: (f"(() => {{ const i = document.querySelector('[data-petal-heart-row=\"{row}\"] .phh-ico');"  # noqa: E731
+                           " return i ? [!!i.querySelector('svg'), i.textContent.trim()] : null; })()")
         rows = {r: await p.js(ico(r)) for r in ('pick', 'bare', 'ear', 'vibes', 'fusion', f'filter:{standins.HEART_ID}', 'row')}
-        assert rows == {'pick': '🍒', 'bare': '🤍', 'ear': '🎧', 'vibes': '💅🏻', 'fusion': '🌕', f'filter:{standins.HEART_ID}': '💗',
-                        'row': '🎀'}, f"the heart's rows in their emoji: {rows}"
-        pins = await p.js("[...document.querySelectorAll('.phh-sheet .phh-pin:not(.phh-knob)')].map((b) => b.textContent.trim())")
-        assert pins and all(x == '📌' for x in pins), f'each pin its 📌: {pins}'
+        assert all(v == [True, ''] for v in rows.values()), f"the heart's rows in their calm pictures: {rows}"
+        pins = await p.js("[...document.querySelectorAll('.phh-sheet .phh-pin:not(.phh-knob)')].map((b) => [!!b.querySelector('svg'), b.textContent.trim()])")
+        assert pins and all(x == [True, ''] for x in pins), f'each pin a pin: {pins}'
+        words = await p.js("document.querySelector('.phh-sheet').innerText")
+        assert not any(e in words for e in ('🍒', '📌', '🎀', '🤍', '💅')), f'no emoji back in its rows: {words[:300]}'
+        on = await p.js("""(() => { const g = document.querySelector('.phh-sheet .phh-go[aria-pressed="true"]'); return g ?
+          [getComputedStyle(g.querySelector('.phh-name')).color, getComputedStyle(g.querySelector('.phh-ico')).color] : null; })()""")
+        assert on and on[0] == 'rgb(255, 255, 255)' and on[1] != on[0], f'what is on: true white words, a pink picture: {on}'
         foot = await p.js("document.querySelector('.phh-foot')?.textContent.replace(/\\s+/g, ' ').trim()")
-        assert foot == 'more in Settings → Petal · 📌 keeps two on the bar', foot
-        said = f"heart 💗 before her model · {len(pins)} 📌 · foot '{foot}'"
+        assert foot == 'more in Settings → Petal · a pin keeps two on the bar', foot
+        said = f"heart 💗 before her model · its {len(rows)} rows and {len(pins)} pins in calm pictures · foot '{foot}'"
 
         await tap(p, '[data-petal-heart-row="row"] [data-petal-heart-go]')
         await p.p.wait_for_selector('[data-petal-heart-sheet="row"]', timeout=5000)
@@ -245,7 +252,7 @@ async def the_moons(p):
 
 
 SCENARIOS = [
-    ('the bar as it was: her 💗 heart before her model, her pins in their emoji, the sheet, the row in pictures', the_bar),
+    ('the bar as it was: her 💗 heart before her model, her pins in their emoji · the heart’s rows calm again', the_bar),
     ('the pick: nothing above its two replies, named for screen readers, her 💗 on "this one", the swipe', the_pick),
     ("the sleep card: 😴, never 😪 twice in a row, each card keeping its face", the_sleep),
     ('the fusion moons: 🌕 🌗 🌑 on the ask, the small moon folded onto the reply', the_moons),

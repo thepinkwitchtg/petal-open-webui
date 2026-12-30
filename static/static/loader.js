@@ -1,4 +1,4 @@
-// 🌸 petal — theme registrar v0.2
+// 🌸 petal — theme registrar v0.3
 // lives in an upstream-empty file. touches no components. rebase-proof.
 (() => {
 	if (window.__petalTheme) return;
@@ -6,10 +6,30 @@
 
 	const NAME = 'petal';
 	const LABEL = 'Petal'; // 🧹 A-NOEMOJI · the theme's name in words
-	const META = '#0a0710'; // = --obsidian @ hue 301
+	const META = '#09070f'; // = --petal-seam (tokens.css): a phone's own bar, an installed window's frame, end where the page begins
 
 	const root = document.documentElement;
 	const isPetal = () => localStorage.getItem('theme') === NAME;
+
+	// her tab (A-SKIN) · her own picture in a ring of the pink to iris her claude.ai tab wears, so her tabs read as one
+	// family (at 16 px the picture alone was a dark smudge). the tab's icon only, and only under her skin: favicon.png,
+	// the sidebar's mark and the app icons are never touched · Open WebUI's licence lets a house of 50 people or fewer
+	// dress its own icon: a bigger one should take this line out
+	const TAB = '/static/petal/tab.png';
+	const KEEP = ['href', 'type', 'sizes'];
+	const tab = (link) => {
+		if (!link.relList || !link.relList.contains('icon')) return;
+		if (isPetal()) {
+			if ((link.getAttribute('href') || '').endsWith(TAB)) return; // hers already (sveltekit writes every icon's address out in full)
+			link.petalWas = KEEP.map((k) => [k, link.getAttribute(k)]);
+			link.removeAttribute('sizes');
+			link.setAttribute('type', 'image/png');
+			link.setAttribute('href', TAB);
+		} else if (link.petalWas) {
+			for (const [k, v] of link.petalWas) v === null ? link.removeAttribute(k) : link.setAttribute(k, v);
+			delete link.petalWas;
+		}
+	};
 
 	const paint = () => {
 		if (isPetal()) {
@@ -24,6 +44,7 @@
 		} else {
 			root.classList.remove(NAME); // owui won't clean up after us
 		}
+		document.querySelectorAll('link[rel~="icon"]').forEach(tab);
 	};
 
 	window.applyTheme = paint; // their hook, our hands
@@ -50,6 +71,7 @@
 			for (const n of m.addedNodes) {
 				if (n.nodeType !== 1) continue; // skip streaming text nodes
 				if (n.tagName === 'SELECT') graft(n);
+				else if (n.tagName === 'LINK') tab(n); // the app writes one of its own as it starts
 				else if (n.querySelectorAll) n.querySelectorAll('select').forEach(graft);
 			}
 	}).observe(root, { childList: true, subtree: true });

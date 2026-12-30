@@ -1,4 +1,5 @@
 import { AUDIO_API_BASE_URL } from '$lib/constants';
+import { cloudVoiceHeader } from '$lib/utils/petal-cloud'; // ☁️ A-SKIN · a room's voice keeps nothing
 
 export const getAudioConfig = async (token: string) => {
 	let error = null;
@@ -109,11 +110,14 @@ export const transcribeAudio = async (token: string, file: File, language?: stri
 	return res;
 };
 
+/** ☁️ A-SKIN · in a cloud room (or a touched chat) the ask says so, as her stream and her clips do · `chatId`: whose
+ *  chat it is, so the server knows a room's clip even without the header (it never reaches the voice) */
 export const synthesizeOpenAISpeech = async (
 	token: string = '',
 	speaker: string = 'alloy',
 	text: string = '',
-	model?: string
+	model?: string,
+	chatId?: string | null
 ) => {
 	let error = null;
 
@@ -121,12 +125,14 @@ export const synthesizeOpenAISpeech = async (
 		method: 'POST',
 		headers: {
 			...(token && { Authorization: `Bearer ${token}` }),
-			'Content-Type': 'application/json'
+			'Content-Type': 'application/json',
+			...cloudVoiceHeader()
 		},
 		body: JSON.stringify({
 			input: text,
 			voice: speaker,
-			...(model && { model })
+			...(model && { model }),
+			...(chatId && { petal: { chat_id: chatId } })
 		})
 	})
 		.then(async (res) => {

@@ -1,9 +1,9 @@
 """🧪 page · her sizes, kind to her eyes on every device (A-VIBES-b · lily dec 24: 15 px strained her eye while she
 typed; she fitted her PC field live at 18), desktop and phone, under her 🌸 skin
 
-  first boot      this device's sizes: a computer's field 18 · 400 in the look's face, Petal's replies 15, her bubbles
-                  15 · a phone's 20 · 400, 16, 16 · every line at 1.625 of its size · her name line follows Petal's
-                  size · the whisper in the field's face and size · both inks true white
+  first boot      this device's sizes (A-SKIN, the pairing): a computer's field 18 · 400 in the look's face, a phone's 20 ·
+                  Petal's replies 16 in Inter, her messages 17 in the look's · every line at 1.625 of its size · her
+                  name line follows Petal's size · the whisper in the field's face and size · both inks true white
   this device     💗 vibes shows this device's sizes first (field · Petal · me), each with its live sample line · one
                   tap a step, the page follows at once · the other device one tap away: its sizes saved, never worn here
   her field       its own face (any in the list, or the look's) and weight, inside that face's range · Petal's replies
@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from check import Skip, Suite  # noqa: E402
+from looks import FIRST, KEPT as SIZES, kept  # noqa: E402
 from page import call, model_knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · her sizes (vibes-b)')
@@ -31,7 +32,6 @@ HEART = '[data-petal-heart]'
 WHITE = 'rgb(255, 255, 255)'
 REPLIES = "document.querySelectorAll('[data-petal-say]').length"
 DONE = "(n => [...document.querySelectorAll('button[aria-label=\"Good Response\"]')].length >= n)"
-SIZES = {'desktop': {'field': 18, 'say': 15, 'her': 15}, 'phone': {'field': 20, 'say': 16, 'her': 16}}
 OTHER = {'desktop': SIZES['phone'], 'phone': SIZES['desktop']}
 DEV = {'desktop': 'pc', 'phone': 'phone'}
 LONG = ' '.join(f'line {i} of a long whisper that Petal writes in an important moment, every word of it hers.'
@@ -114,25 +114,26 @@ async def sizes_on_first_boot(p):
     await fresh(p, petalVibes=None)
     await reply(p, '[[rich]] her sizes', 1)
     k = await p.js(SEEN)
-    z = SIZES[p.device]
+    z = FIRST[p.device]
     assert (k['field']['fontSize'], k['field']['lineHeight'], k['field']['fontWeight']) == (px(z['field']), px(z['field'] * 1.625), '400'), \
         f"her field at {z['field']}: {k['field']}"
-    assert face(k['field']['fontFamily']) == 'Josefin Sans' and k['field']['color'] == WHITE, f"her field in the look's face, true white: {k['field']}"
+    assert face(k['field']['fontFamily']) == 'Petal Josefin' and k['field']['color'] == WHITE, f"her field in the look's face, true white: {k['field']}"
     assert (k['say']['fontSize'], k['say']['lineHeight']) == (px(z['say']), px(z['say'] * 1.625)), f"Petal's replies at {z['say']}: {k['say']}"
     assert abs(float(k['name']['fontSize'].rstrip('px')) - z['say'] * 29 / 30) < 0.01, f"her name line follows: {k['name']}"
     assert (k['her']['fontSize'], k['her']['lineHeight'], k['her']['fontWeight']) == (px(z['her']), px(z['her'] * 1.625), '400'), \
         f"her bubbles at {z['her']}: {k['her']}"
     assert k['say']['color'] == WHITE and k['her']['color'] == WHITE, f"both inks true white: {k['say']['color']} {k['her']['color']}"
-    assert face(k['her']['fontFamily']) == 'Josefin Sans', f"her bubbles in the look's face: {k['her']}"
+    assert face(k['her']['fontFamily']) == 'Petal Josefin' and face(k['say']['fontFamily']) == 'Inter', \
+        f"her messages in the look's face, Petal's words in Inter: {k['her']} · {k['say']}"
     if k['whisper']:
-        assert k['whisper']['fontSize'] == px(z['field']) and face(k['whisper']['fontFamily']) == 'Josefin Sans', \
+        assert k['whisper']['fontSize'] == px(z['field']) and face(k['whisper']['fontFamily']) == 'Petal Josefin', \
             f"the whisper in the field's face and size: {k['whisper']}"
     return f"field {z['field']} · Petal {z['say']} (name {k['name']['fontSize']}) · hers {z['her']} · lines ×1.625"
 
 
 # ── 💗 vibes: this device's sizes first, the other one tap away ──
 async def this_device_first(p):
-    await fresh(p, petalVibes=None)
+    await fresh(p, petalVibes=kept())
     await reply(p, '[[single]] a size of hers', 1)
     z, o, d = SIZES[p.device], OTHER[p.device], DEV[p.device]
     await open_vibes(p)
@@ -172,7 +173,7 @@ async def this_device_first(p):
 
 # ── her field: its own face and weight ──
 async def field_own_face(p):
-    await fresh(p, petalVibes=None)
+    await fresh(p, petalVibes=kept())
     await reply(p, '[[single]] a face for her field', 1)
     await open_vibes(p)
     await tap(p, '[data-petal-field-font="Inter"]')
@@ -204,7 +205,7 @@ async def glass_at_24(p):
             'inks': {'say': '#ffffff', 'her': '#ffffff'}}
     model_knobs(whisper=LONG)
     try:
-        await fresh(p, petalVibes={'v': 2, 'on': 'petal', 'looks': [look]})
+        await fresh(p, petalVibes={'v': 2, 'pair': 1, 'on': 'petal', 'looks': [look]})
         await p.until("(() => { const g = window.petalHush && window.petalHush.glass ? window.petalHush.glass() : null; "
                       "return g && g.done === true && g.chars > 600 ? g : null; })()", 90, every=0.2, what='her long whisper in the glass')
         await p.p.wait_for_timeout(400)

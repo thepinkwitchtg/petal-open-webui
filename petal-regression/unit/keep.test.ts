@@ -180,3 +180,35 @@ describe('the chat bar as it was', () => {
 		expect(heart).not.toContain('{a.emoji}');
 	});
 });
+
+// 🧪 A-KEEP-b (dec 29, in A-SKIN) · she asked for the chat bar back, not the heart: its rows wear A-NOEMOJI's calm
+// pictures again, and the cherry is gone for good
+describe("the heart's rows", () => {
+	const heart = read('src/lib/components/chat/MessageInput/PetalHeart.svelte');
+	const markup = heart.slice(heart.lastIndexOf('</script>'), heart.indexOf('<style>'));
+
+	it('each wears an outline picture, or a quiet sign where a list has none of its own (·, ↻)', () => {
+		const icons = [...markup.matchAll(/<span class="phh-ico[^"]*" aria-hidden="true">(.*?)<\/span>/gs)].map((m) => m[1].trim());
+		expect(icons.length).toBeGreaterThanOrEqual(20);
+		for (const i of icons) expect(i, i).toMatch(/^(?:<PetalIcon name=(?:"\w+"|\{[^}]+\})[^>]*\/>|<PetalActIcon id=\{a\.id\} \/>|[·↻])$/);
+		for (const word of ['mode', 'pick', 'bare', 'voice', 'vibes', 'trail', 'stream', 'trip', 'vow', 'fusion', 'sleep', 'holds', 'pictures', 'mend', 'row'])
+			expect(icons.some((i) => i.includes(`name="${word}"`)), word).toBe(true);
+	});
+
+	it('its pins are pins, never 📌, and no filter, mode or stream brings an emoji of its own into the list', () => {
+		const pins = [...markup.matchAll(/<button type="button" class="phh-pin"[\s\S]*?<\/button>/g)].map((m) => m[0]);
+		expect(pins.length).toBeGreaterThanOrEqual(6);
+		for (const b of pins) expect(b).toContain('<PetalIcon name="pin"');
+		expect(markup).not.toMatch(/\{(?:f|m|p|trip|current|stream\??)\.emoji/);
+	});
+
+	it('no cherry anywhere in it, and only her 💗 is an emoji on the page', () => {
+		expect(markup).not.toContain('🍒');
+		expect(markup.replace(/<!--[\s\S]*?-->/g, '').match(/\p{Extended_Pictographic}/gu)).toEqual(['💗']);
+	});
+
+	it('what is on reads in true white, its picture in her pink (words stay white)', () => {
+		expect(heart).toMatch(/\.phh-go\[aria-pressed='true'\] \.phh-name \{\s*color: var\(--petal-white, #fff\);/);
+		expect(heart).toMatch(/\.phh-go\[aria-pressed='true'\] \.phh-ico \{\s*color: oklch\(0\.8 0\.14 var\(--p-h-accent, 352\)\);/);
+	});
+});

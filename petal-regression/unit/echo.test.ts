@@ -93,6 +93,26 @@ describe('🌀 the collapse guard', () => {
 			expect(r.v).toBe(R.RUNAWAY_V);
 		}
 	});
+	it('agrees with the rig’s twin on every shared case (A-SKIN: fixtures/runaway-cases.json, py/units_follow.py)', () => {
+		const doc = JSON.parse(readFileSync(new URL('../fixtures/runaway-cases.json', import.meta.url), 'utf8')) as {
+			v: number;
+			cases: { name: string; parts: (['x', string, number] | ['mix', number, number, string[], string])[]; chars: number; want: unknown }[];
+		};
+		const build = (parts: (typeof doc.cases)[number]['parts']) =>
+			parts
+				.map((p) => {
+					if (p[0] === 'x') return p[1].repeat(p[2]);
+					let x = p[2];
+					return Array.from({ length: p[1] }, () => p[3][(x = (x * 16807) % 2147483647) % p[3].length]).join(p[4]);
+				})
+				.join('');
+		expect(doc.v).toBe(R.RUNAWAY_V);
+		expect(doc.cases.length).toBeGreaterThanOrEqual(24);
+		for (const c of doc.cases) {
+			const text = build(c.parts);
+			expect([c.name, text.length, R.runaway(text)]).toEqual([c.name, c.chars, c.want]);
+		}
+	});
 	it('while it grows: reads every STEP new characters, keeps a verdict, reads an edit fresh', () => {
 		R.forgetRunaways();
 		const prose = PROSE.join(' ');

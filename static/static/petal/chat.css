@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · chat  ·  v0.12
+   🌸 petal · chat  ·  v0.13
    pinning the mockup's signature moves onto real elements.
    grows as we look at more of the interface together.
    v0.4 (A47) · her words arrive legible: the per-word fade is a
@@ -23,6 +23,8 @@
    v0.12 (A-VIBES-c) · hush's glass never follows a whisper down:
    it stays at the line's start (or where she put it), and the
    browser never shifts it on its own either (no scroll anchoring).
+   v0.13 (A-SKIN) · where she writes: the chat bar and the edit box
+   in the room's obsidian, a pink to iris tint, a hairline frame.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -383,48 +385,61 @@ html.petal[data-p-hush-tall] :is(#chat-input, [id^='chat-tab-input-']) p.is-edit
 	white-space: normal;
 }
 
-/* ── the bar's glass (A-BAR) ─────────────────────────────────
-   0.13.3 drew the input bar from the gray spine (dark: gray-500
-   at 5 % fill, gray-850 at 50 % border), so the tokens above
-   turned it into violet glass. 0.13.4 paints it with a literal
-   oklch(0.24 0 0) at 90 % that no lever reaches: a flat gray
-   block. the fork marks the container with data-petal-bar
-   ('temporary' in a temp chat), so this holds through rebases.
-   values are 0.13.3's own, through the same tokens.
+/* ── where she writes (A-BAR, A-SKIN) ────────────────────────
+   the chat bar, and the box a message is edited in. until A-SKIN
+   the bar kept 0.13.3's own grey glass, a fill and a border of
+   nothing (lily, dec 29: "like the old style survived there").
+   now: the room's obsidian, a faint tint across it from pink to
+   iris, and a hairline frame from porcelain to iris that wakes
+   when she comes near. the ground is solid, so nothing behind it
+   is blurred and nothing blends: her 3080 draws it once.
+   her words, the whisper and the controls keep their colours.
+   the fork marks the bar with data-petal-bar ('temporary' in a
+   temporary chat: a dashed frame, as upstream draws it), so this
+   holds through rebases. the tint and the frame are tokens here,
+   to turn in one place.
    ──────────────────────────────────────────────────────────── */
-html.petal [data-petal-bar] {
-	background-color: rgb(255 255 255 / 0.05);
-	border-color: color-mix(in oklab, var(--color-gray-100) 50%, transparent);
-	-webkit-backdrop-filter: blur(8px);
-	backdrop-filter: blur(8px);
+html.petal {
+	--bar-ground: oklch(0.155 calc(0.025 * var(--p-chroma)) var(--p-h-ground)); /* obsidian, a touch lit so it lifts off the room */
+	--bar-tint: linear-gradient(
+		100deg,
+		oklch(0.68 calc(0.2 * var(--p-chroma)) calc(var(--p-h-accent) - 20) / 0.055),
+		oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 38) / 0.06) 45%,
+		oklch(0.6 calc(0.17 * var(--p-chroma)) calc(var(--p-h-accent) - 48) / 0.12)
+	);
+}
+html.petal :is([data-petal-bar], [data-petal-edit]) {
+	border: 1px solid transparent;
+	background:
+		var(--bar-tint) padding-box,
+		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box,
+		var(--grad-hairline-rest) border-box;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	box-shadow: 0 14px 34px -20px #000;
+}
+html.petal :is([data-petal-bar], [data-petal-edit]):is(:hover, :focus-within) {
+	background:
+		var(--bar-tint) padding-box,
+		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box,
+		var(--grad-hairline-near) border-box;
+}
+html.petal :is([data-petal-bar], [data-petal-edit]):focus-within {
 	box-shadow:
-		0 10px 15px -3px rgb(0 0 0 / 0.1),
-		0 4px 6px -4px rgb(0 0 0 / 0.1);
-}
-html.petal [data-petal-bar]:hover {
-	border-color: var(--color-gray-200);
-}
-html.petal [data-petal-bar]:focus-within {
-	border-color: var(--color-gray-100);
-}
-html.petal.dark [data-petal-bar] {
-	background-color: color-mix(in oklab, var(--color-gray-500) 5%, transparent);
-	border-color: color-mix(in oklab, var(--color-gray-850) 50%, transparent);
-}
-html.petal.dark [data-petal-bar]:is(:hover, :focus-within) {
-	border-color: var(--color-gray-800);
+		0 14px 34px -20px #000,
+		0 0 30px -12px oklch(0.711 calc(0.214 * var(--p-chroma)) var(--p-h-accent) / 0.5);
 }
 html.petal [data-petal-bar='temporary'] {
-	border-color: var(--color-gray-100);
+	border: 1px dashed color-mix(in oklab, var(--candy-light) 40%, transparent);
+	background:
+		var(--bar-tint) padding-box,
+		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box;
 }
 html.petal [data-petal-bar='temporary']:is(:hover, :focus-within) {
-	border-color: var(--color-gray-200);
-}
-html.petal.dark [data-petal-bar='temporary'] {
-	border-color: var(--color-gray-800);
-}
-html.petal.dark [data-petal-bar='temporary']:is(:hover, :focus-within) {
-	border-color: var(--color-gray-700);
+	border-color: color-mix(in oklab, var(--candy-light) 72%, transparent);
+	background:
+		var(--bar-tint) padding-box,
+		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box;
 }
 
 /* ── her words as they arrive (A47) ─────────────────────────

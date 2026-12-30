@@ -1841,7 +1841,9 @@ async function speechClip(a: Ask, i: number, signal: AbortSignal): Promise<Clip 
 	const c = a.clips!;
 	const text = c.text(i);
 	const idx = c.idx ? c.idx(i) : (a.first ?? 0) + i;
-	const petal = a.kind === 'line' ? (a.petal ?? null) : a.message_id ? { message_id: a.message_id, idx } : null;
+	const known = a.kind === 'line' ? (a.petal ?? null) : a.message_id ? { message_id: a.message_id, idx } : null;
+	// ☁️ A-SKIN · the clip says whose chat it is: a cloud room's is known to the server even without its header (B-CLOUD)
+	const petal = known || a.chat_id ? { ...(known ?? {}), ...(a.chat_id ? { chat_id: a.chat_id } : {}) } : null;
 	const res = await fetch(`${AUDIO_API_BASE_URL}/speech`, {
 		method: 'POST',
 		headers: { ...petalAuth(a.token), 'Content-Type': 'application/json', ...cloudVoiceHeader() }, // ☁️ A-CLOUD

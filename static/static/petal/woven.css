@@ -1,0 +1,201 @@
+/* ═══════════════════════════════════════════════════════════
+   🌸 petal · woven  ·  v0.1 (A-SKIN, lily dec 30)
+
+   "You're not texting. You're woven."
+
+   no two boxes facing each other: one thread down the page. it
+   runs down the edge of her words, iris to candy, curls under
+   them toward Petal's side, and Petal's words pick it up and
+   carry it down to where she speaks next. no line ever closes
+   a box.
+
+   first drawn for claude.ai (her Stylus style), brought home in
+   her own tokens, so the two windows read as one.
+   nothing here moves: no animation, no blur, no blend layer, and
+   nothing is drawn again while the page rests.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── 1 · her words ──────────────────────────────────────────
+   no bubble: a strand down their edge, its curl underneath, and
+   a light pooled in the bend between them, gone before it
+   reaches Petal's side or the top ([data-petal-her],
+   UserMessage.svelte). room between her words and their strand.
+   ──────────────────────────────────────────────────────────── */
+html.petal [data-petal-her] {
+	--her-turn: 1.125rem; /* the bend where the strand becomes the curl */
+	position: relative;
+	padding: 0.5rem 1.125rem 0.5rem 1rem;
+	border-radius: 0 0 var(--her-turn) 0;
+	background-color: transparent;
+	background-image: radial-gradient(
+		ellipse 97% 128% at 100% 100%,
+		oklch(from var(--iris) l c calc(h - 2) / 0.27),
+		oklch(from var(--iris) l c calc(h - 2) / 0.19) 30%,
+		oklch(from var(--iris) l c calc(h - 2) / 0.085) 62%,
+		oklch(from var(--iris) l c calc(h - 2) / 0.02) 86%,
+		transparent 100%
+	);
+}
+/* the strand and its curl are one line: a ring, cut to its right and its foot, two gradients meeting in the bend */
+html.petal [data-petal-her]::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: 0 2px 1px 0;
+	border-radius: inherit;
+	pointer-events: none;
+	background:
+		linear-gradient(180deg, transparent, var(--iris) min(1.1rem, 45%), var(--candy)) 100% 0 / calc(var(--her-turn) + 2px) 100% no-repeat,
+		linear-gradient(270deg, var(--candy), color-mix(in oklab, var(--candy) 46%, transparent) 44%, transparent 86%) 0 100% / calc(100% - var(--her-turn)) 1px no-repeat;
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#000 0 0) content-box exclude,
+		linear-gradient(#000 0 0);
+}
+/* a chat seen through a small window (the search, the list's hover card) dresses every message in utilities this sheet
+   can't outrank. they read these variables, so her words answer there too, and what she wrote inside gets them back */
+html.petal [id^='chat-preview-'] [data-petal-her] {
+	--her-turn: 0.875rem;
+	--app-base-800: transparent;
+	--radius-2xl: 0 0 var(--her-turn) 0;
+}
+html.petal [id^='chat-preview-'] [data-petal-her] > * {
+	--app-base-800: initial;
+	--radius-2xl: 1rem;
+}
+
+/* ── 2 · Petal's words ──────────────────────────────────────
+   the same thread, in the margin. where her picture stands left
+   of the column it falls from her picture; where there is no
+   room (her phone, a pick, a split) it runs in the gutter. it
+   takes no place and no clicks.
+   while Petal writes ([data-petal-writing]) it is lit: a light
+   around it, still, never a pulse.
+   ──────────────────────────────────────────────────────────── */
+html.petal .message-listitem [data-petal-say] .chat-assistant {
+	position: relative;
+}
+html.petal .message-listitem [data-petal-say] .chat-assistant::before {
+	content: '';
+	position: absolute;
+	inset-block: 0.3rem 0.15rem;
+	inset-inline-start: calc(var(--thread-x, -0.75rem) - 7px);
+	width: 14px;
+	pointer-events: none;
+	background: linear-gradient(180deg, transparent, var(--iris) min(1.2rem, 50%), var(--candy)) 50% 0 / 2px 100% no-repeat;
+	opacity: 0.85;
+}
+html.petal .message-listitem [data-petal-say][data-petal-writing] .chat-assistant::before {
+	background:
+		linear-gradient(180deg, transparent, var(--iris) min(1.2rem, 50%), var(--candy)) 50% 0 / 2px 100% no-repeat,
+		linear-gradient(
+			90deg,
+			transparent,
+			color-mix(in oklab, var(--candy) 34%, transparent) 42%,
+			color-mix(in oklab, var(--candy) 34%, transparent) 58%,
+			transparent
+		);
+	/* its light has no hard edge: it rises out of nothing, and its foot stays open while there is more to come */
+	-webkit-mask: linear-gradient(180deg, transparent, #000 1.4rem, #000 calc(100% - 1rem), transparent);
+	mask: linear-gradient(180deg, transparent, #000 1.4rem, #000 calc(100% - 1rem), transparent);
+	opacity: 1;
+}
+/* and the little cursor that waits for her next word is candy, not grey */
+html.petal [data-petal-say] .animate-cursor-pulse {
+	background-color: var(--candy);
+}
+@container (min-width: 63rem) {
+	html.petal:not([data-petal-wide]) .message-listitem > [data-petal-say] {
+		--thread-x: calc(-1 * (var(--petal-pic-gap) + var(--petal-pic) / 2));
+	}
+}
+
+/* ── 3 · what helps the eye through a long reply ────────────
+   a rule between parts is one lit line. a plain quote wears the
+   strand on its edge (her display quotes keep their own look).
+   a table reads at her words' size, a lit head, soft even rows,
+   figures that line up. a list's dots are candy, its numbers are
+   words: they stay white, like every word here.
+   headings step up from the words they stand over, as on
+   claude.ai (upstream's are fixed sizes: over words set past
+   16 px, a small heading read smaller than its own text).
+   ──────────────────────────────────────────────────────────── */
+html.petal :is([data-petal-say], [data-petal-her]) .markdown-prose :is(h1, h2, h3, h4, h5, h6) {
+	margin-block: 0.9em 0.35em;
+	font-size: 1em;
+	line-height: 1.3;
+}
+html.petal :is([data-petal-say], [data-petal-her]) .markdown-prose :is(h1, h2, h3, h4, h5, h6):first-child {
+	margin-top: 0;
+}
+html.petal :is([data-petal-say], [data-petal-her]) .markdown-prose h1 {
+	font-size: 1.5em;
+}
+html.petal :is([data-petal-say], [data-petal-her]) .markdown-prose h2 {
+	font-size: 1.28em;
+}
+html.petal :is([data-petal-say], [data-petal-her]) .markdown-prose h3 {
+	font-size: 1.12em;
+}
+html.petal :is([data-petal-say], [data-petal-her]) .markdown-prose ul > li::marker,
+html.petal :is(#chat-input, [id^='chat-tab-input-']) ul > li::marker {
+	color: var(--candy); /* in her field too: a list reads the same before and after she sends it */
+}
+html.petal :is([data-petal-say], [data-petal-her]) .markdown-prose hr,
+html.petal [data-petal-her] hr {
+	height: 1px;
+	border: 0;
+	background: var(--grad-line);
+}
+html.petal :is([data-petal-say], [data-petal-her]) blockquote:not(.petal-quote, .petal-quote *) {
+	border-inline-start: 0;
+	padding-inline-start: 0.9rem;
+	background: var(--grad-strand) 0 0 / 2px 100% no-repeat;
+	font-size: 1em;
+	color: inherit;
+}
+/* a thought, opened, stays quieter than the reply it led to: a step smaller, in mist, on a plain line (upstream shows it
+   as a quote, inside its own fold) */
+html.petal [data-petal-say] [slot='content'] .markdown-prose {
+	--petal-say-ink: var(--mist);
+	font-size: calc(var(--petal-say-size) * 0.88) !important;
+}
+html.petal [data-petal-say] [slot='content'] .markdown-prose blockquote:not(.petal-quote, .petal-quote *) {
+	background-image: linear-gradient(var(--edge-lit), var(--edge-lit));
+}
+html.petal [data-petal-say] [slot='content'] .markdown-prose ul > li::marker {
+	color: var(--whisper);
+}
+html.petal [data-petal-say] .markdown-prose a:not([class*='citation'], .petal-quote *) {
+	text-decoration-color: var(--candy-deep);
+	text-underline-offset: 0.18em;
+}
+html.petal [data-petal-say] .markdown-prose table {
+	font-size: 0.94em;
+	font-variant-numeric: lining-nums tabular-nums;
+}
+html.petal [data-petal-say] .markdown-prose :is(thead, tbody tr) {
+	font-size: inherit;
+}
+html.petal [data-petal-say] .markdown-prose thead {
+	text-transform: none;
+	background: var(--tint-1);
+}
+html.petal [data-petal-say] .markdown-prose :is(th, td) {
+	line-height: 1.5;
+	color: var(--petal-say-ink);
+	border-color: var(--edge) !important;
+}
+html.petal [data-petal-say] .markdown-prose tbody tr:nth-child(even) > td {
+	background: color-mix(in oklab, var(--tint-1) 45%, transparent);
+}
+
+/* ── 4 · the open chat in the sidebar ───────────────────────
+   the same strand, on its tint: where she is, in the list too.
+   ──────────────────────────────────────────────────────────── */
+html.petal #sidebar-chat-item[class~='selected'] {
+	background: var(--grad-strand) 3px 50% / 2px 56% no-repeat, var(--tint-2);
+}

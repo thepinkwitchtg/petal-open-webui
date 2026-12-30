@@ -32,12 +32,9 @@ const KEEP: Allowance[] = [
 	{ file: 'src/lib/components/chat/MessageInput/PetalEarChip.svelte', texts: ['🎧', '🛰️'], why: LILY, what: 'the chat bar as it was: the ear and the trail' },
 	{
 		file: 'src/lib/components/chat/MessageInput/PetalHeart.svelte',
-		texts: [
-			'💗', '🌀', '📌', '🍒', '📌', '🤍', '🎧', '📌', '💅🏻', '🛰️', '📌', '🌊', '📌', '🔥', '🌕', '😴', '🖐️', '🖼️', '📌', '✂️',
-			'✂️', 'a quiet ✂️ by each mended reply’s name', '🎀', ' · 📌 ', '📖', '🎧', '⏹', '🌊 ', '🛰️ ', '⚠ '
-		],
+		texts: ['💗', '🌊 ', '🛰️ '],
 		why: LILY,
-		what: 'the chat bar as it was: her 💗 heart before her model’s name, and its sheet'
+		what: 'the chat bar as it was: her 💗 heart before her model’s name, and its hover words (A-SKIN: the rows inside are calm again)'
 	},
 	{ file: 'src/lib/components/chat/MessageInput/PetalPickArm.svelte', texts: ['🍒'], why: LILY, what: 'the chat bar as it was: the pick-arm' },
 	{

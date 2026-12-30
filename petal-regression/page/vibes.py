@@ -1,9 +1,9 @@
 """🧪 page · her look, Petal's own (A-VIBES · lily dec 24), desktop and phone, under her 🌸 skin
 
-  first boot      nothing saved: the first look is the skin's own · her sidebar titles at 13 px in true white · Petal's
-                  reply in true white, in Josefin Sans (normal 300 · bold 700, her name line too · code still mono) ·
-                  her field in the look's face at her sent bubbles' size, line and weight (the same tokens), her typing
-                  in true white · the whisper in white at 0.7
+  first boot      nothing saved: the first look is the skin's own · her sidebar titles at 13 px in true white · the
+                  pairing (A-SKIN): Petal's reply in true white, in Inter (400 · bold 700, her name line too · code
+                  still mono), her field and her messages in Petal Josefin, her typing in true white · the whisper in
+                  white at 0.7
   every message   her picture at 32, round, on every reply, the older ones too (painted, never clipped)
   aligned         her first letter right above where her typing starts in the field: 1366 · 1100 (her picture in the
                   margin) · 900 · 760 (tucked on her name line) · the phone (tucked) · a chat that scrolls · nothing
@@ -27,10 +27,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from check import Skip, Suite  # noqa: E402
+from looks import FIRST as SIZES, kept  # noqa: E402
 from page import B, STATE, call, knobs, model_knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · her look (vibes)')
-SIZES = {'desktop': {'field': 18, 'say': 15, 'her': 15}, 'phone': {'field': 20, 'say': 16, 'her': 16}}  # A-VIBES-b defaults
 HEART = '[data-petal-heart]'
 WHITE = 'rgb(255, 255, 255)'
 CID = "(location.pathname.match(/\\/c\\/([^/]+)/) || [])[1] || null"
@@ -56,10 +56,9 @@ LOOK = r"""(() => {
     name: cs(last && last.querySelector('[data-petal-name-line] #response-message-model-name'), 'fontFamily', 'fontWeight'),
     field: cs(document.querySelector('#chat-input'), 'fontFamily', 'fontSize', 'lineHeight', 'fontWeight', 'color'),
     fieldP: cs(document.querySelector('#chat-input p'), 'fontSize', 'lineHeight', 'fontWeight'),
-    bubble: cs(document.querySelector('.chat-user .markdown-prose p'), 'fontSize', 'lineHeight', 'fontWeight'),
+    bubble: cs(document.querySelector('.chat-user .markdown-prose p'), 'fontSize', 'lineHeight', 'fontWeight', 'fontFamily'),
     whisper: before ? { color: before.color, opacity: before.opacity } : null,
     title: cs(document.querySelector('#sidebar-chat-item div[dir="auto"]'), 'fontSize', 'color'),
-    josefin: document.fonts.check('300 16px "Josefin Sans"'),
     pic: (() => { const i = last && last.querySelector('.assistant-message-profile-image'); if (!i) return null;
       const b = i.getBoundingClientRect(); return { w: b.width, h: b.height, r: getComputedStyle(i).borderRadius }; })()
   };
@@ -148,21 +147,22 @@ async def first_boot(p):
     await fresh(p, petalVibes=None)
     await reply(p, '[[rich]] her look', 1)
     await reply(p, '[[tilde]] her code', 2)  # an inline `code` in her reply: still mono
-    await p.until('document.fonts.check(\'300 16px "Josefin Sans"\')', 20, what='Josefin Sans, loaded from the fork')
+    await p.until("[...document.fonts].some((f) => f.family.replace(/[\"']/g, '') === 'Petal Josefin' && f.status === 'loaded')", 20,
+                  what='Petal Josefin, loaded from the fork')
     k = await p.js(LOOK)
     assert k['prose']['color'] == WHITE and k['p']['color'] == WHITE, f"her reply in true white: {k['prose']} {k['p']}"
-    assert face(k['p']['fontFamily']) == 'Josefin Sans', f"her face: {k['p']['fontFamily']}"
-    assert k['p']['fontWeight'] == '300', f"thin normal: {k['p']}"
+    assert face(k['p']['fontFamily']) == 'Inter' and k['p']['fontWeight'] == '400', f"Petal's words in Inter at 400: {k['p']}"
     assert mono(k['code']['fontFamily']), f"code keeps its mono: {k['code']}"
-    assert face(k['name']['fontFamily']) == 'Josefin Sans' and k['name']['fontWeight'] == '300', f"her name line: {k['name']}"
+    assert face(k['name']['fontFamily']) == 'Inter' and k['name']['fontWeight'] == '400', f"her name line: {k['name']}"
     f, fp, bub = k['field'], k['fieldP'], k['bubble']
-    assert face(f['fontFamily']) == 'Josefin Sans' and f['color'] == WHITE, f'her field: {f}'
-    # A-VIBES-b · her field and her bubbles each their own size now, this device's (a computer 18 · 15, a phone 20 · 16)
+    assert face(f['fontFamily']) == 'Petal Josefin' and f['color'] == WHITE, f'her field: {f}'
+    assert face(bub['fontFamily']) == 'Petal Josefin', f'her messages in the same face as her typing: {bub}'
+    # A-VIBES-b · her field and her messages each their own size, this device's (a computer 18 · 17, a phone 20 · 17)
     want_field, want_her = SIZES[p.device]['field'], SIZES[p.device]['her']
     assert (fp['fontSize'], fp['lineHeight'], fp['fontWeight']) == (f'{want_field}px', f'{want_field * 1.625:g}px', '400'), \
         f'her field at this device\'s size: {fp}'
     assert (bub['fontSize'], bub['lineHeight'], bub['fontWeight']) == (f'{want_her}px', f'{want_her * 1.625:g}px', '400'), \
-        f'her bubbles at this device\'s size: {bub}'
+        f'her messages at this device\'s size: {bub}'
     assert k['whisper'] == {'color': WHITE, 'opacity': '0.7'}, f"the whisper in white at 0.7: {k['whisper']}"
     assert k['pic']['w'] == 32 and k['pic']['h'] == 32 and float(k['pic']['r'].rstrip('px')) >= 16, f"her picture: {k['pic']}"
     if p.device == 'desktop':
@@ -172,8 +172,8 @@ async def first_boot(p):
         const e = document.querySelector('[data-petal-say] .markdown-prose em');
         return { strong: s && getComputedStyle(s).fontWeight, scolor: s && getComputedStyle(s).color,
                  em: e && getComputedStyle(e).fontWeight }; })()""")
-    assert first == {'strong': '700', 'scolor': WHITE, 'em': '300'}, f'strong bold, italics thin: {first}'
-    return f"Josefin {k['p']['fontWeight']}/{first['strong']} · field {fp['fontSize']}/{fp['lineHeight']}/{fp['fontWeight']} · whisper {k['whisper']['opacity']}"
+    assert first == {'strong': '700', 'scolor': WHITE, 'em': '400'}, f'strong bold, italics at her normal: {first}'
+    return f"Petal Inter {k['p']['fontWeight']}/{first['strong']} · hers Petal Josefin {bub['fontSize']} · field {fp['fontSize']}/{fp['lineHeight']}/{fp['fontWeight']} · whisper {k['whisper']['opacity']}"
 
 
 # ── her picture on every message ──
@@ -250,12 +250,12 @@ async def aligned_at_widths(p):
 
 # ── vibes in the heart ──
 async def vibes_steppers_and_looks(p):
-    await fresh(p, petalVibes=None)
+    await fresh(p, petalVibes=kept())  # a look every part of hers follows
     await reply(p, '[[single]] a look of hers', 1)
     cid = await p.until(CID, 30, what='the chat id')
     await open_vibes(p)
     assert await p.js("document.querySelector('[data-petal-step-up=bold]').disabled"), 'bold stops at Josefin’s top (700)'
-    assert await value(p, 'normal') == '300' and await value(p, 'bold') == '700', 'the first look: 300/700'
+    assert await value(p, 'normal') == '300' and await value(p, 'bold') == '700', 'her look: 300/700'
     for _ in range(4):
         await tap(p, '[data-petal-step-down=normal]')
     assert await value(p, 'normal') == '100', f"normal down to the face's floor: {await value(p, 'normal')}"
@@ -382,7 +382,7 @@ async def glass_in_her_look(p):
                      glassH: e.getBoundingClientRect().height, frame: parseFloat(fc.paddingTop) + parseFloat(fc.paddingBottom) +
                        parseFloat(fc.borderTopWidth) + parseFloat(fc.borderBottomWidth) }; })()""")
         size = SIZES[p.device]['field']
-        assert face(g['family']) == 'Josefin Sans' and (g['size'], g['line'], g['weight']) == (f'{size}px', f'{size * 1.625:g}px', '400'), \
+        assert face(g['family']) == 'Petal Josefin' and (g['size'], g['line'], g['weight']) == (f'{size}px', f'{size * 1.625:g}px', '400'), \
             f'the glass wears her field\'s face, size, line and weight: {g}'
         assert g['color'] == WHITE and g['opacity'] == '0.7', f'the whisper in white at 0.7: {g}'
         assert g['lh'] == size * 1.625 and abs(g['max'] - math.ceil(g['rows'] * g['lh'])) <= 1, f'its rows from the field\'s new line: {g}'

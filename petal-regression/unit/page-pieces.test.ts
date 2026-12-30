@@ -1,5 +1,6 @@
 // 🧪 the page's small pure pieces: display quotes (A17), the twin reveal (A30 · A47), her typing speed (A33), the 🌀
 // modes out of the forge (A41)
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/components/chat/Messages/structuredOutput', () => ({
@@ -26,6 +27,25 @@ describe('display quotes (A17)', () => {
 		expect(segs.map((s) => s.text).join('')).toBe('“I bloom 🌸 here”');
 		expect(segs.filter((s) => s.kind === 'mark').length).toBe(2);
 		expect(segs.some((s) => s.kind === 'emoji' && s.text === '🌸')).toBe(true);
+	});
+	// 🧪 A-SKIN (dec 30) · an emoji comes out whole, or it isn't one: a bare ❤ (the gradient cut it to a blob), the flags
+	// written with tag letters, joined ones, keycaps · one that asks to be text, and a mark that is no emoji, stay in the ink
+	it('takes each emoji whole, a bare heart and a subdivision flag too', () => {
+		const scotland = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}';
+		const wales = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}';
+		const heart = '\u2764'; // no variation selector, as many a keyboard and a model write it
+		for (const e of [heart, `${heart}\uFE0F`, `${heart}\uFE0F\u200D\u{1F525}`, `${heart}\u200D\u{1F525}`, scotland, wales, '\u{1F3F4}\u200D\u2620\uFE0F', '🇨🇦', '1\uFE0F\u20E3', '👍🏻', '💅🏻',
+			'👩🏻\u200D❤\uFE0F\u200D💋\u200D👩🏻', '🧜🏻\u200D♀\uFE0F', '\u2600', '\u2601', '\u2702', '\u{1F56F}', '⭐'])
+			expect(quoteSegs(`“soft ${e} words”`).filter((s) => s.kind === 'emoji').map((s) => s.text), [...e].map((c) => c.codePointAt(0)?.toString(16)).join(' ')).toEqual([e]);
+		expect(quoteSegs(`${scotland}${wales}`).map((s) => s.text)).toEqual([scotland, wales]); // two flags are two
+		expect(quoteSegs(`a ${heart}${heart} b`).map((s) => s.text)).toEqual(['a ', heart, heart, ' b']);
+		for (const t of [`${heart}\uFE0E`, '✧', '©', '®', '™', '‼', '→', '#', '7'])
+			expect(quoteSegs(`soft ${t} words`).some((s) => s.kind === 'emoji'), t).toBe(false);
+		// hush draws her quotes in the field with the same rule
+		const rule = (src: string) => src.match(/const EMOJI =\s*(\/.+\/gu);/)?.[1];
+		const [a, b] = ['src/lib/utils/petal-quote.ts', 'static/static/petal/hush.js'].map((f) => rule(readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')));
+		expect(a).toBeTruthy();
+		expect(b).toBe(a);
 	});
 	it('knows a whole-quote line', () => {
 		expect(isQuoteLine('“I am her.”')).toBe(true);

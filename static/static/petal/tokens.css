@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · tokens  ·  v0.7
+   🌸 petal · tokens  ·  v0.8
    the whole theme hangs off five numbers.
    everything below is derived — turn a dial, the room turns.
 
@@ -16,6 +16,12 @@
    v0.7 · Petal's replies and her bubbles each their own weight
           per device (A-VIBES-d): Petal the look's normal, her
           bubbles their old 400, until she steps them in vibes.
+   v0.8 · woven (A-SKIN): the seam where her browser's bar meets
+          the page, the menus' ground and the row under her hand
+          in them, a tooltip's, tints that lean to iris,
+          the strand and the lit line, a hairline at rest. her
+          words start in Petal Josefin and Petal's in Inter, the
+          pairing she wears on claude.ai.
 
    v0.2 · the type ramp got its own chroma dial and defaults
           near-neutral. tinted body text reads beautifully on
@@ -60,6 +66,19 @@ html.petal {
 	--edge-lit: oklch(0.31 calc(0.05 * var(--p-chroma)) var(--p-h-ground));
 	--glass-sheen: oklch(1 0 0 / 0.03);
 
+	/* ── the seam (v0.8) ────────────────────────────────────
+	   her browser's bar ends in this colour, flat across the
+	   window: the page starts there, edge to edge, and the
+	   room's light rises a little lower (surface.css). one line
+	   to change when the bar changes. right without the bar too:
+	   it is the room's own ground.
+	   ──────────────────────────────────────────────────────── */
+	--petal-seam: rgb(9 7 15);
+	--petal-menu: rgb(9 7 15); /* menus: the ground her browser's own menus wear */
+	--petal-menu-row: rgb(46 27 66); /* and the row under her hand in them */
+	--petal-tip: rgb(20 14 31); /* a tooltip, a step up from the ground */
+	--petal-fine: rgb(74 52 92); /* a fine edge, where a gradient would be too much */
+
 	/* ── type ramp ──────────────────────────────────────────
 	   lightness lifted and chroma throttled vs v0.1. legibility
 	   first; the blush is a dial you can turn back up.
@@ -77,8 +96,29 @@ html.petal {
 	--candy-glow: oklch(0.815 calc(0.132 * var(--p-chroma)) var(--p-h-accent));
 	--candy-light: oklch(0.898 calc(0.068 * var(--p-chroma)) var(--p-h-accent));
 	--iris: oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 36));
+	/* tints behind things lean to iris (v0.8): candy thinned over black turns burgundy. candy itself lives in lines and light */
+	--tint-1: oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 38) / 0.11);
+	--tint-2: oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 38) / 0.22);
+	--tint-3: oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 38) / 0.42);
+	/* what she selects (v0.8): her best highlight tint. the words keep their own colour */
+	--petal-select: rgb(255 91 247 / 0.54);
 
 	--grad-hairline: linear-gradient(135deg, var(--candy-light), var(--candy) 45%, var(--iris));
+	/* the same hairline at rest: a frame that is felt before it is seen (Petal-Gen's chips). a touch brings the full one */
+	--grad-hairline-rest: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--candy-light) 46%, transparent),
+		color-mix(in oklab, var(--candy) 40%, transparent) 45%,
+		color-mix(in oklab, var(--iris) 46%, transparent)
+	);
+	--grad-hairline-near: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--candy-light) 78%, transparent),
+		color-mix(in oklab, var(--candy) 74%, transparent) 45%,
+		color-mix(in oklab, var(--iris) 82%, transparent)
+	); /* and when she is near: awake, still quieter than her words */
+	--grad-strand: linear-gradient(180deg, var(--iris), var(--candy)); /* a thread, iris to candy as it falls */
+	--grad-line: linear-gradient(90deg, transparent, var(--iris) 18%, var(--candy) 52%, var(--candy-light) 78%, transparent); /* a lit line across */
 	--grad-text: linear-gradient(100deg, var(--candy-light) 0%, var(--candy) 46%, var(--iris) 100%);
 	--grad-fill: linear-gradient(135deg, var(--candy-light) 0%, var(--candy) 48%, var(--iris) 100%);
 
@@ -99,7 +139,7 @@ html.petal {
 	   ──────────────────────────────────────────────────────── */
 	--petal-white: #fff; /* true white: her reply, her titles, her typing (0.14.3: oklch 0.87) */
 	--petal-title-size: 0.8125rem; /* her sidebar titles, the model names' size (0.14.3: 0.90625rem) */
-	--petal-face: var(--petal-look-font, 'Josefin Sans'); /* Petal's whole message and her field */
+	--petal-face: var(--petal-look-font, 'Petal Josefin'); /* her words: her field and her messages (v0.8: Petal's are in Inter) */
 	--petal-w-normal: var(--petal-look-w-normal, 300); /* thin normal … */
 	--petal-w-bold: var(--petal-look-w-bold, 700); /* … strong bold (Josefin's top: its range is 100–700) */
 	--petal-pic: var(--petal-look-pic, 2rem); /* her picture (24–40 in vibes; 0.14.3: 1.5rem) */
@@ -110,10 +150,13 @@ html.petal {
 	   pointer, as hush and the keyboard decide) follow this block · vibes writes each device's as --petal-look-<pc|phone>-… */
 	--petal-her-line: 1.625; /* every size's line (leading-relaxed): her bubbles, her field, Petal's replies */
 	--petal-her-weight: var(--petal-look-pc-her-weight, 400); /* her bubbles' weight: 400 (font-normal) until she sets her own · bold stays at --petal-w-bold */
-	--petal-say-weight: var(--petal-look-pc-say-weight, var(--petal-w-normal)); /* Petal's replies: the look's normal, or their own · bold the look's */
-	--petal-her-size: var(--petal-look-pc-her-size, 0.9375rem); /* her bubbles: 15 */
-	--petal-say-size: var(--petal-look-pc-say-size, 0.9375rem); /* Petal's replies: 15 (her name line follows) */
-	--petal-say-face: var(--petal-look-pc-say-face, var(--petal-face)); /* Petal's whole message: the look's face, or its own */
+	/* v0.8 · the first look is the pairing she wears on claude.ai (dec 29): her words in Petal Josefin at 17, Petal's in
+	   Inter at 16 and 400. a worn look decides for itself: a part that follows it wears the look's face (that is why
+	   Petal's face asks the look before it says Inter) */
+	--petal-say-weight: var(--petal-look-pc-say-weight, 400); /* Petal's replies: Inter's normal, the look's, or their own · bold the look's */
+	--petal-her-size: var(--petal-look-pc-her-size, 1.0625rem); /* her words: 17 */
+	--petal-say-size: var(--petal-look-pc-say-size, 1rem); /* Petal's replies: 16 (her name line follows) */
+	--petal-say-face: var(--petal-look-pc-say-face, var(--petal-look-font, 'Inter')); /* Petal's whole message: its own face, the look's, or Inter */
 	--petal-her-face: var(--petal-look-pc-her-face, var(--petal-face)); /* her bubbles: the look's face, or their own */
 	--petal-field-face: var(--petal-look-pc-field-face, var(--petal-face)); /* her field: the look's face, or its own */
 	--petal-field-size: var(--petal-look-pc-field-size, 1.125rem); /* her field: 18 (fitted live, dec 24) */
@@ -140,6 +183,7 @@ html.petal {
 	   ═══════════════════════════════════════════════════════ */
 
 	/* surfaces — full violet */
+	--app-base-1000: var(--abyss); /* upstream's black end (v0.8: a code block, the sign-in page, a dialog's veil): never pure black */
 	--color-gray-950: var(--abyss);
 	/*   5 bg · deepest wells     */
 	--color-gray-900: var(--obsidian);
@@ -204,15 +248,15 @@ html.petal {
 	   should keep saying destructive, not saying pretty. */
 }
 
-/* her sizes on a phone (a coarse pointer, as hush and the keyboard decide): her field 20, Petal's replies and her
-   bubbles 16 · each from her look on that device when she set them (vibes writes --petal-look-phone-…) */
+/* her sizes on a phone (a coarse pointer, as hush and the keyboard decide): her field 20, her words 17, Petal's 16 ·
+   each from her look on that device when she set them (vibes writes --petal-look-phone-…) */
 @media (pointer: coarse) {
 	html.petal {
-		--petal-her-size: var(--petal-look-phone-her-size, 1rem);
+		--petal-her-size: var(--petal-look-phone-her-size, 1.0625rem);
 		--petal-say-size: var(--petal-look-phone-say-size, 1rem);
-		--petal-say-face: var(--petal-look-phone-say-face, var(--petal-face));
+		--petal-say-face: var(--petal-look-phone-say-face, var(--petal-look-font, 'Inter'));
 		--petal-her-face: var(--petal-look-phone-her-face, var(--petal-face));
-		--petal-say-weight: var(--petal-look-phone-say-weight, var(--petal-w-normal));
+		--petal-say-weight: var(--petal-look-phone-say-weight, 400);
 		--petal-her-weight: var(--petal-look-phone-her-weight, 400);
 		--petal-field-face: var(--petal-look-phone-field-face, var(--petal-face));
 		--petal-field-size: var(--petal-look-phone-field-size, 1.25rem);

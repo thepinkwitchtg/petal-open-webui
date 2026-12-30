@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from check import Skip, Suite  # noqa: E402
+from looks import kept  # noqa: E402
 from page import call, model_knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · a weight for each voice (vibes-d)')
@@ -131,7 +132,7 @@ async def still(p, sel: str, secs: float = 2.0) -> dict:
 
 
 # ── a look saved before weights existed reads whole, today's look unchanged ──
-BEFORE = {'v': 2, 'on': 'b', 'looks': [
+BEFORE = {'v': 2, 'pair': 1, 'on': 'b', 'looks': [  # the pairing met (vibes_pair.py holds that one)
     {'id': 'b', 'name': 'before', 'font': 'Josefin Sans', 'normal': 300, 'bold': 700, 'pic': 32,
      'whisper': {'ink': '#ffffff', 'strength': 0.7}, 'voice': None,
      'sizes': {'pc': {'field': {'font': None, 'size': 18, 'weight': 400}, 'say': {'font': None, 'size': 15}, 'her': {'font': None, 'size': 15}},
@@ -178,10 +179,10 @@ async def each_part_here_and_there(p):
     d = DEV[p.device]
     od = 'phone' if d == 'pc' else 'pc'
     try:
-        await fresh(p, petalVibes=None)
+        await fresh(p, petalVibes=kept())
         await reply(p, '[[rich]] her **held** words', 1)
-        k = await weights(p, lambda k: k['say'] == '300', 'first boot')
-        assert (k['say'], k['her']) == ('300', '400'), f"first boot, as today: {k}"
+        k = await weights(p, lambda k: k['say'] == '300', 'her look worn')
+        assert (k['say'], k['her']) == ('300', '400'), f"her look, each part where it starts: {k}"
         await open_vibes(p)
         assert (await value(p, 'say-weight'), await value(p, 'her-weight')) == ('300', '400')
         # Petal: a step from the look's gives her own 350, at once, her name line too · hers untouched
@@ -225,7 +226,7 @@ async def each_part_here_and_there(p):
 # ── the look's normal moves every part that follows it ──
 async def follows_the_look(p):
     try:
-        await fresh(p, petalVibes=None)
+        await fresh(p, petalVibes=kept())
         await reply(p, '[[rich]] her **held** words', 1)
         await open_vibes(p)
         # hers back to the look's (300), Petal her own 400
@@ -259,7 +260,7 @@ async def clamped(p):
     if p.device == 'phone':
         raise Skip('the range law is the same on every device (desktop holds it; the phone taps the same steppers)')
     try:
-        await fresh(p, petalVibes=None)
+        await fresh(p, petalVibes=kept())
         await reply(p, '[[single]] her weights at their edges', 1)
         await open_vibes(p)
         for _ in range(12):

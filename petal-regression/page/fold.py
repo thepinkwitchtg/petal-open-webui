@@ -1,11 +1,15 @@
 """🧪 page · her long messages fold (A-VIBES-d · lily dec 25: in creative chats she pastes a lot, and a long paste took
 the whole screen every time she scrolled past it), desktop and phone, under her 🌸 skin
 
-  a long paste     sent from her field: past 8 lines it shows its first 3 with a soft fade and one "expand" · a short
-                   one shows whole · Petal's replies never fold, however long · copy gives the whole text
-  expand · fold    one tap opens it whole, one more folds it again · each message remembers for the session (a page
+  a long paste     sent from her field: past 8 lines it shows its first 3 and a fourth dissolving in a gradient (never
+                   cut), with one small word, "unfold" · a short one shows whole · Petal's replies never fold, however
+                   long · copy gives the whole text
+  its word         a word, not a button (A-SKIN, dec 29): no ground, no frame, as wide as its letters, a step quieter
+                   than her words · its unseen reach still takes a thumb (44 px on the phone), and never her words'
+  unfold · fold    one tap opens it whole, one more folds it again · each message remembers for the session (a page
                    loaded again keeps the open one open, the other still folded) · nothing moves or redraws at rest
-  edit opens it    her edit holds the whole text · cancelled, the message stays open · sent, the edited one opens
+  edit, then send  her edit holds the whole text · cancelled, the message stays open · sent, it folds again: the one
+                   she sent and the one she edited (A-SKIN, dec 29), and it stays folded when Petal's reply lands
   a jump opens it  from search (?message=) and the diary (#id): the long message is open where she lands
   this chat's ⋯    "fold my long messages here": off shows it whole · on folds it though the heart says off · as the
                    heart says follows the heart again · saved for this chat alone
@@ -62,7 +66,7 @@ async def open_chat(p, cid: str, mid: str, query: str = '') -> None:
 
 
 async def state(p, mid: str) -> dict:
-    """her message as she sees it: folded/open/none, its text box against 3 lines, the button"""
+    """her message as she sees it: folded/open/none, its text box in lines, its small word"""
     return await p.js(f"""(() => {{ const m = document.querySelector('#message-{mid}'); if (!m) return null;
         const bubble = m.querySelector('[data-petal-fold]'); const text = m.querySelector('.chat-user .markdown-prose');
         const b = m.querySelector('[data-petal-fold-toggle]'); const c = text ? getComputedStyle(text) : null;
@@ -112,9 +116,24 @@ async def still(p, sel: str, secs: float = 1.5) -> dict:
 
 
 def folded_ok(k: dict, what: str) -> None:
-    assert k['fold'] == 'folded' and abs(k['rows'] - 3) < 0.05, f'{what}: its first 3 lines: {k}'
-    assert 'gradient' in k['mask'], f'{what}: a soft fade: {k["mask"]}'
-    assert k['button'] and 'expand' in k['button'] and k['expanded'] == 'false', f'{what}: one expand: {k}'
+    assert k['fold'] == 'folded' and abs(k['rows'] - 4) < 0.05, f'{what}: its first 3 lines and a fourth dissolving: {k}'
+    assert k['mask'].count('rgba(0, 0, 0') >= 4 and 'gradient' in k['mask'], f'{what}: an eased fade, gone before the edge: {k["mask"]}'
+    assert k['button'] == 'unfold' and k['expanded'] == 'false', f'{what}: one small word: {k}'
+
+
+async def its_word(p, mid: str) -> dict:
+    """the small word: its look (nothing of a button), its reach (what a finger may land on, asked of the page itself)"""
+    return await p.js(f"""(() => {{ const b = document.querySelector('#message-{mid} [data-petal-fold-toggle]'); if (!b) return null;
+        b.scrollIntoView({{block: 'center'}});
+        const c = getComputedStyle(b), r = b.getBoundingClientRect(), her = b.closest('[data-petal-fold]');
+        const words = getComputedStyle(her.querySelector('.markdown-prose p, .markdown-prose, [data-petal-her-words]'));
+        const hit = (x, y) => {{ const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); }};
+        const cx = r.x + r.width / 2, cy = r.y + r.height / 2; let up = 0, down = 0, left = 0, right = 0;
+        while (up < 60 && hit(cx, cy - up - 1)) up++; while (down < 60 && hit(cx, cy + down + 1)) down++;
+        while (left < 90 && hit(cx - left - 1, cy)) left++; while (right < 90 && hit(cx + right + 1, cy)) right++;
+        return {{ ground: c.backgroundColor + ' ' + c.backgroundImage, border: c.borderTopWidth, shadow: c.boxShadow,
+          size: parseFloat(c.fontSize), hers: parseFloat(words.fontSize), wide: r.width, bubble: her.getBoundingClientRect().width,
+          reach: [left + right + 1, up + down + 1] }}; }})()""")
 
 
 # ── a long paste folds, a short one doesn't, Petal's replies never ──
@@ -134,6 +153,11 @@ async def a_long_paste_folds(p):
     k = await until_state(p, mid, 'folded', 'her long paste, folded')
     folded_ok(k, 'her paste')
     assert 'line 14 of her paste' in k['words'], 'the whole text is in the page, only folded out of sight'
+    w = await its_word(p, mid)
+    assert w['ground'] == 'rgba(0, 0, 0, 0) none' and w['border'] == '0px' and w['shadow'] == 'none', f'a word, not a button: {w}'
+    assert w['wide'] < 60 and w['wide'] < w['bubble'] / 3 and w['size'] <= w['hers'] - 3, f'as wide as its letters, smaller than hers: {w}'
+    if p.device == 'phone':
+        assert w['reach'][0] >= 44 and w['reach'][1] >= 40, f"a thumb's reach, unseen: {w}"
     await p.until("[...document.querySelectorAll('button[aria-label=\"Good Response\"]')].length >= 1", 90, what="Petal's reply")
     # copy: the whole text
     await p.js(f"document.querySelector('#message-{mid} button[aria-label=\"Copy\"]').click()")
@@ -153,10 +177,11 @@ async def a_long_paste_folds(p):
     await p.until(f"!!document.querySelector('#message-{ids[1]}[data-petal-say] .markdown-prose')", 30, what="Petal's long reply")
     assert await p.js(f"!document.querySelector('#message-{ids[1]} [data-petal-fold], #message-{ids[1]} [data-petal-fold-toggle]')"), \
         "Petal's reply never folds"
-    return f"14-line paste folded to 3 rows (fade, expand) · copy whole ({len(copied)} chars) · short whole · Petal's 30 lines whole"
+    return (f"14-line paste: 3 rows and a fourth dissolving · 'unfold' {w['size']:g} px, {w['wide']:.0f} px wide, reach {w['reach'][0]}×{w['reach'][1]} · "
+            f"copy whole ({len(copied)} chars) · short whole · Petal's 30 lines whole")
 
 
-# ── expand, fold, remembered for the session ──
+# ── unfold, fold, remembered for the session ──
 async def expand_fold_remembered(p):
     settings(petalVibes=None, petalFold=None)
     cid, ids = plant('session', [('user', lines(12, 'first')), ('assistant', 'the garden wakes'),
@@ -167,7 +192,7 @@ async def expand_fold_remembered(p):
     folded_ok(await until_state(p, u2, 'folded', 'the second, folded'), 'the second')
     await toggle(p, u1)
     k = await until_state(p, u1, 'open', 'the first, open')
-    assert k['rows'] > 11 and k['mask'] == 'none' and 'fold' in k['button'] and k['expanded'] == 'true', f'open whole: {k}'
+    assert k['rows'] > 11 and k['mask'] == 'none' and k['button'] == 'fold' and k['expanded'] == 'true', f'open whole: {k}'
     quiet = await still(p, f'#message-{u1}')
     assert quiet == {'mutations': 0, 'animations': 0, 'moved': False}, f'open, it holds still: {quiet}'
     await toggle(p, u1)
@@ -185,8 +210,8 @@ async def expand_fold_remembered(p):
     return 'both folded · open (12 rows, no fade, still) · fold · open · reloaded: open stays open, the other folded'
 
 
-# ── edit opens it ──
-async def edit_opens(p):
+# ── edit opens it, sending folds it again ──
+async def edit_then_send(p):
     settings(petalVibes=None, petalFold=None)
     cid, ids = plant('edit', [('user', '[[single]] ' + lines(11, 'edit me')), ('assistant', 'the garden wakes'),
                               ('user', '[[single]] ' + lines(10, 'send me')), ('assistant', 'and holds')])
@@ -199,7 +224,7 @@ async def edit_opens(p):
     await tap(p, '#close-edit-message-button')
     k = await until_state(p, u1, 'open', 'cancelled, it stays open')
     assert k['rows'] > 10, k
-    # sent: the edited message (a new one beside it) opens
+    # sent: the edited message (a new one beside it) starts folded, and the one she edited folds again too
     await until_state(p, u2, 'folded', 'the second, folded')
     await p.js(f"document.querySelector('#message-{u2} .edit-user-message-button').click()")
     await p.until(f"!!document.querySelector('#message-edit-{u2}')", 10, what='her second edit')
@@ -208,10 +233,15 @@ async def edit_opens(p):
     new = await p.until(f"""(() => {{ const e = [...document.querySelectorAll('.user-message')].find(m => m.textContent.includes('sent again'));
         return e ? e.id.slice(8) : null; }})()""", 30, what='the edited message, sent')
     assert new != u2, 'sent as a new message beside the old one'
-    k = await until_state(p, new, 'open', 'the edited one opens on its own')
-    assert k['rows'] > 10 and 'fold' in k['button'], k
+    folded_ok(await until_state(p, new, 'folded', 'the one she sent, folded'), 'the one she sent')
     await p.until("[...document.querySelectorAll('button[aria-label=\"Good Response\"]')].length >= 2", 90, what="Petal's new reply")
-    return 'edit holds all 11 lines · cancel → open · sent → the new one open'
+    folded_ok(await state(p, new), "still folded when Petal's reply lands")
+    assert (await state(p, new))['words'].rstrip().endswith('and one more line of hers'), 'her whole edit is there, folded out of sight'
+    # the version she edited, one step back: folded as well (editing had opened it)
+    await p.js(f"document.querySelector('#message-{new} button[aria-label=\"Previous message\"]').click()")
+    await p.until(f"!!document.querySelector('#message-{u2} .chat-user')", 20, what='the version she edited')
+    folded_ok(await until_state(p, u2, 'folded', 'the one she edited, folded again'), 'the one she edited')
+    return 'edit holds all 11 lines · cancel → open · sent → folded, still folded after the reply · the edited one folded too'
 
 
 # ── a jump to it (search, the diary) opens it ──
@@ -313,8 +343,8 @@ async def threshold(p):
 
 SCENARIOS = [
     ('🪭 a long paste folds, a short one doesn\'t, Petal never', a_long_paste_folds),
-    ('🪭 expand · fold · remembered for the session', expand_fold_remembered),
-    ('🪭 editing opens it', edit_opens),
+    ('🪭 unfold · fold · remembered for the session', expand_fold_remembered),
+    ('🪭 editing opens it, sending folds it again', edit_then_send),
     ('🪭 a jump to it opens it (search, the diary)', jump_opens),
     ('🪭 this chat\'s ⋯: on · off · as the heart says', chat_word),
     ('🪭 the threshold in vibes, or off', threshold),

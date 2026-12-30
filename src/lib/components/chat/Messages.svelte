@@ -11,7 +11,7 @@
 	import { copyToClipboard, extractCurlyBraceWords, getDeepestChildId } from '$lib/utils';
 	import { getOutputText } from './Messages/structuredOutput';
 	import { mendCopy } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO · one copy builder for her ✂️ and the auto-✂️
-	import { openFold } from '$lib/utils/petal-fold'; // 🪭 A-VIBES-d · a jump or an edit opens her long message
+	import { foldAgain, openFold } from '$lib/utils/petal-fold'; // 🪭 A-VIBES-d · a jump opens her long message, a sent edit folds it
 	import { thumbMarks } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23)
 	import { sight as petalSight } from '$lib/utils/petal-sight'; // 🔋 A48 · "Loading…" pulses only where she can see it
 	import equal from 'fast-deep-equal';
@@ -403,7 +403,7 @@
 				// New user message
 				let userPrompt = content;
 				let userMessageId = uuidv4();
-				openFold(userMessageId); // 🪭 A-VIBES-d · the message she just edited opens on its own
+				foldAgain(messageId); // 🪭 A-SKIN · editing opened it, sending folds it: the one she sends starts folded, the one she edited too
 
 				let userMessage = {
 					id: userMessageId,

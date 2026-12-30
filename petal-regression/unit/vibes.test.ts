@@ -11,6 +11,12 @@ const FORK = new URL('../../', import.meta.url);
 const read = (rel: string) => readFileSync(new URL(rel, FORK), 'utf8');
 const manifest = JSON.parse(read('static/static/petal/fonts/fonts.json'));
 const fonts = V.parseManifest(manifest).fonts;
+/** a look saved before, that has met the pairing (A-SKIN): Josefin Sans, every part of it following the look */
+const kept = () =>
+	V.vibesOf(
+		{ petalVibes: { v: 2, pair: 1, on: 'petal', looks: [{ id: 'petal', name: 'Petal', font: 'Josefin Sans', normal: 300, bold: 700, pic: 32, whisper: { ink: '#ffffff', strength: 0.7 }, voice: null }] } },
+		fonts
+	);
 const JOSEFIN: [number, number] = [100, 700];
 const INTER: [number, number] = [100, 900];
 
@@ -53,7 +59,7 @@ describe('the drop-in font list', () => {
 		expect(V.fontUrl('/assets/fonts/Inter-Variable.ttf')).toBe('/assets/fonts/Inter-Variable.ttf');
 	});
 	it('the skin never fetches a face from a font service', () => {
-		for (const f of ['look.css', 'tokens.css', 'surface.css', 'theme.css'])
+		for (const f of ['look.css', 'tokens.css', 'surface.css', 'theme.css', 'woven.css', 'chat.css'])
 			expect(read(`static/static/petal/${f}`)).not.toMatch(/(?:url\(|@import)\s*['"]?\s*(?:https?:)?\/\//i);
 		expect(read('static/static/petal/fonts/fonts.json')).not.toMatch(/"(?:file|italic)"\s*:\s*"(?:https?:)?\/\//i);
 		expect(read('src/lib/utils/petal-vibes-live.ts')).not.toMatch(/https?:\/\//);
@@ -106,7 +112,9 @@ describe('her saved looks', () => {
 		expect(V.saved({})).toBe(false);
 		// the skin's defaults are the first look: tokens.css carries the same numbers after each comma
 		const tokens = read('static/static/petal/tokens.css');
-		expect(tokens).toContain("--petal-face: var(--petal-look-font, 'Josefin Sans')");
+		expect(tokens).toContain("--petal-face: var(--petal-look-font, 'Petal Josefin')");
+		expect(V.DEFAULT_LOOK.font).toBe('Petal Josefin');
+		for (const f of ['Petal Josefin', 'Josefin Sans']) expect(read('static/static/petal/look.css')).toContain(`font-family: '${f}';`); // the skin draws it with nothing saved
 		expect(tokens).toContain('--petal-w-normal: var(--petal-look-w-normal, 300)');
 		expect(tokens).toContain('--petal-w-bold: var(--petal-look-w-bold, 700)');
 		expect(tokens).toContain(`--petal-pic: var(--petal-look-pic, ${V.DEFAULT_LOOK.pic / 16}rem)`);
@@ -115,10 +123,10 @@ describe('her saved looks', () => {
 	});
 	it('a saved look is made whole and kept inside its face (a hand edit can’t break the page)', () => {
 		const v = V.vibesOf(
-			{ petalVibes: { v: 1, on: 'prod', looks: [{ id: 'prod', name: '  production  ', font: 'Josefin Sans', normal: 50, bold: 900, pic: 99, whisper: { ink: '#FFF', strength: 0.95 }, voice: ' lantern ' }, { id: 'prod', name: 'twin' }, 'junk'] } },
+			{ petalVibes: { v: 1, pair: 1, on: 'prod', looks: [{ id: 'prod', name: '  production  ', font: 'Josefin Sans', normal: 50, bold: 900, pic: 99, whisper: { ink: '#FFF', strength: 0.95 }, voice: ' lantern ' }, { id: 'prod', name: 'twin' }, 'junk'] } },
 			fonts
 		);
-		expect(v.looks[0]).toEqual({ id: 'prod', name: 'production', font: 'Josefin Sans', normal: 100, bold: 700, pic: 40, whisper: { ink: '#ffffff', strength: 0.7 }, voice: 'lantern', sizes: V.DEFAULT_SIZES, inks: V.DEFAULT_INKS });
+		expect(v.looks[0]).toEqual({ id: 'prod', name: 'production', font: 'Josefin Sans', normal: 100, bold: 700, pic: 40, whisper: { ink: '#ffffff', strength: 0.7 }, voice: 'lantern', sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS });
 		expect(v.looks.map((l) => l.id)).toEqual(['prod', 'prod-2', 'look-3']);
 		expect(V.currentLook(v).id).toBe('prod');
 		expect(V.vibesOf({ petalVibes: { on: 'gone', looks: [{ id: 'a' }] } }, fonts).on).toBe('a');
@@ -168,7 +176,7 @@ describe('what a look writes', () => {
 	it('its custom properties (the skin maps them), clamped once more on the way out', () => {
 		const look = { ...V.DEFAULT_LOOK, normal: 250, bold: 900, pic: 36, whisper: { ink: '#d9b8ff', strength: 0.8 } };
 		expect(V.lookVars(look, fonts)).toEqual({
-			'--petal-look-font': '"Josefin Sans"',
+			'--petal-look-font': '"Petal Josefin"',
 			'--petal-look-w-normal': '250',
 			'--petal-look-w-bold': '700',
 			'--petal-look-pic': '2.25rem',
@@ -179,24 +187,24 @@ describe('what a look writes', () => {
 			'--petal-look-pc-field-face': '',
 			'--petal-look-pc-field-size': '1.125rem',
 			'--petal-look-pc-field-weight': '400',
-			'--petal-look-pc-say-face': '',
-			'--petal-look-pc-say-size': '0.9375rem',
-			'--petal-look-pc-say-weight': '250', // A-VIBES-d · Petal follows the look's normal
+			'--petal-look-pc-say-face': '"Inter"', // A-SKIN · the pairing: Petal's words in Inter, hers in the look's face
+			'--petal-look-pc-say-size': '1rem',
+			'--petal-look-pc-say-weight': '400',
 			'--petal-look-pc-her-face': '',
-			'--petal-look-pc-her-size': '0.9375rem',
+			'--petal-look-pc-her-size': '1.0625rem',
 			'--petal-look-pc-her-weight': '400', // her bubbles' old 400
 			'--petal-look-phone-field-face': '',
 			'--petal-look-phone-field-size': '1.25rem',
 			'--petal-look-phone-field-weight': '400',
-			'--petal-look-phone-say-face': '',
+			'--petal-look-phone-say-face': '"Inter"',
 			'--petal-look-phone-say-size': '1rem',
-			'--petal-look-phone-say-weight': '250',
+			'--petal-look-phone-say-weight': '400',
 			'--petal-look-phone-her-face': '',
-			'--petal-look-phone-her-size': '1rem',
+			'--petal-look-phone-her-size': '1.0625rem',
 			'--petal-look-phone-her-weight': '400'
 		});
-		expect(V.lookLine(V.DEFAULT_LOOK)).toBe('Josefin Sans 300/700 · 32');
-		expect(V.lookLine(V.DEFAULT_LOOK, 'phone')).toBe('Josefin Sans 300/700 · 32 · field 20');
+		expect(V.lookLine(V.DEFAULT_LOOK)).toBe('Petal Josefin 300/700 · 32');
+		expect(V.lookLine(V.DEFAULT_LOOK, 'phone')).toBe('Petal Josefin 300/700 · 32 · field 20');
 	});
 	it('a look’s voice is her voice pick, written the way Settings → Audio writes it (the rest kept)', () => {
 		const s = { audio: { stt: { engine: 'web' }, tts: { engine: '', voice: 'old', playbackRate: 1.1 } }, other: 1 };
@@ -219,9 +227,13 @@ describe('what a look writes', () => {
 // part its own (her field · Petal's replies · her bubbles), 13–24 by 1, lines at 1.625 · her field its own face and
 // weight · the inks of Petal's words and hers, a dark one refused · a v1 look read whole, gaining the defaults
 describe('her sizes, per device', () => {
-	it('the defaults: a computer 18 · 400 · the look’s face, Petal 15, hers 15 · a phone 20 · 400, 16, 16', () => {
+	it('the defaults: her field 18 (a phone 20), Petal in Inter at 16 · 400, hers at 17 · a saved look’s gaps read as they were drawn', () => {
 		expect(V.VIBES_V).toBe(2);
 		expect(V.DEFAULT_SIZES).toEqual({
+			pc: { field: { font: null, size: 18, weight: 400 }, say: { font: 'Inter', size: 16, weight: 400 }, her: { font: null, size: 17, weight: 400 } },
+			phone: { field: { font: null, size: 20, weight: 400 }, say: { font: 'Inter', size: 16, weight: 400 }, her: { font: null, size: 17, weight: 400 } }
+		});
+		expect(V.SAVED_SIZES).toEqual({
 			pc: { field: { font: null, size: 18, weight: 400 }, say: { font: null, size: 15, weight: null }, her: { font: null, size: 15, weight: 400 } },
 			phone: { field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 16, weight: null }, her: { font: null, size: 16, weight: 400 } }
 		});
@@ -230,13 +242,13 @@ describe('her sizes, per device', () => {
 		// the skin carries the same numbers: a computer's in html.petal, a phone's under a coarse pointer
 		const tokens = read('static/static/petal/tokens.css');
 		expect(tokens).toContain('--petal-field-size: var(--petal-look-pc-field-size, 1.125rem)');
-		expect(tokens).toContain('--petal-say-size: var(--petal-look-pc-say-size, 0.9375rem)');
-		expect(tokens).toContain('--petal-her-size: var(--petal-look-pc-her-size, 0.9375rem)');
+		expect(tokens).toContain('--petal-say-size: var(--petal-look-pc-say-size, 1rem)');
+		expect(tokens).toContain('--petal-her-size: var(--petal-look-pc-her-size, 1.0625rem)');
 		expect(tokens).toContain('--petal-field-weight: var(--petal-look-pc-field-weight, 400)');
 		const phone = tokens.slice(tokens.indexOf('@media (pointer: coarse)'));
 		expect(phone).toContain('--petal-field-size: var(--petal-look-phone-field-size, 1.25rem)');
 		expect(phone).toContain('--petal-say-size: var(--petal-look-phone-say-size, 1rem)');
-		expect(phone).toContain('--petal-her-size: var(--petal-look-phone-her-size, 1rem)');
+		expect(phone).toContain('--petal-her-size: var(--petal-look-phone-her-size, 1.0625rem)');
 		expect(tokens).toContain('--petal-her-line: 1.625');
 		// her bubbles and her field no longer share one size token
 		const look = read('static/static/petal/look.css');
@@ -259,7 +271,7 @@ describe('her sizes, per device', () => {
 		expect(V.clampSize(Number.NaN, 18)).toBe(18);
 	});
 	it('one device changed, the other kept · her field’s weight stays inside its own face’s range', () => {
-		let v = V.vibesOf({}, fonts);
+		let v = kept();
 		v = V.patchSizes(v, 'pc', { field: { size: 19 } }, fonts);
 		v = V.patchSizes(v, 'phone', { say: { size: 17 }, her: { size: 18 } }, fonts);
 		let look = V.currentLook(v);
@@ -289,8 +301,8 @@ describe('her sizes, per device', () => {
 		v = V.addLook(v);
 		v = V.patchSizes(v, 'pc', { say: { size: 21 } }, fonts);
 		expect(v.looks.map((l) => l.sizes.pc.say.size)).toEqual([17, 21]);
-		expect(V.DEFAULT_SIZES.pc.say.size).toBe(15);
-		expect(V.DEFAULT_LOOK.sizes.pc.say.size).toBe(15);
+		expect(V.DEFAULT_SIZES.pc.say.size).toBe(16);
+		expect(V.DEFAULT_LOOK.sizes.pc.say.size).toBe(16);
 	});
 });
 
@@ -336,8 +348,8 @@ describe('ui.petalVibes v1 → v2', () => {
 		expect(v.v).toBe(2);
 		expect(v.on).toBe('prod');
 		const prod = V.currentLook(v);
-		expect(prod).toEqual({ ...v1.looks[1], sizes: V.DEFAULT_SIZES, inks: V.DEFAULT_INKS });
-		expect(v.looks[0]).toEqual({ ...v1.looks[0], sizes: V.DEFAULT_SIZES, inks: V.DEFAULT_INKS });
+		expect(prod).toEqual({ ...v1.looks[1], sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS });
+		expect(v.looks[0]).toEqual({ ...v1.looks[0], sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS });
 		// a change written back is v2, her v1 fields as she had them
 		const next = V.patchSizes(v, 'pc', { her: { size: 16 } }, fonts);
 		expect(next.v).toBe(2);
@@ -351,27 +363,28 @@ describe('ui.petalVibes v1 → v2', () => {
 describe('Petal’s face and her bubbles’ face, per device', () => {
 	it('each starts as the look’s (null), and the skin maps each part’s own face, the look’s face behind it', () => {
 		for (const d of V.DEVICES) {
-			expect(V.DEFAULT_SIZES[d].say.font).toBeNull();
-			expect(V.DEFAULT_SIZES[d].her.font).toBeNull();
+			expect(V.SAVED_SIZES[d].say.font).toBeNull();
+			expect(V.SAVED_SIZES[d].her.font).toBeNull();
+			expect([V.DEFAULT_SIZES[d].say.font, V.DEFAULT_SIZES[d].her.font]).toEqual(['Inter', null]); // the first look: the pairing
 		}
 		expect(V.PARTS).toEqual(['field', 'say', 'her']);
 		const tokens = read('static/static/petal/tokens.css');
-		expect(tokens).toContain('--petal-say-face: var(--petal-look-pc-say-face, var(--petal-face))');
+		expect(tokens).toContain("--petal-say-face: var(--petal-look-pc-say-face, var(--petal-look-font, 'Inter'))"); // no look worn: Inter
 		expect(tokens).toContain('--petal-her-face: var(--petal-look-pc-her-face, var(--petal-face))');
 		const phone = tokens.slice(tokens.indexOf('@media (pointer: coarse)'));
-		expect(phone).toContain('--petal-say-face: var(--petal-look-phone-say-face, var(--petal-face))');
+		expect(phone).toContain("--petal-say-face: var(--petal-look-phone-say-face, var(--petal-look-font, 'Inter'))");
 		expect(phone).toContain('--petal-her-face: var(--petal-look-phone-her-face, var(--petal-face))');
 		const look = read('static/static/petal/look.css');
 		const say = look.slice(look.indexOf('html.petal [data-petal-say],'));
 		expect(say.slice(0, 600)).toContain('font-family: var(--petal-say-face, var(--petal-face))');
-		const her = look.slice(look.indexOf('html.petal .chat-user .markdown-prose,'));
+		const her = look.slice(look.indexOf('html.petal :is(.chat-user .markdown-prose, [data-petal-her-words]),'));
 		expect(her.slice(0, 600)).toContain('font-family: var(--petal-her-face, var(--petal-face))');
 		// each keeps the stack (Inter, then emoji): a face not here falls back clean, an emoji stays an emoji
 		expect(say.slice(0, 600)).toContain("'Inter', var(--font-emoji), sans-serif !important");
 		expect(her.slice(0, 600)).toContain("'Inter', var(--font-emoji), sans-serif !important");
 	});
 	it('a face of its own for Petal on one device, for her bubbles on the other · back to the look’s in one tap', () => {
-		let v = V.vibesOf({}, fonts);
+		let v = kept();
 		v = V.patchSizes(v, 'pc', { say: { font: 'Inter' } }, fonts);
 		v = V.patchSizes(v, 'phone', { her: { font: 'Petal Josefin' } }, fonts);
 		let look = V.currentLook(v);
@@ -428,6 +441,7 @@ describe('Petal’s face and her bubbles’ face, per device', () => {
 	it('her saved looks read whole: one saved before (v2 without these fields) keeps every part in the look’s face', () => {
 		const before = {
 			v: 2,
+			pair: 1, // the pairing met (its own tests below): what is read here is what she saved
 			on: 'b',
 			looks: [
 				{
@@ -463,32 +477,34 @@ describe('a weight for each voice, per device', () => {
 	it('starts: Petal the look’s normal (null), her bubbles their old 400 · the skin maps both, bold the look’s', () => {
 		expect(V.HER_WEIGHT).toBe(400);
 		for (const d of V.DEVICES) {
-			expect(V.DEFAULT_SIZES[d].say.weight).toBeNull();
-			expect(V.DEFAULT_SIZES[d].her.weight).toBe(400);
-			expect(V.followsNormal(V.DEFAULT_SIZES[d], 'say')).toBe(true);
-			expect(V.followsNormal(V.DEFAULT_SIZES[d], 'her')).toBe(false);
-			expect(V.followsNormal(V.DEFAULT_SIZES[d], 'field')).toBe(false); // her field always holds its own number
-			expect(V.weightOf(V.DEFAULT_LOOK, V.DEFAULT_SIZES[d], 'say', fonts)).toBe(300);
-			expect(V.weightOf(V.DEFAULT_LOOK, V.DEFAULT_SIZES[d], 'her', fonts)).toBe(400);
+			expect(V.SAVED_SIZES[d].say.weight).toBeNull();
+			expect(V.SAVED_SIZES[d].her.weight).toBe(400);
+			expect(V.followsNormal(V.SAVED_SIZES[d], 'say')).toBe(true);
+			expect(V.followsNormal(V.SAVED_SIZES[d], 'her')).toBe(false);
+			expect(V.followsNormal(V.SAVED_SIZES[d], 'field')).toBe(false); // her field always holds its own number
+			expect(V.weightOf(V.DEFAULT_LOOK, V.SAVED_SIZES[d], 'say', fonts)).toBe(300);
+			expect(V.weightOf(V.DEFAULT_LOOK, V.SAVED_SIZES[d], 'her', fonts)).toBe(400);
+			expect(V.weightOf(V.DEFAULT_LOOK, V.DEFAULT_SIZES[d], 'say', fonts)).toBe(400); // the first look: Inter's own normal
 		}
 		const tokens = read('static/static/petal/tokens.css');
-		expect(tokens).toContain('--petal-say-weight: var(--petal-look-pc-say-weight, var(--petal-w-normal))');
+		expect(tokens).toContain('--petal-say-weight: var(--petal-look-pc-say-weight, 400)');
 		expect(tokens).toContain('--petal-her-weight: var(--petal-look-pc-her-weight, 400)');
 		expect(tokens).not.toMatch(/--petal-her-weight:\s*400;/); // no fixed weight left for her bubbles
 		const phone = tokens.slice(tokens.indexOf('@media (pointer: coarse)'));
-		expect(phone).toContain('--petal-say-weight: var(--petal-look-phone-say-weight, var(--petal-w-normal))');
+		expect(phone).toContain('--petal-say-weight: var(--petal-look-phone-say-weight, 400)');
 		expect(phone).toContain('--petal-her-weight: var(--petal-look-phone-her-weight, 400)');
 		const look = read('static/static/petal/look.css');
 		const say = look.slice(look.indexOf('html.petal [data-petal-say] [data-petal-name-line],'));
 		expect(say.slice(0, 500)).toContain('font-weight: var(--petal-say-weight, var(--petal-w-normal))');
 		expect(say.slice(0, 900)).toMatch(/:where\(strong, b, h1, h2, h3, h4, h5, h6, th, dt\)[\s\S]*?font-weight: var\(--petal-w-bold\)/);
-		const her = look.slice(look.indexOf('html.petal .chat-user .markdown-prose {'));
+		const her = look.slice(look.indexOf('html.petal :is(.chat-user .markdown-prose, [data-petal-her-words]) {'));
 		expect(her.slice(0, 900)).toContain('font-weight: var(--petal-her-weight);');
 		expect(her.slice(0, 1200)).toMatch(/\.chat-user \.markdown-prose :where\(strong, b, h1, h2, h3, h4, h5, h6\) \{\s*font-weight: var\(--petal-w-bold\)/);
 	});
 	it('her saved looks read without loss: today’s look unchanged (Petal 300 · hers 400), every other field kept', () => {
 		const before = {
 			v: 2,
+			pair: 1,
 			on: 'b',
 			looks: [
 				{
@@ -523,7 +539,7 @@ describe('a weight for each voice, per device', () => {
 		expect(V.lookVars(v1, fonts)['--petal-look-phone-her-weight']).toBe('400');
 	});
 	it('each part’s weight on one device, the other device kept · a step from the look’s gives the part its own', () => {
-		let v = V.vibesOf({}, fonts);
+		let v = kept();
 		let look = look0(v);
 		// a step from the look's normal (300): the part's own 350, the way the heart's + writes it
 		const up = V.stepWeight(V.weightOf(look, look.sizes.pc, 'say', fonts), 1, V.rangeOf(fonts, V.faceOf(look, look.sizes.pc, 'say')));
@@ -550,7 +566,7 @@ describe('a weight for each voice, per device', () => {
 		expect(V.followsNormal(look0(v).sizes.pc, 'say')).toBe(true);
 	});
 	it('the look’s normal moves every part that follows it, never one with its own number', () => {
-		let v = V.patchSizes(V.vibesOf({}, fonts), 'pc', { her: { weight: null } }, fonts); // her bubbles follow the look on the computer
+		let v = V.patchSizes(kept(), 'pc', { her: { weight: null } }, fonts); // her bubbles follow the look on the computer
 		v = V.patchSizes(v, 'phone', { say: { weight: 450 } }, fonts); // Petal her own on the phone
 		v = V.patchLook(v, { normal: 350 }, fonts);
 		const look = look0(v);
@@ -564,7 +580,7 @@ describe('a weight for each voice, per device', () => {
 		expect(look.sizes.pc.her.weight).toBeNull();
 	});
 	it('clamped to the part’s face range (Josefin 100–700, Inter 100–900), bold untouched', () => {
-		let v = V.vibesOf({}, fonts);
+		let v = kept();
 		v = V.patchSizes(v, 'pc', { say: { weight: 900 }, her: { weight: 20 } }, fonts);
 		let look = look0(v);
 		expect([look.sizes.pc.say.weight, look.sizes.pc.her.weight]).toEqual([700, 100]);
@@ -578,7 +594,7 @@ describe('a weight for each voice, per device', () => {
 		expect(look0(v).sizes.pc.say.weight).toBe(700);
 		// a part that follows the look reads the look's normal inside its own face: the look in Inter at 800, Petal
 		// wearing Josefin reads 700 there, her bubbles in the look's Inter 800
-		v = V.patchLook(V.vibesOf({}, fonts), { font: 'Inter', normal: 800 }, fonts);
+		v = V.patchLook(kept(), { font: 'Inter', normal: 800 }, fonts);
 		v = V.patchSizes(v, 'pc', { say: { font: 'Josefin Sans' }, her: { weight: null } }, fonts);
 		look = look0(v);
 		expect(V.weightOf(look, look.sizes.pc, 'say', fonts)).toBe(700);
@@ -588,7 +604,7 @@ describe('a weight for each voice, per device', () => {
 		expect(look.bold).toBe(700);
 	});
 	it('a hand edit can’t break the page: her null kept (the look’s), anything else reads as the part’s start', () => {
-		const v = V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [{ id: 'a', sizes: {
+		const v = V.vibesOf({ petalVibes: { v: 2, pair: 1, on: 'a', looks: [{ id: 'a', sizes: {
 			pc: { say: { weight: 'heavy' }, her: { weight: null } },
 			phone: { say: { weight: Number.NaN }, her: { weight: '500' } }
 		} }] } }, fonts);
@@ -611,5 +627,58 @@ describe('a weight for each voice, per device', () => {
 		expect(heart).toContain('--s-weight: ${sayWeight}');
 		expect(heart).toContain('--s-weight: ${herWeight}');
 		expect(heart).not.toMatch(/--s-weight: 400/); // no fixed sample weight left
+	});
+});
+
+// 🧪 A-SKIN (dec 30) · the pairing she wears on claude.ai (dec 29: "Petal Josefin for her words, Inter for Petal's"): the
+// first look is that pairing · a look saved before meets it once, the one she wears, and only where it followed the
+// look's Josefin: every size, every face she chose, her other looks and a look in another face are left as she left them
+describe('the pairing', () => {
+	const look = (id: string, font: string, sizes: unknown = undefined) => ({
+		id, name: id, font, normal: 300, bold: 700, pic: 34, whisper: { ink: '#ffffff', strength: 0.7 }, voice: null, ...(sizes ? { sizes } : {}), inks: { say: '#ffffff', her: '#ffffff' }
+	});
+	const hers = {
+		pc: { field: { font: null, size: 18, weight: 400 }, say: { font: null, size: 15, weight: null }, her: { font: null, size: 18, weight: 350 } },
+		phone: { field: { font: null, size: 20, weight: 400 }, say: { font: null, size: 17, weight: 350 }, her: { font: null, size: 18, weight: 400 } }
+	};
+	it('the look she wears meets it once: Petal’s words in Inter at 400, everything else as it was', () => {
+		const v = V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [look('a', 'Petal Josefin', hers), look('b', 'Josefin Sans', hers)] } }, fonts);
+		const a = V.currentLook(v);
+		expect(a.sizes).toEqual({
+			pc: { ...hers.pc, say: { font: 'Inter', size: 15, weight: 400 } },
+			phone: { ...hers.phone, say: { font: 'Inter', size: 17, weight: 400 } }
+		});
+		expect({ ...a, sizes: undefined }).toEqual({ ...look('a', 'Petal Josefin'), sizes: undefined });
+		expect(v.looks[1]).toEqual({ ...look('b', 'Josefin Sans'), sizes: hers }); // a look she isn't wearing: untouched
+		expect(v.pair).toBe(V.PAIR);
+		const vars = V.lookVars(a, fonts);
+		expect([vars['--petal-look-pc-say-face'], vars['--petal-look-pc-say-weight'], vars['--petal-look-pc-say-size']]).toEqual(['"Inter"', '400', '0.9375rem']);
+		expect([vars['--petal-look-font'], vars['--petal-look-pc-her-face'], vars['--petal-look-pc-her-size']]).toEqual(['"Petal Josefin"', '', '1.125rem']);
+	});
+	it('a look in Josefin Sans takes the same drawing with her ~ lowered, her sizes and weights kept', () => {
+		const a = V.currentLook(V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [look('a', 'Josefin Sans', hers)] } }, fonts));
+		expect([a.font, a.normal, a.bold]).toEqual(['Petal Josefin', 300, 700]);
+		expect([a.sizes.pc.her, a.sizes.pc.field]).toEqual([hers.pc.her, hers.pc.field]);
+	});
+	it('a face she chose stays, on each device by itself · a look in another face keeps itself whole', () => {
+		const chose = { pc: { ...hers.pc, say: { font: 'Josefin Sans', size: 16, weight: 350 } }, phone: hers.phone };
+		const a = V.currentLook(V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [look('a', 'Petal Josefin', chose)] } }, fonts));
+		expect(a.sizes.pc.say).toEqual({ font: 'Josefin Sans', size: 16, weight: 350 });
+		expect(a.sizes.phone.say).toEqual({ font: 'Inter', size: 17, weight: 400 });
+		const other = V.currentLook(V.vibesOf({ petalVibes: { v: 2, on: 'c', looks: [look('c', 'Jost', hers)] } }, fonts));
+		expect(other).toEqual({ ...look('c', 'Jost'), sizes: hers });
+	});
+	it('met once: a tap back to the look’s own face holds after a reload, and another look she wears later is never touched', () => {
+		let v = V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [look('a', 'Petal Josefin', hers), look('b', 'Petal Josefin', hers)] } }, fonts);
+		v = V.patchSizes(v, 'pc', { say: { font: null, weight: null } }, fonts);
+		const again = V.vibesOf({ petalVibes: JSON.parse(JSON.stringify(v)) }, fonts);
+		expect(V.currentLook(again).sizes.pc.say).toEqual({ font: null, size: 15, weight: null });
+		expect(V.currentLook(V.switchLook(again, 'b')).sizes).toEqual(hers);
+		expect(V.addLook(v).pair).toBe(V.PAIR); // every change of hers carries it on
+	});
+	it('nothing saved: the first look is the pairing itself', () => {
+		const a = V.currentLook(V.vibesOf({}, fonts));
+		expect([V.faceOf(a, a.sizes.pc, 'her'), V.faceOf(a, a.sizes.pc, 'field'), V.faceOf(a, a.sizes.pc, 'say')]).toEqual(['Petal Josefin', 'Petal Josefin', 'Inter']);
+		expect(V.facesOf(a).sort()).toEqual(['Inter', 'Petal Josefin']);
 	});
 });

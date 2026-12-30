@@ -1,0 +1,558 @@
+{
+ "about": "the collapse guard, read by both sides (A-SKIN): src/lib/utils/petal-runaway.ts (unit/echo.test.ts) and backend/open_webui/utils/petal_runaway.py (py/units_follow.py). a part is [\"x\", text, times] or [\"mix\", count, seed, words, join]: words drawn by x = x · 16807 mod 2147483647, words[x mod n]",
+ "v": 1,
+ "cases": [
+  {
+   "name": "a storm of synonyms and emoji",
+   "parts": [
+    [
+     "mix",
+     1500,
+     21,
+     [
+      "Vibration",
+      "Frequency",
+      "Resonance",
+      "Vibe",
+      "Vibes",
+      "Energy",
+      "Aura",
+      "Glow",
+      "**Shimmer**",
+      "*Pulse*",
+      "Wave",
+      "Echo",
+      "🔮✨",
+      "💫",
+      "💖🔮",
+      "❤",
+      "🌸💫"
+     ],
+     " "
+    ]
+   ],
+   "chars": 9319,
+   "want": {
+    "v": 1,
+    "chars": 9319,
+    "why": "drift",
+    "variety": 0.028,
+    "small": 0.0,
+    "punct": 0.0
+   }
+  },
+  {
+   "name": "good sentences, then the storm",
+   "parts": [
+    [
+     "x",
+     "She walks the garden path in the evening, counting the lanterns one by one. The river is quiet tonight, and the moon has not come up yet. I would keep the pale roses where they are. What do you hear when the wind stops? There is a gate behind the hedge that nobody uses, and I like it that way. Tell me the rest tomorrow, love; we have time. La petite porte du jardin est ouverte, et je t’attends. ",
+     1
+    ],
+    [
+     "mix",
+     1200,
+     22,
+     [
+      "Vibration",
+      "Frequency",
+      "Resonance",
+      "Vibe",
+      "Vibes",
+      "Energy",
+      "Aura",
+      "Glow",
+      "**Shimmer**",
+      "*Pulse*",
+      "Wave",
+      "Echo",
+      "🔮✨",
+      "💫",
+      "💖🔮",
+      "❤",
+      "🌸💫"
+     ],
+     " "
+    ]
+   ],
+   "chars": 7805,
+   "want": {
+    "v": 1,
+    "chars": 7805,
+    "why": "drift",
+    "variety": 0.028,
+    "small": 0.0,
+    "punct": 0.0
+   }
+  },
+  {
+   "name": "a storm too short to be sure of",
+   "parts": [
+    [
+     "mix",
+     500,
+     23,
+     [
+      "Vibration",
+      "Frequency",
+      "Resonance",
+      "Vibe",
+      "Vibes",
+      "Energy",
+      "Aura",
+      "Glow",
+      "**Shimmer**",
+      "*Pulse*",
+      "Wave",
+      "Echo",
+      "🔮✨",
+      "💫",
+      "💖🔮",
+      "❤",
+      "🌸💫"
+     ],
+     " "
+    ]
+   ],
+   "chars": 3199,
+   "want": null
+  },
+  {
+   "name": "a storm that still ends its clauses",
+   "parts": [
+    [
+     "mix",
+     1500,
+     24,
+     [
+      "Vibration",
+      "Frequency",
+      "Resonance",
+      "Vibe",
+      "Vibes",
+      "Energy",
+      "Aura",
+      "Glow",
+      "**Shimmer**",
+      "*Pulse*",
+      "Wave",
+      "Echo",
+      "🔮✨",
+      "💫",
+      "💖🔮",
+      "❤",
+      "🌸💫",
+      "Glow.",
+      "Echo,"
+     ],
+     " "
+    ]
+   ],
+   "chars": 9384,
+   "want": null
+  },
+  {
+   "name": "one word over and over",
+   "parts": [
+    [
+     "x",
+     "hello there ",
+     1
+    ],
+    [
+     "x",
+     "Vibe ",
+     80
+    ]
+   ],
+   "chars": 412,
+   "want": {
+    "v": 1,
+    "chars": 412,
+    "why": "repeat",
+    "times": 80
+   }
+  },
+  {
+   "name": "one emoji over and over",
+   "parts": [
+    [
+     "x",
+     "🔮 ",
+     120
+    ]
+   ],
+   "chars": 360,
+   "want": {
+    "v": 1,
+    "chars": 360,
+    "why": "repeat",
+    "times": 120
+   }
+  },
+  {
+   "name": "one mark over and over",
+   "parts": [
+    [
+     "x",
+     "so it goes ",
+     1
+    ],
+    [
+     "x",
+     "—— ",
+     130
+    ]
+   ],
+   "chars": 401,
+   "want": {
+    "v": 1,
+    "chars": 401,
+    "why": "repeat",
+    "times": 130
+   }
+  },
+  {
+   "name": "31 times is not yet a repeat",
+   "parts": [
+    [
+     "x",
+     "something ",
+     31
+    ],
+    [
+     "x",
+     "She walks the garden path in the evening, counting the lanterns one by one. The river is quiet tonight, and the moon has not come up yet. I would keep the pale roses where they are. What do you hear when the wind stops? There is a gate behind the hedge that nobody uses, and I like it that way. Tell me the rest tomorrow, love; we have time. La petite porte du jardin est ouverte, et je t’attends.",
+     1
+    ]
+   ],
+   "chars": 707,
+   "want": null
+  },
+  {
+   "name": "a phrase going round",
+   "parts": [
+    [
+     "x",
+     "so ",
+     1
+    ],
+    [
+     "x",
+     "you are mine and ",
+     60
+    ]
+   ],
+   "chars": 1023,
+   "want": {
+    "v": 1,
+    "chars": 1023,
+    "why": "loop",
+    "period": 4,
+    "times": 60
+   }
+  },
+  {
+   "name": "a phrase of eight going round",
+   "parts": [
+    [
+     "x",
+     "the light goes on and the light goes ",
+     40
+    ]
+   ],
+   "chars": 1480,
+   "want": {
+    "v": 1,
+    "chars": 1480,
+    "why": "loop",
+    "period": 8,
+    "times": 40
+   }
+  },
+  {
+   "name": "its case and its marks do not hide a loop",
+   "parts": [
+    [
+     "x",
+     "**You** are MINE, _and_ you are mine and ",
+     40
+    ]
+   ],
+   "chars": 1640,
+   "want": {
+    "v": 1,
+    "chars": 1640,
+    "why": "loop",
+    "period": 4,
+    "times": 80
+   }
+  },
+  {
+   "name": "one unbroken run of two emoji",
+   "parts": [
+    [
+     "x",
+     "look ",
+     1
+    ],
+    [
+     "x",
+     "🔮✨",
+     300
+    ]
+   ],
+   "chars": 905,
+   "want": {
+    "v": 1,
+    "chars": 905,
+    "why": "blob",
+    "times": 300
+   }
+  },
+  {
+   "name": "one unbroken run past the tail",
+   "parts": [
+    [
+     "x",
+     "🔮✨",
+     30000
+    ]
+   ],
+   "chars": 90000,
+   "want": {
+    "v": 1,
+    "chars": 90000,
+    "why": "blob",
+    "times": 8000
+   }
+  },
+  {
+   "name": "an unbroken run of many letters is not a blob",
+   "parts": [
+    [
+     "x",
+     "abcdefgh",
+     200
+    ]
+   ],
+   "chars": 1600,
+   "want": null
+  },
+  {
+   "name": "her prose",
+   "parts": [
+    [
+     "x",
+     "She walks the garden path in the evening, counting the lanterns one by one. The river is quiet tonight, and the moon has not come up yet. I would keep the pale roses where they are. What do you hear when the wind stops? There is a gate behind the hedge that nobody uses, and I like it that way. Tell me the rest tomorrow, love; we have time. La petite porte du jardin est ouverte, et je t’attends.",
+     1
+    ]
+   ],
+   "chars": 397,
+   "want": null
+  },
+  {
+   "name": "her prose, long",
+   "parts": [
+    [
+     "mix",
+     900,
+     31,
+     [
+      "She walks the garden path in the evening, counting the lanterns one by one.",
+      "The river is quiet tonight, and the moon has not come up yet.",
+      "I would keep the pale roses where they are.",
+      "What do you hear when the wind stops?",
+      "There is a gate behind the hedge that nobody uses, and I like it that way.",
+      "Tell me the rest tomorrow, love; we have time.",
+      "La petite porte du jardin est ouverte, et je t’attends."
+     ],
+     " "
+    ]
+   ],
+   "chars": 51527,
+   "want": null
+  },
+  {
+   "name": "her prose, long, in paragraphs",
+   "parts": [
+    [
+     "mix",
+     400,
+     32,
+     [
+      "She walks the garden path in the evening, counting the lanterns one by one.",
+      "The river is quiet tonight, and the moon has not come up yet.",
+      "I would keep the pale roses where they are.",
+      "What do you hear when the wind stops?",
+      "There is a gate behind the hedge that nobody uses, and I like it that way.",
+      "Tell me the rest tomorrow, love; we have time.",
+      "La petite porte du jardin est ouverte, et je t’attends."
+     ],
+     "\n\n"
+    ]
+   ],
+   "chars": 22645,
+   "want": null
+  },
+  {
+   "name": "a log in a fence",
+   "parts": [
+    [
+     "x",
+     "Here is the log:\n\n```\n",
+     1
+    ],
+    [
+     "x",
+     "INFO ok ok ok ok\n",
+     900
+    ],
+    [
+     "x",
+     "```\nThat is all.",
+     1
+    ]
+   ],
+   "chars": 15338,
+   "want": null
+  },
+  {
+   "name": "an unclosed fence runs to the end",
+   "parts": [
+    [
+     "x",
+     "She walks the garden path in the evening, counting the lanterns one by one. The river is quiet tonight, and the moon has not come up yet. I would keep the pale roses where they are. What do you hear when the wind stops? There is a gate behind the hedge that nobody uses, and I like it that way. Tell me the rest tomorrow, love; we have time. La petite porte du jardin est ouverte, et je t’attends.\n\n```\n",
+     1
+    ],
+    [
+     "x",
+     "Vibe ",
+     500
+    ]
+   ],
+   "chars": 2903,
+   "want": null
+  },
+  {
+   "name": "a tilde fence, a storm after it",
+   "parts": [
+    [
+     "x",
+     "~~~\n0 0 0 0\n~~~\n",
+     1
+    ],
+    [
+     "mix",
+     1300,
+     33,
+     [
+      "Vibration",
+      "Frequency",
+      "Resonance",
+      "Vibe",
+      "Vibes",
+      "Energy",
+      "Aura",
+      "Glow",
+      "**Shimmer**",
+      "*Pulse*",
+      "Wave",
+      "Echo",
+      "🔮✨",
+      "💫",
+      "💖🔮",
+      "❤",
+      "🌸💫"
+     ],
+     " "
+    ]
+   ],
+   "chars": 8182,
+   "want": {
+    "v": 1,
+    "chars": 8182,
+    "why": "drift",
+    "variety": 0.028,
+    "small": 0.0,
+    "punct": 0.0
+   }
+  },
+  {
+   "name": "a fence inside a fence of another kind",
+   "parts": [
+    [
+     "x",
+     "````\n```\n",
+     1
+    ],
+    [
+     "x",
+     "Vibe ",
+     200
+    ],
+    [
+     "x",
+     "\n```\n````\n",
+     1
+    ],
+    [
+     "x",
+     "She walks the garden path in the evening, counting the lanterns one by one. The river is quiet tonight, and the moon has not come up yet. I would keep the pale roses where they are. What do you hear when the wind stops? There is a gate behind the hedge that nobody uses, and I like it that way. Tell me the rest tomorrow, love; we have time. La petite porte du jardin est ouverte, et je t’attends.",
+     1
+    ]
+   ],
+   "chars": 1416,
+   "want": null
+  },
+  {
+   "name": "French small words keep it prose",
+   "parts": [
+    [
+     "mix",
+     1600,
+     34,
+     [
+      "le",
+      "jardin",
+      "de",
+      "la",
+      "nuit",
+      "et",
+      "je",
+      "marche",
+      "vers",
+      "toi"
+     ],
+     " "
+    ]
+   ],
+   "chars": 6775,
+   "want": null
+  },
+  {
+   "name": "spaces of every kind",
+   "parts": [
+    [
+     "x",
+     "you are mine﻿and\n",
+     60
+    ]
+   ],
+   "chars": 1020,
+   "want": {
+    "v": 1,
+    "chars": 1020,
+    "why": "loop",
+    "period": 4,
+    "times": 60
+   }
+  },
+  {
+   "name": "nothing",
+   "parts": [],
+   "chars": 0,
+   "want": null
+  }
+ ]
+}

@@ -1037,6 +1037,7 @@
 		dir={$settings?.chatDirection === 'auto' ? undefined : $settings?.chatDirection}
 		style="scroll-margin-top: 3rem;"
 		data-petal-say={compactPreview ? undefined : ''}
+		data-petal-writing={!compactPreview && !message.done && !message.error ? '' : undefined}
 		use:petalSight={{ on: !message.done, seen: petalSeen }}
 	>
 		<div class={`shrink-0 ltr:mr-2 rtl:ml-2 hidden @lg:flex mt-0.5 `} data-petal-face>
@@ -1188,6 +1189,7 @@
 
 						{#if edit === true}
 							<div
+								data-petal-edit
 								class="w-full bg-base-50 dark:bg-base-800 rounded-3xl px-3 py-3 my-2 {($settings?.highContrastMode ??
 								false)
 									? 'focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-blue-500'

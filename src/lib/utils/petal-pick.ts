@@ -576,10 +576,23 @@ export function pickGlowOn(node: HTMLElement, id: string) {
 	};
 }
 
-// her console: `petalPick.last` (the last send's decision and why) · `petalPick.ask()` (a pick next send)
+// her console: `petalPick.last` (the last send's decision and why) · `petalPick.tally` (A-SKIN: how many of this page's
+// sends met each reason, so "does it still fire?" has an answer in one look: reasons and numbers, never a word of hers,
+// gone with the page) · `petalPick.ask()` (a pick next send)
 type Last = PickDecision & { at: string; arm?: string; pulls?: { chosen: string; other: string } };
 let last: Last | null = null;
+let tally: Record<string, number> = {};
+/** a decision's reason without its own numbers, so the same reason counts as one */
+const reasonOf = (why: string): string =>
+	why
+		.replace(/ \(~\d+ characters\)$/, '')
+		.replace(/^turn \d+ of (\d+)$/, 'not her turn yet (every $1)')
+		.replace(/^turn \d+ since the last pick \(every (\d+)\)$/, 'her turn (every $1)');
+export const pickTally = (): Record<string, number> => ({ ...tally });
+export const clearTally = (): void => void (tally = {});
 export function noteDecision(decision: PickDecision) {
+	const reason = reasonOf(decision.why);
+	tally[reason] = (tally[reason] ?? 0) + 1;
 	last = { ...decision, at: new Date().toLocaleTimeString() };
 	if (decision.pick) console.log('🍒 a pick this turn:', decision.why);
 }
@@ -608,6 +621,9 @@ if (typeof window !== 'undefined')
 	(window as unknown as Record<string, unknown>).petalPick = {
 		get last() {
 			return last;
+		},
+		get tally() {
+			return pickTally();
 		},
 		ask: (on = true) => askPick(on),
 		judge: JUDGE, // A52 · a side that didn't finish: still · never · alone · grace (ms)

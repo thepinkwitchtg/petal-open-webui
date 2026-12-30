@@ -3,16 +3,19 @@
   her chat     a reply and its row, the ⋯ menu, the bar, the heart and its views (her voice, the reply's row): every
                word the page shows (text, its titles and labels, a style's own content) holds no emoji · her and
                Petal's words, her field and hush's whisper are hers and stay out of the count
-  the places   the heart wears OWUI's outline heart, its rows their outline pictures, its pins the pin, the ⋯ menu its
-               row buttons' own pictures · the same tap targets as before (the heart 30 px square, rows 40 px tall,
-               44 on the phone, pins as wide as before) · on the desktop the heart still opens from her keys
+  the places   the heart's rows wear their outline pictures, its pins the pin, the ⋯ menu its row buttons' own
+               pictures · the same tap targets as before (the heart 30 px square, rows 40 px tall, 44 on the phone,
+               pins as wide as before) · on the desktop the heart still opens from her keys
   settings     Settings → Petal and Personalization: titles, rows, descriptions in words
   her pages    her diary and her voice's diary: their heads, chips and rows in words and outline pictures
 
 🎀 A-KEEP (dec 28) · what Lily chose stays, out of the count by her choice (the unit scan's keep list names the same
-files): the chat bar exactly as it was before A-NOEMOJI (its chips, her 💗 heart before her model's name and its
-sheet, the trip panel, the camera's note), her 💗 on a pick's "this one", the sleep card's face, the fusion moons ·
-the heart keeps its 30 px square and its reach · its view of the reply row still wears the row's pictures"""
+files): the chat bar exactly as it was before A-NOEMOJI (its chips, her 💗 heart before her model's name, the trip
+panel, the camera's note), her 💗 on a pick's "this one", the sleep card's face, the fusion moons · the heart keeps
+its 30 px square and its reach
+
+🧹 A-KEEP-b (dec 29, in A-SKIN) · the heart's sheet is back in the count: its rows in outline pictures, each pin a pin,
+no cherry, its frame the menus' own (their ground, the resting hairline)"""
 
 import sys
 from pathlib import Path
@@ -35,9 +38,9 @@ CALM = r"""(() => {
   const WORDS = '#chat-input, #response-content-container, .chat-user, .petal-hush-glass, [data-petal-look-sample], ' +
     '[data-petal-size-sample], script, style, noscript, textarea, pre, code';
   const UPSTREAM = 'option[value="system"], option[value="dark"], option[value="light"]';
-  // 🎀 A-KEEP · Lily's choice: the chat bar as it was (its container, the heart's sheet and the trip panel it opens on
-  // the page's body, the camera's note), her 💗 on "this one", the sleep card's face, the fusion moons
-  const KEEP = '[data-petal-bar], .phh-sheet, .pmk-panel, .pc-note, [data-pick-this], [data-pick-keep], ' +
+  // 🎀 A-KEEP · Lily's choice: the chat bar as it was (its container, the trip panel it opens on the page's body, the
+  // camera's note), her 💗 on "this one", the sleep card's face, the fusion moons
+  const KEEP = '[data-petal-bar], .pmk-panel, .pc-note, [data-pick-this], [data-pick-keep], ' +
     '[data-sleep-face], .pf-glyph, .pf-moon';
   const ATTRS = ['title', 'aria-label', 'placeholder', 'alt', 'data-placeholder'];
   const at = (el) => {
@@ -65,15 +68,16 @@ CALM = r"""(() => {
   return out;
 })()"""
 
-# 🎀 A-KEEP · the heart as it was before A-NOEMOJI, by her choice: its 💗, each row its own emoji, each pin its 📌
+# the heart on the bar in her 💗 (A-KEEP) · inside, each icon place holds an outline picture (or the quiet sign a list
+# keeps), never an emoji (A-KEEP-b)
 PLACES = r"""(() => {
+  const pic = (el) => !!el && (!!el.querySelector('svg, img') || ['·', '↻'].includes(el.textContent.trim()));
   const q = (s) => [...document.querySelectorAll(s)];
-  const words = (e) => e.textContent.trim();
   return {
-    glyph: words(document.querySelector('[data-petal-heart] .phh-glyph')),
+    glyph: document.querySelector('[data-petal-heart] .phh-glyph')?.textContent.trim(),
     glyphPic: !!document.querySelector('[data-petal-heart] .phh-glyph svg'),
-    icos: q('.phh-sheet .phh-ico').filter((e) => !words(e) || e.querySelector('svg')).map((e) => e.closest('[data-petal-heart-row]')?.dataset.petalHeartRow ?? '?'),
-    pins: q('.phh-sheet .phh-pin:not(.phh-knob)').filter((b) => words(b) !== '📌').length,
+    icos: q('.phh-sheet .phh-ico').filter((e) => !pic(e)).map((e) => e.closest('[data-petal-heart-row]')?.dataset.petalHeartRow ?? '?'),
+    pins: q('.phh-sheet .phh-pin:not(.phh-knob)').filter((b) => !b.querySelector('svg')).length,
     nIcos: q('.phh-sheet .phh-ico').length,
     nPins: q('.phh-sheet .phh-pin:not(.phh-knob)').length,
   };
@@ -139,9 +143,9 @@ async def her_chat(p):
         await p.until(f"document.querySelector('[data-petal-heart-row=\"filter:{standins.HEART_ID}\"]')", 10, what='her heart filter row')
         pl = await p.js(PLACES)
         assert pl['glyph'] == '💗' and not pl['glyphPic'] and not pl['icos'] and not pl['pins'] and pl['nIcos'] >= 8 and pl['nPins'] >= 2, \
-            f'the heart as it was: its 💗, every row its emoji, every pin its 📌 (Lily\'s choice): {pl}'
-        heart_row = await p.js(f"document.querySelector('[data-petal-heart-row=\"filter:{standins.HEART_ID}\"] .phh-ico')?.textContent.trim()")
-        assert heart_row == '💗', f'her heart filter in its own 💗: {heart_row!r}'
+            f'her 💗 on the bar, outline pictures in every place inside: {pl}'
+        heart_row = await p.js(f"!!document.querySelector('[data-petal-heart-row=\"filter:{standins.HEART_ID}\"] .phh-ico svg')")
+        assert heart_row, 'her heart filter wears the outline heart in the list (its 💗 stays on the bar)'
         sz = await p.js(SIZES)
         assert sz['heart'] == [30, 30], f'the heart keeps its 30 px square: {sz}'
         assert sz['rowMin'] >= (44 if p.device == 'phone' else 40) - 0.5, f'rows keep their reach: {sz}'
@@ -157,7 +161,7 @@ async def her_chat(p):
             seen.append(await calm(p, f'the heart · {view}'))
             await tap(p, '.phh-back')
             await p.p.wait_for_selector('[data-petal-heart-sheet="main"]', timeout=5000)
-        return f"{len(seen)} views calm, the bar hers ({sum(seen)} elements read) · heart {sz['heart']} · rows ≥ {round(sz['rowMin'])} px · pins ≥ {round(sz['pinMin'])} px"
+        return f"{len(seen)} views calm (the heart's sheet too), the bar hers ({sum(seen)} elements read) · heart {sz['heart']} · rows ≥ {round(sz['rowMin'])} px · pins ≥ {round(sz['pinMin'])} px"
     finally:
         settings(models=['stub'])
 
@@ -192,7 +196,7 @@ async def her_pages(p):
 
 
 SCENARIOS = [
-    ('her chat: the reply, its row and ⋯ calm · the bar, the heart and its views as she chose', her_chat),
+    ('her chat: the reply, its row and ⋯, the heart and its views calm · the bar as she chose', her_chat),
     ('settings: Petal and Personalization in words', her_settings),
     ("her pages: the diary and her voice's diary", her_pages),
 ]
