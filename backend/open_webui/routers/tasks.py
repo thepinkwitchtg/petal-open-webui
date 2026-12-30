@@ -709,6 +709,20 @@ async def get_task_chats(
 #           /petal_hush/listening {listening, retry_s}: where the page looks before asking again (its field untouched)
 #         · the page (hush.js v0.31) needs ≥ 0.28
 #
+# v0.29 · a first line that looks empty is passed over (A-HUSH-c, lily dec 30: one chat whose reply whisper never came):
+#         · Petal mirrors the shape of the replies she's given, so her answer can open on a divider, a lone marker, a
+#           label, an empty quote, a tag, one emoji. hush kept only her first line: there it cleaned to nothing, the model
+#           wrote on to its own end, and no whisper came. now a line that says nothing (under 3 characters once it's
+#           cleaned, or no letter and no number in it) is passed over and the next line with words is her whisper, the
+#           model stopped at its end as always
+#         · one rule for both cuts (utils/petal_hush_stream.her_line), so the live line starts at the line that counts
+#           and nothing of a passed one is ever drawn
+#         · at most 4 are passed over (PASS_MAX; blank lines never count): one more stops the model, and the reason is
+#           "no line with words". a whisper of emojis alone (3 characters or more) is still hers when no words follow
+#         · the debug numbers gain passed_over {count, kinds: {divider · marker · label · quote · emoji-only · tag ·
+#           short: how many}} and the log line says the same: numbers and kinds, never her words
+#         · the page needs nothing new (≥ 0.28 still)
+#
 ##################################
 
 # 0.14 · upstream's tasks router now holds folder tasks (the old one became system_model): what the hush block took
@@ -1466,24 +1480,22 @@ def _petal_hush_cap(form_data):
 def _petal_hush_first_line(text, marks=False):
     """(line, None, quote) when her words survive the cleaning, before any length check · (None, why, False) when
     they don't · the same rules as utils/petal_hush_stream.LineCut, kept in step by the tests (A52: stray markdown
-    cleaned gently, a quote becomes a flag · A53: her markdown kept as marks; marks=True answers them fourth)"""
-    def out(line, why, quote, found=()):
-        return (line, why, quote, list(found)) if marks else (line, why, quote)
+    cleaned gently, a quote becomes a flag · A53: her markdown kept as marks; marks=True answers them fourth ·
+    🤫 v0.29: the first line that counts, both read by her_line; marks=True answers the kinds passed over fifth)"""
+    def out(line, why, quote, found=(), passed=()):
+        return (line, why, quote, list(found), list(passed)) if marks else (line, why, quote)
 
     if not isinstance(text, str) or not text.strip():
         return out(None, 'empty answer (no content — out of tokens while thinking?)', False)
     if '<think>' in text and '</think>' not in text:
         return out(None, 'still thinking when she stopped (unclosed <think>)', False)
     text = _PETAL_HUSH_THINK.sub('', text).split('</think>')[-1]
-    lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
-    if not lines:
+    if not text.strip():
         return out(None, 'only thinking, no line after it', False)
-    line = re.sub(r"^(line|whisper|here'?s?[^:]*):\s*", '', lines[0], flags=re.I)
-    line, found, quote = _petal_hush_stream.markdown(line, True)
-    line, found = _petal_hush_stream.strip_marked(line, found, '"“”\'‘’`*_ ')
-    if len(line) < 3:
-        return out(None, f'too short ({len(line)} chars)', False)
-    return out(line, None, quote, found)
+    got = _petal_hush_stream.her_line(text)  # 🤫 v0.29 · the empty-looking lines before her words passed over
+    if got.line is None:
+        return out(None, f'{_petal_hush_stream.NO_WORDS} ({len(got.passed)} passed over)', False, passed=got.passed)
+    return out(got.line, None, got.quote, got.marks, got.passed)
 
 
 def _petal_hush_clean(text, max_chars=72, max_words=14):
@@ -1501,11 +1513,14 @@ def _petal_hush_clean(text, max_chars=72, max_words=14):
 def _petal_hush_shape(text, max_chars=72, max_words=14, guard='measure', cap=None):
     """🌸 A52 · (line, why, info) under her length guard · measure: a line past the field is let go gracefully at a
     word boundary (info.trimmed, numbers) · ask: too big is a reason (the caller asks once more) · off: no limit ·
-    info.quote: her line was a markdown quote (the page draws it as her display quote)
+    info.quote: her line was a markdown quote (the page draws it as her display quote) · 🤫 v0.29 · info.passed_over:
+    the empty-looking lines before it ({count, kinds}, numbers and kinds only)
     🌸 A53 · info.marks: her markdown over the line ([[start, end, kind]]) · off with a `cap` (chars, words: the grown
     field's) never cuts a line that fits it; past it the line is let go gracefully, as measure does (info.trimmed.at)"""
-    line, why, quote, marks = _petal_hush_first_line(text, marks=True)
+    line, why, quote, marks, passed = _petal_hush_first_line(text, marks=True)
     info = {'quote': True} if quote else {}
+    if passed:
+        info['passed_over'] = _petal_hush_stream.passed_over(passed)
     if line is None:
         return None, why, info
 
@@ -1537,6 +1552,15 @@ def _petal_hush_shape(text, max_chars=72, max_words=14, guard='measure', cap=Non
     if len(line) > max_chars:
         return None, f'too long ({len(line)} chars, max {max_chars})', info
     return None, f'too many words ({len(line.split())}, max {max_words})', info
+
+
+def _petal_hush_passed(info) -> str:
+    """🤫 v0.29 · the log's word on the empty-looking lines passed over before hers (numbers and kinds, never her words)"""
+    over = info.get('passed_over')
+    if not over:
+        return ''
+    kinds = ', '.join(k if n == 1 else f'{k} ×{n}' for k, n in over['kinds'].items())
+    return f" · passed over {over['count']} ({kinds})"
 
 
 def _petal_hush_text(message) -> str:
@@ -1812,12 +1836,13 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
             f"{' · whole: ' + how['whole'] if how.get('whole') else ''}")
     trimmed = info.get('trimmed')
     guarded = f" · {guard}" + (f" trimmed {trimmed['from_chars']}→{trimmed['to_chars']} chars" if trimmed else '')
+    passed = _petal_hush_passed(info)  # 🤫 v0.29 · the empty-looking lines before hers
     if whisper:
-        log.info('petal hush[%s]: %s (%s)%s streamed in %dms → %d chars%s%s', mode, model_id, picked_by, waited, ms,
-                 len(whisper), told, guarded)
+        log.info('petal hush[%s]: %s (%s)%s streamed in %dms → %d chars%s%s%s', mode, model_id, picked_by, waited, ms,
+                 len(whisper), told, guarded, passed)
     else:
-        log.info('petal hush[%s]: %s (%s)%s streamed in %dms → trimmed: %s%s', mode, model_id, picked_by, waited, ms,
-                 why, told)
+        log.info('petal hush[%s]: %s (%s)%s streamed in %dms → trimmed: %s%s%s', mode, model_id, picked_by, waited, ms,
+                 why, told, passed)
     out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'streamed': True,
            'how': how, 'guard': guard}  # 🌸 A48 · numbers only: how her line reached the page
     if whisper:  # 🌸 A59 · hush's store: a line Petal wrote for her field (numbers only)
@@ -1835,7 +1860,9 @@ async def _petal_hush_stream_body(request, user, models, form_data, model_id, pi
     if form_data.get('debug'):  # numbers only — safe to paste anywhere
         out['debug'] = {'mode': mode, 'model': _petal_hush_base(models, model_id), 'picked_by': picked_by,
                         'prompt_chars': len(content), 'raw_chars': len(text), 'ms': ms, 'first_ms': first_ms,
-                        'lines': lines, 'guard_counts': dict(_PETAL_HUSH_GUARD), **stats}
+                        'lines': lines, 'guard_counts': dict(_PETAL_HUSH_GUARD),
+                        # 🤫 v0.29 · {count, kinds}: the empty-looking lines before hers, never her words
+                        'passed_over': info.get('passed_over') or _petal_hush_stream.passed_over(()), **stats}
     if form_data.get('peek'):  # the one door to the words — your console, your eyes
         out['peek'] = {'prompt': content, 'raw': text}
     yield _petal_hush_stream.event('done', **out)
@@ -1908,7 +1935,7 @@ async def petal_hush_dials(request: Request, user=Depends(get_verified_user)):
     changed = [n for n, d in dials.items() if 'refused' in d or 'adjusted' in d]
     unknown = sorted(k for k in cfg if isinstance(k, str) and k not in _PETAL_HUSH_DIALS and k not in _PETAL_HUSH_WORDS_KEYS
                      and not k.startswith(('_', '#', '//')))  # her notes to herself are hers
-    return {'source': cfg_src, 'dials': dials, 'changed': changed, 'unknown': unknown[:40], 'block': 'v0.28',
+    return {'source': cfg_src, 'dials': dials, 'changed': changed, 'unknown': unknown[:40], 'block': 'v0.29',
             'hammer_s': _PETAL_HUSH_HAMMER_S}
 
 
@@ -2320,10 +2347,13 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
                     raw = f'{raw}\n\n── second ask ──\n{message2.get("content")}'
     ms = round((_petal_time.monotonic() - t0) * 1000)
     waited = f" waited {stats['waited_ms']}ms," if stats.get('waited_ms') else ''
+    passed = _petal_hush_passed(info)  # 🤫 v0.29 · the empty-looking lines before hers
     if whisper:
-        log.info('petal hush[%s]: %s (%s)%s wrote in %dms → %d chars', mode, model_id, picked_by, waited, ms, len(whisper))
+        log.info('petal hush[%s]: %s (%s)%s wrote in %dms → %d chars%s', mode, model_id, picked_by, waited, ms,
+                 len(whisper), passed)
     else:
-        log.info('petal hush[%s]: %s (%s)%s wrote in %dms → trimmed: %s', mode, model_id, picked_by, waited, ms, why)
+        log.info('petal hush[%s]: %s (%s)%s wrote in %dms → trimmed: %s%s', mode, model_id, picked_by, waited, ms, why,
+                 passed)
 
     out = {'whisper': whisper, 'mode': mode, 'model': model_id, 'picked_by': picked_by, 'guard': guard}
     if whisper:  # 🌸 A59 · hush's store: a line Petal wrote for her field (numbers only)
@@ -2354,6 +2384,7 @@ async def petal_hush(request: Request, form_data: dict, user=Depends(get_verifie
             'reasoning_chars': len(reasoning) if isinstance(reasoning, str) else None,
             'usage': body.get('usage'),
             'ms': ms,
+            'passed_over': info.get('passed_over') or _petal_hush_stream.passed_over(()),  # 🤫 v0.29 · as the live line's
             **stats,
         }
     if form_data.get('peek'):  # the one door to the words — your console, your eyes

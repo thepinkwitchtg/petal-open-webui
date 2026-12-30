@@ -12,7 +12,7 @@ takes to know it belongs to the line:
     dropped) or not; a line opening on "here" holds for its first 32 characters, where a label finds
     its colon (the rule can reach a later colon too: then the last word corrects the line, rarely)
   · closing quotes and stars hold until a letter follows them (a closing quote never flashes)
-  · the end of the first line ends the whisper: the model is stopped there (a whisper is one line)
+  · the end of her line ends the whisper: the model is stopped there (a whisper is one line)
   · a line past max_chars / max_words is known to be too big the moment it passes: the route stops
     the model and asks once more, shorter, as it always did
 
@@ -44,17 +44,30 @@ A53 · hush grows and speaks markdown:
 (utils/petal_tones.py), anywhere else it leaves before her marks are read (so they count the letters that stay): her
 phone drew a homeless one as a little square of skin (dec 20, between 👁️ and 🎀). the stream shows the same as the whole
 answer: a tone is judged by the letter before it, which has always arrived already
+
+🤫 A-HUSH-c · a first line that looks empty (lily dec 30: one chat whose reply whisper never came). Petal mirrors the shape
+of the replies she's given, so her answer can open on a divider, a lone marker, a label, an empty quote, a tag, one emoji.
+hush kept only her first line: there it cleaned to nothing, the model wrote on to its own end, and no whisper came
+  · `her_line` walks her lines: one that looks empty is passed over, the first that counts is her whisper. a line
+    counts from 3 characters once it's cleaned (as before), a letter or a number among them. the route reads the whole
+    answer with it and LineCut the answer still coming: one rule, the tests hold both to it
+  · the live line starts at the line that counts: while a line could still turn out empty-looking it's held (up to its
+    third character and its first letter), so nothing of a passed one is ever drawn
+  · at most PASS_MAX are passed over (blank lines never count): one more, and the model is stopped with "no line with
+    words". a whisper of emojis alone, 3 characters or more, is still hers when no words come after it
+  · which kinds were passed over is told in numbers (`passed_over`), never a word of hers
 """
 
 from __future__ import annotations
 
 import json
 import re
-from typing import AsyncIterator
+import unicodedata
+from typing import AsyncIterator, NamedTuple
 
 from open_webui.utils import petal_tones  # 🎨🏻 A-SMALL 3 · porcelain only where skin lives
 
-# the same rules as routers/tasks.py `_petal_hush_clean` (kept in step by the tests)
+# the same rules as routers/tasks.py `_petal_hush_clean` (kept in step by the tests · A-HUSH-c: both read `her_line`)
 THINK = re.compile(r'<think>.*?</think>', re.S | re.I)
 LABEL = re.compile(r"^(line|whisper|here'?s?[^:]*):\s*", re.I)
 STRIP = '"“”\'‘’`*_ '
@@ -75,6 +88,22 @@ GUARDS = ('measure', 'ask', 'off')
 ELLIPSIS = '…'
 ENDS = '.!?~…'  # a line let go right after one of these needs no ellipsis
 LET_GO = ' ,;:–—-·'  # what a trimmed line lets go of at its end before the ellipsis
+
+# 🤫 A-HUSH-c · what stands on a line in place of words
+COUNTS_FROM = 3  # characters a cleaned line needs to count
+PASS_MAX = 4  # empty-looking lines passed over, at most
+NO_WORDS = 'no line with words'
+DASHES = set('-‐‑‒–—―─━┄┅┈┉╌╍═')
+RULES = DASHES | set('=_*~+·•‧∙⋅◦.⋯:|⋆')  # three or more of them, and no word: a divider
+QUOTATION = set('"“”„‟\'‘’‚‛«»‹›「」『』')
+MARKERS = set('*_`~#>+-•|\\')
+LABEL_ALONE = re.compile(r"(?:line|whisper)\s*:?|here(?:'?s| is| are)\b[^:]*:")  # "**Whisper:**", "*Here's one:*", cleaned
+_LABEL_STARTS = ('line', 'whisper', "here's", 'heres', 'here is', 'here are')
+LIST_ALONE = re.compile(r'\d{1,3}[.)]')  # "1." and nothing after it
+LIST_MAYBE = re.compile(r'\d{1,3}[.)]?')  # …still writing
+FENCE = re.compile(r'(?:`{3,}|~{3,})\s*[\w+#.-]*')  # a code fence, with its language or without
+KEYCAP = re.compile(r'[0-9#*]\ufe0f?\u20e3')  # 1️⃣ is an emoji: its digit is no word
+STAYS = ('emoji-only', 'short')  # kinds a whisper may still be made of, when no line with words comes
 
 
 def _prepare(line: str, done: bool) -> tuple[str, bool]:
@@ -315,17 +344,122 @@ def _maybe_label(line: str) -> bool:
     return low.startswith('here') and len(low) <= HERE_HOLD
 
 
+# ── 🤫 A-HUSH-c · the first line that counts ───────────────────────────────
+
+
+def has_words(text: str) -> bool:
+    """a letter or a number in it (never a keycap's digit, nor the ﾟ of a ･ﾟ✧)"""
+    return any((k := unicodedata.category(c))[0] in 'LN' and k != 'Lm' for c in KEYCAP.sub('', text))
+
+
+def _only_label(text: str, done: bool) -> bool:
+    """a cleaned line that is a label and nothing else (in bold, in italics, in quotes, or the word with its colon
+    forgotten) · while she's still writing: one that may yet be (opening on "here's" it's held as its plain twin is, up
+    to HERE_HOLD; *Here, with you* is drawn from its comma)"""
+    low = text.lower().replace('’', "'")
+    if LABEL_ALONE.fullmatch(low):
+        return True
+    return not done and (
+        any(w.startswith(low) for w in _LABEL_STARTS)
+        or (low.startswith(_LABEL_STARTS[2:]) and ':' not in low and len(low) <= HERE_HOLD)
+    )
+
+
+def _kind(line: str, text: str, labelled: bool) -> str:
+    """what an empty-looking line is, read from its signs (`line` as she wrote it, its label let go; `text` what's left
+    of it): divider · marker · label · quote · tag (a tag, or a picture with no words) · emoji-only · short (a word or a
+    sign or two: "hi", "?!")"""
+    if _only_label(text, True) or (labelled and not text):
+        return 'label'
+    signs = ''.join((text or TAG.sub('', LINK.sub(lambda m: m.group(1), line))).split()).replace(ELLIPSIS, '...')
+    if not signs:
+        return 'tag'
+    have = set(signs)
+    if have <= QUOTATION | MARKERS and (have & QUOTATION or line[0] == '>'):
+        return 'quote'
+    if sum(c in RULES for c in signs) >= 3 or (have <= DASHES and signs != '-'):
+        return 'divider'
+    if have <= MARKERS or LIST_ALONE.fullmatch(text) or FENCE.fullmatch(line):
+        return 'marker'
+    if any(unicodedata.category(c) in ('So', 'Me') or petal_tones.is_tone(c) for c in signs):
+        return 'emoji-only'
+    return 'short'
+
+
+def read_line(raw: str, done: bool = True) -> tuple[str, list, bool, str | None]:
+    """(text, marks, quote, kind) · one line of hers, cleaned by hush's rules: a label let go, her markdown kept as marks,
+    quotes and stars off its ends · kind None: it counts · else it looks empty, and kind names what it is · while she's
+    still writing it (done False) it counts once nothing to come could make it look empty"""
+    line = raw.strip()
+    label = LABEL.match(line)
+    if label:
+        line = line[label.end():]
+    elif not done and _maybe_label(line):
+        return '', [], False, 'label'  # it may still be a label: held (a few letters, or a line opening on "here")
+    # 🌸 A52 · a quote is a flag · A53 · her markdown kept as marks over the words (a marker never shows)
+    text, marks, quote = markdown(line, done)
+    text, marks = strip_marked(text, marks, STRIP)  # (still writing: a closing quote waits)
+    empty = (len(text) < COUNTS_FROM or not has_words(text) or _only_label(text, done) or FENCE.fullmatch(line)
+             or (LIST_ALONE if done else LIST_MAYBE).fullmatch(text))
+    return text, marks, quote, _kind(line, text, bool(label)) if empty else None
+
+
+class Read(NamedTuple):
+    """what her lines say so far (`her_line`)"""
+
+    line: str | None  # her whisper, cleaned (still writing: as far as she's come) · None: none yet, or none at all
+    marks: list
+    quote: bool
+    passed: list  # the empty-looking lines before it, by kind, in her order
+    ended: bool  # nothing more belongs to it: its end came, or one empty-looking line too many
+    held: str = ''  # still writing: a last line that may yet look empty, never drawn
+
+
+def her_line(text: str, whole: bool = True) -> Read:
+    """her whisper in what she wrote: the first line that counts, the empty-looking ones before it passed over (PASS_MAX
+    at most, blank ones never counted) · whole False: she's still writing, the last line has no end yet · when no line
+    with words comes, the first of emojis or signs alone (3 characters or more) is still her whisper"""
+    passed: list = []
+    kept: Read | None = None
+    rest = text.lstrip()
+    while rest:
+        m = NEWLINE.search(rest)
+        done = whole or m is not None
+        line, marks, quote, kind = read_line(rest[: m.start()] if m else rest, done)
+        if kind is None:
+            return Read(line, marks, quote, passed, done)
+        if not done:
+            return Read(None, [], False, passed, False, line)
+        if kept is None and kind in STAYS and len(line) >= COUNTS_FROM:
+            kept = Read(line, marks, quote, list(passed), True)
+        if len(passed) == PASS_MAX:
+            return kept or Read(None, [], False, passed, True)
+        passed.append(kind)
+        rest = rest[m.end():].lstrip() if m else ''
+    if whole:
+        return kept or Read(None, [], False, passed, True)
+    return Read(None, [], False, passed, False)
+
+
+def passed_over(kinds) -> dict:
+    """the lines passed over, for her debug numbers: {count, kinds: {kind: how many}}"""
+    kinds = list(kinds)
+    return {'count': len(kinds), 'kinds': {k: kinds.count(k) for k in dict.fromkeys(kinds)}}
+
+
 class LineCut:
     """feed it what the model writes, piece by piece; read `visible` after each piece
 
     visible: the part of the line already certain (a prefix of the final clean line, as a rule)
     marks:   🌸 A53 · her markdown over `visible` ([[start, end, kind]]: b · i · code), closed spans only
-    done:    the first line has ended (a newline after her words): nothing more belongs to it
+    done:    her line has ended (a newline after her words): nothing more belongs to it · 🤫 A-HUSH-c: or one
+             empty-looking line too many came, and there's no line (visible stays empty)
     over:    the line is already past max_chars or max_words: it can only be trimmed, never fit
     quote:   🌸 A52 · her line is a markdown quote (> "…"): the page draws it as her display quote
     guard:   🌸 A52 · measure (whole words only, never one the trim would let go) · ask (the line as it comes, the
              route asks again when it's over) · off (no limit: the line is as long as she writes it · A53: the route
              reads off as measure at the grown field's cap, so a line that fits is never cut)
+    passed:  🤫 A-HUSH-c · the empty-looking lines before it, by kind (never drawn)
     """
 
     def __init__(self, max_chars: int = 72, max_words: int = 14, guard: str = 'ask'):
@@ -340,6 +474,7 @@ class LineCut:
         self.done = False
         self.over = False
         self.quote = False
+        self.passed: list = []
 
     def feed(self, piece: str) -> str:
         if piece and not self.done:
@@ -355,23 +490,12 @@ class LineCut:
         hold = _partial_tag_tail(t)
         if hold:
             t = t[:-hold]
-        s = t.lstrip()
-        if not s:
-            return
-        m = NEWLINE.search(s)
-        done = m is not None
-        line = (s[: m.start()] if done else s).strip()
-        label = LABEL.match(line)
-        if label:
-            line = line[label.end():]
-        elif not done and _maybe_label(line):
-            return  # it may still be a label: held (a few letters, or a line opening on "here")
-        # 🌸 A52 · a quote is a flag · A53 · her markdown kept as marks over the words (a marker never shows)
-        line, marks, self.quote = markdown(line, done)
-        line, marks = strip_marked(line, marks, STRIP + ' ', right=False)
-        line, marks = strip_marked(line, marks, STRIP + ' ', left=False)  # (still writing: a closing quote waits)
-        over = len(line) > self.max_chars or len(line.split()) > self.max_words
-        if self.guard == 'measure':
+        got = her_line(t, whole=False)  # 🤫 A-HUSH-c · the empty-looking lines passed over, by the route's own rule
+        self.passed = got.passed
+        line, marks, done = got.line or '', got.marks, got.ended
+        size = got.held or line  # (a line held runs no further than one drawn would)
+        over = len(size) > self.max_chars or len(size.split()) > self.max_words
+        if self.guard == 'measure' and line:
             # 🌸 A52 · only whole words she will keep: a word still arriving waits for its space (or her line's end),
             # and a word the trim would let go is never shown (her field is never rewritten in front of her)
             whole = len(line) if done else len(line[: max(line.rfind(' '), 0)].rstrip())
@@ -381,7 +505,8 @@ class LineCut:
                 line, marks = strip_marked(line, marks, STRIP + ' ', left=False)
         self.visible = line
         self.marks = marks
-        self.done = done and bool(line)
+        self.quote = got.quote
+        self.done = done and (bool(line) or got.line is None)
         if over:
             self.over = True
 
