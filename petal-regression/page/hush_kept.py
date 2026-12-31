@@ -1,4 +1,4 @@
-"""🧪 page · A-DIARY · her thumb's whisper is kept until she can see it (hush v0.33, desktop and phone, in her skin)
+"""🧪 page · A-DIARY · A-VIBES-e · a whisper is kept until she can see it (hush v0.34, desktop and phone, in her skin)
 
 lily dec 31: thumbs pressed while Petal spoke aloud and she was typing brought nothing · her field and her voice are both
 moving while she taps, so the whisper waits for them instead of letting go (every order of it: hush_evenings.py):
@@ -13,7 +13,16 @@ moving while she taps, so the whisper waits for them instead of letting go (ever
   her first letter first   she begins to write before the whisper's first letter: kept, the field says what it said, and
                            it's asked again once the field is empty
   too old                  kept longer than her queue stays fresh (queue_fresh_minutes): it lets go, nothing is asked
-  taken back               her same 👍🏻 again while it waits: let go, nothing is asked"""
+  taken back               her same 👍🏻 again while it waits: let go, nothing is asked
+
+and the reply's own whisper (A-VIBES-e): a few letters typed and erased while Petal wrote cost it its whisper, though the
+field was empty again (her writing session outlives the letters she erases):
+
+  letters, gone            typed and erased while Petal writes: her reply's whisper comes as it always does, asked once
+  letters, still there     her words are in the field as Petal finishes and her reading wait runs out: kept, petalHush.status()
+                           says "waiting: field not empty", nothing asked · once they're gone it's asked, once, live
+  her letters, sent        the reply's whisper waits under her words, and she sends them: it's over, nothing asked for it · the
+                           newer reply has its own"""
 
 import json
 import sys
@@ -24,7 +33,7 @@ from api import Api  # noqa: E402
 from check import Suite  # noqa: E402
 from page import THREAD, knobs, model_knobs, rhythm, run  # noqa: E402
 
-S = Suite('page · her thumb kept')
+S = Suite('page · whispers kept')
 A = Api()
 LINE = 'thank you for feeding me, rose 💗'
 READ = 'a quiet line while you read'
@@ -316,6 +325,74 @@ async def taken_back(p):
     return 'let go with her thumb · nothing asked'
 
 
+# ── a few letters while Petal writes, and none of them stay ──
+async def letters_gone(p):
+    await begin(p, aloud=False, reply_read_base=1)
+    await a_reply(p, 'a story to begin with')  # a chat's first whisper comes as it opens
+    await write(p, '[[single]] [[pace=90]] another story, slowly')
+    mark = A.model_mark()
+    await send(p)
+    await p.p.wait_for_timeout(1500)
+    await p.js("document.querySelector('#chat-input').focus()")
+    await p.p.keyboard.type('oh wai', delay=40)
+    await p.until(f'!({EMPTY})', 5, what='her letters in the field')
+    for _ in range(6):
+        await p.p.keyboard.press('Backspace')
+    await p.until(EMPTY, 5, what='her field empty again')
+    lp = await p.js(LOOP)
+    assert lp['reply'] and not lp['reply_kept'], f'Petal still writes (her reply’s ask waits for her): {lp}'
+    await thumbs(p, 2)
+    n = await p.until(REPLY_WHOLE, 40, what='the reply’s own whisper')
+    assert n['mode'] == 'reply' and len(asks(mark, thumb=False)) == 1, f'asked once, as ever: {n} · {len(asks(mark))}'
+    return 'six letters typed and erased while Petal wrote · the whisper came, asked once'
+
+
+# ── her letters still there when it's due ──
+async def letters_there(p):
+    await begin(p, aloud=False, reply_read_base=1)
+    await a_reply(p, 'a story to begin with')
+    await write(p, '[[single]] another story')
+    mark = A.model_mark()
+    await send(p)
+    await p.js("document.querySelector('#chat-input').focus()")
+    await p.p.keyboard.type('oh wait', delay=30)
+    await thumbs(p, 2)
+    await p.until(f"(() => {{ const l = {LOOP}; return l && l.reply_kept ? l : null; }})()", 30, what='her reply’s whisper due, and kept')
+    st = await p.js(STATUS)
+    assert st == 'waiting: field not empty', st
+    await p.p.wait_for_timeout(1200)
+    assert not asks(mark), f'nothing asked under her words: {len(asks(mark))}'
+    t0 = await erase(p)
+    await p.until(f"(window.__hk || []).some((r) => r.t >= {t0} && r.mode === 'reply' && r.live)", 10, what='the reply’s own whisper asked')
+    await p.until(REPLY_WHOLE, 30, what='and whole')
+    first = next(r['t'] for r in await rows(p, t0) if r['mode'] == 'reply' and r['live'])
+    assert 450 <= first - t0 < 2500, f'asked just after her field empties: {first - t0} ms'
+    assert len(asks(mark, thumb=False)) == 1 and len(asks(mark)) == 1, f'asked once: {len(asks(mark))}'
+    lp = await p.js(LOOP)
+    assert not lp['reply_kept'] and not (await p.js(STATUS)).startswith('waiting'), lp
+    return f'{st!r} · asked {round((first - t0) / 1000, 2)} s after her field emptied'
+
+
+# ── her letters become her next message ──
+async def letters_sent(p):
+    await begin(p, aloud=False, reply_read_base=1)
+    await a_reply(p, 'a story to begin with')
+    await write(p, '[[single]] another story')
+    mark = A.model_mark()
+    await send(p)
+    await write(p, '[[single]] and one more')
+    await thumbs(p, 2)
+    await p.until(f"(() => {{ const l = {LOOP}; return l && l.reply_kept ? l : null; }})()", 30, what='her reply’s whisper due, and kept')
+    await send(p)
+    await thumbs(p, 3)
+    lp = await p.js(LOOP)
+    assert not lp['reply_kept'], f'the reply before her message is over: {lp}'
+    assert not asks(mark, thumb=False) or lp['reply'] or (await p.js(NOW))['mode'] == 'reply', 'only the newer reply’s own'
+    await p.until(REPLY_WHOLE, 40, what='the newer reply’s own whisper')
+    assert len(asks(mark, thumb=False)) == 1, f'one whisper asked, the newer reply’s: {len(asks(mark))}'
+    return "her letters sent · the reply before is over, the newer one's own came"
+
+
 SCENARIOS = [
     ('she writes and listens: kept, and status says why', writing_and_listening),
     ('early in a reading: her thumb comes, the reply gives way', early_in_a_reading),
@@ -323,6 +400,9 @@ SCENARIOS = [
     ('her first letter comes first: kept, never lost', her_letter_first),
     ('too old: it lets go, nothing asked', too_old),
     ('taken back while it waits: nothing asked', taken_back),
+    ('letters typed and erased while Petal writes: her reply’s whisper comes', letters_gone),
+    ('letters still there when it is due: kept, then asked once they are gone', letters_there),
+    ('letters sent: that reply’s is over, the newer one has its own', letters_sent),
 ]
 
 knobs()

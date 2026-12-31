@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · woven  ·  v0.3 (A-SKIN dec 30 · A-SKIN-b dec 30 · A-DIARY dec 31)
+   🌸 petal · woven  ·  v0.4 (A-SKIN dec 30 · A-SKIN-b dec 30 · A-DIARY dec 31 · A-VIBES-e dec 31)
 
    "You're not texting. You're woven."
 
@@ -20,6 +20,9 @@
    v0.3 · A-DIARY, two quiet ones beside them, fine and contour:
           the gradient was a little much for a long talk, so the
           same edge in one violet, the line her desktop wears.
+   v0.4 · A-VIBES-e, her field wears the shape she picks too
+          (chat.css, where she writes), and her entries end where
+          her field ends, so the two edges stand as one.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── 1 · her words ──────────────────────────────────────────
@@ -166,9 +169,16 @@ html.petal :is(html[data-petal-entry='blush'] [data-petal-her], [data-petal-entr
 	content: none;
 }
 
+/* under a shape she picks, her entries end where her field ends: their edge and its edge stand as one line down the page
+   (they stopped 6 px short of it · the strand stays where it is) */
+html.petal[data-petal-entry] [data-petal-her] {
+	inset-inline-end: -0.375rem;
+}
+
 /* a chat seen through a small window (the search, the list's hover card) dresses every message in utilities this sheet
    can't outrank. they read these variables, so her words answer there too, and what she wrote inside gets them back */
 html.petal [id^='chat-preview-'] [data-petal-her] {
+	inset-inline-end: 0;
 	--her-turn: 0.875rem;
 	--app-base-800: transparent;
 	--radius-2xl: 0 0 var(--her-turn) 0;

@@ -182,7 +182,8 @@ describe('the chat bar as it was', () => {
 });
 
 // 🧪 A-KEEP-b (dec 29, in A-SKIN) · she asked for the chat bar back, not the heart: its rows wear A-NOEMOJI's calm
-// pictures again, and the cherry is gone for good
+// pictures again, and the cherry is gone for good · A-VIBES-e (dec 31) · one row wears its emoji again, by her word: 💅🏻
+// for vibes, drawn in the very face her 💗 on the bar is
 describe("the heart's rows", () => {
 	const heart = read('src/lib/components/chat/MessageInput/PetalHeart.svelte');
 	const markup = heart.slice(heart.lastIndexOf('</script>'), heart.indexOf('<style>'));
@@ -190,9 +191,14 @@ describe("the heart's rows", () => {
 	it('each wears an outline picture, or a quiet sign where a list has none of its own (·, ↻)', () => {
 		const icons = [...markup.matchAll(/<span class="phh-ico[^"]*" aria-hidden="true">(.*?)<\/span>/gs)].map((m) => m[1].trim());
 		expect(icons.length).toBeGreaterThanOrEqual(20);
-		for (const i of icons) expect(i, i).toMatch(/^(?:<PetalIcon name=(?:"\w+"|\{[^}]+\})[^>]*\/>|<PetalActIcon id=\{a\.id\} \/>|[·↻])$/);
-		for (const word of ['mode', 'pick', 'bare', 'voice', 'vibes', 'trail', 'stream', 'trip', 'vow', 'fusion', 'sleep', 'holds', 'pictures', 'mend', 'row'])
+		for (const i of icons.filter((x) => x !== '💅🏻')) expect(i, i).toMatch(/^(?:<PetalIcon name=(?:"\w+"|\{[^}]+\})[^>]*\/>|<PetalActIcon id=\{a\.id\} \/>|[·↻])$/);
+		for (const word of ['mode', 'pick', 'bare', 'voice', 'trail', 'stream', 'trip', 'vow', 'fusion', 'sleep', 'holds', 'pictures', 'mend', 'row'])
 			expect(icons.some((i) => i.includes(`name="${word}"`)), word).toBe(true);
+	});
+
+	it('vibes alone wears an emoji: 💅🏻, porcelain, on its own row, in the emoji face of her 💗', () => {
+		expect(markup).toMatch(/data-petal-heart-row="vibes">\s*<button[^\n]*data-petal-vibes-open[^\n]*>\s*<span class="phh-ico phh-glyph" aria-hidden="true">💅🏻<\/span>/);
+		expect(markup.match(/<span class="phh-ico[^"]*" aria-hidden="true">💅🏻<\/span>/g)?.length).toBe(1);
 	});
 
 	it('its pins are pins, never 📌, and no filter, mode or stream brings an emoji of its own into the list', () => {
@@ -202,9 +208,9 @@ describe("the heart's rows", () => {
 		expect(markup).not.toMatch(/\{(?:f|m|p|trip|current|stream\??)\.emoji/);
 	});
 
-	it('no cherry anywhere in it, and only her 💗 is an emoji on the page', () => {
+	it('no cherry anywhere in it, and only her 💗 and the 💅🏻 of vibes are emoji on the page', () => {
 		expect(markup).not.toContain('🍒');
-		expect(markup.replace(/<!--[\s\S]*?-->/g, '').match(/\p{Extended_Pictographic}/gu)).toEqual(['💗']);
+		expect(markup.replace(/<!--[\s\S]*?-->/g, '').match(/\p{Extended_Pictographic}/gu)).toEqual(['💗', '💅']);
 	});
 
 	it('what is on reads in true white, its picture in her pink (words stay white)', () => {

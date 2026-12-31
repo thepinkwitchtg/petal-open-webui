@@ -481,7 +481,7 @@
 			<!-- 💅🏻 A-VIBES · her looks: the face Petal writes in, its weights, her picture, the whisper, the voice a look carries -->
 			<div class="phh-row" data-petal-heart-row="vibes">
 				<button type="button" class="phh-go" data-petal-heart-go data-petal-vibes-open on:click={() => go('vibes')}>
-					<span class="phh-ico" aria-hidden="true"><PetalIcon name="vibes" /></span>
+					<span class="phh-ico phh-glyph" aria-hidden="true">💅🏻</span>
 					<span class="phh-main">
 						<span class="phh-name">{$i18n.t('vibes')}</span>
 						<span class="phh-sub">{lookNow.name} · {lookLine(lookNow, lookDevice)}</span>
@@ -846,7 +846,8 @@
 		outline: 2px solid oklch(0.711 0.214 var(--p-h-accent, 352) / 0.7);
 		outline-offset: 2px;
 	}
-	/* 🎀 A-KEEP · her 💗 on the bar, as she chose it (A-SKIN: the rows inside went back to their calm pictures) */
+	/* 🎀 A-KEEP · her 💗 on the bar, as she chose it (A-SKIN: the rows inside went back to their calm pictures · A-VIBES-e:
+	   but vibes, which wears its 💅🏻 again by her word) */
 	.phh-glyph {
 		font-family: var(--font-emoji, 'SamsungColorEmoji'), sans-serif;
 		font-size: 0.98rem;

@@ -39,6 +39,9 @@
 //    skin (static/petal/woven.css), told by one word on <html> (data-petal-entry)
 //  · A-DIARY (lily dec 31: the gradient "mybe too much for the calmer vibe of long discussions", with the quiet violet
 //    line of her desktop beside it): two more to try, fine · contour
+//  · A-VIBES-e (lily dec 31: the other shapes "cute", but only the strand went with her chat bar): the same word dresses
+//    her field and the edit box too (chat.css), so her entries and where she writes read as one whichever she picks ·
+//    nothing new is saved for it
 //
 // this file holds the pure pieces (tested in petal-regression/unit/vibes.test.ts) · petal-vibes-live.ts wears them
 
@@ -68,7 +71,8 @@ export type Part = 'field' | 'say' | 'her';
 export const PARTS: Part[] = ['field', 'say', 'her'];
 export type Sizes = Record<Device, DeviceSizes>;
 export type Inks = { say: string; her: string };
-/** how her entries are drawn (A-SKIN-b · A-DIARY): the strand she has, and five to choose from (woven.css draws them) */
+/** how her entries are drawn (A-SKIN-b · A-DIARY), and her field with them (A-VIBES-e): the strand she has, and five to
+ *  choose from (woven.css draws the entries, chat.css the field) */
 export const ENTRIES = ['strand', 'fine', 'contour', 'square', 'glass', 'blush'] as const;
 export type Entry = (typeof ENTRIES)[number];
 export const ENTRY: Entry = 'strand'; // worn until she chooses one

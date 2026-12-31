@@ -11,7 +11,13 @@ dec 31: two quiet ones more, fine and contour, in her desktop's own violet line)
   the quiet line  fine and contour, as painted: one violet along the edge (her desktop's own), a pixel wide, seen on the
                   light it stands on and never a pink in it
   small windows   the search shows her words in the shape she chose, without a bubble
-  another theme   upstream's own bubble, whatever she chose
+  her field too   (A-VIBES-e · lily dec 31: "cute, but only the strand matches the chat bar") each shape dresses the chat bar
+                  and the edit box: the same corners, the same line, the same light as her entries, as computed and as
+                  painted, their right edges one line down the page · nothing moves or grows with a shape · the strand and
+                  the bar as they were · the small scene in vibes drawn by the same rule
+  in her field    her typing in true white and the whisper stay easy to read on every shape, at rest and lit · a temporary
+                  chat keeps its dashes, in the shape's own colour
+  another theme   upstream's own bubble and bar, whatever she chose
 """
 
 import asyncio
@@ -268,14 +274,171 @@ async def small_windows(p):
     return 'in the search: ' + ' · '.join(out)
 
 
+# ── her field wears it too (A-VIBES-e) ──
+BAR = '[data-petal-bar]'
+FIELD = r"""(sel) => { const e = [...document.querySelectorAll(sel)].filter((x) => x.checkVisibility()).at(-1); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect();
+  return { image: c.backgroundImage, clip: c.backgroundClip, corners: c.borderRadius, border: [c.borderTopStyle, c.borderTopWidth, c.borderTopColor], shadow: c.boxShadow,
+    box: [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10), moving: e.getAnimations().length }; }"""
+# the first light each bar wears, and how many layers draw it: its light, its ground, its frame
+LIGHT = {'strand': ('linear-gradient(100deg', 3), 'fine': ('radial-gradient(97% 128% at 100% 100%', 3), 'contour': ('radial-gradient(97% 128% at 100% 100%', 3),
+         'square': ('linear-gradient(', 6), 'glass': ('linear-gradient(', 3), 'blush': ('linear-gradient(200deg', 5)}
+ROUND = {'strand': '24px', 'fine': '18px', 'contour': '12px 12px 18px', 'square': '0px', 'glass': '12px', 'blush': '22px 22px 6px'}
+# across an edge, as painted: the pixels from 4 px outside to 6 px inside, at the middle of the right side, and at 62% of the top and the foot
+ACROSS = r"""async ([b64, box]) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const k = img.width / innerWidth;
+  const at = (x, y) => [...g.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3); const [x, y, w, h] = box.map((v) => v * k); const run = (fn) => { const o = []; for (let d = -4 * k; d <= 6 * k; d++) o.push(fn(d)); return o; };
+  return { side: run((d) => at(x + w - d, y + h * 0.5)), top: run((d) => at(x + w * 0.62, y + d)), foot: run((d) => at(x + w * 0.62, y + h - d)), k }; }"""
+
+
+def layers(image: str) -> int:
+    depth, n = 0, 1
+    for ch in image:
+        depth += (ch == '(') - (ch == ')')
+        n += ch == ',' and depth == 0
+    return n
+
+
+def like(px: list, colour: list, by: int = 6) -> list:
+    return [q for q in px if all(abs(a - b) <= by for a, b in zip(q, colour))]
+
+
+async def her_field(p):
+    out, first = [], None
+    for shape in SHAPES:
+        settings(petalVibes=None if shape == 'strand' else kept(entry=shape))
+        cid, ids = planted()
+        await opened(p, cid, ids[-1])
+        await p.until(f"({SAYS} ?? 'strand') === '{shape}'", 10, what=shape)
+        await p.js('document.activeElement?.blur()')
+        if p.device == 'desktop':
+            await p.p.mouse.move(700, 8)
+        await p.p.wait_for_timeout(250)
+        k, entry = await p.p.evaluate(FIELD, BAR), await p.p.evaluate(READ, f'#message-{ids[4]} [data-petal-her]')
+        light, n = LIGHT[shape]
+        assert k['image'].startswith(light) and layers(k['image']) == n and k['corners'] == ROUND[shape], f"{shape}: {k['corners']} · {layers(k['image'])} layers · {k['image'][:60]}"
+        assert k['border'][:2] == ['solid', '1px'] and k['border'][2] == 'rgba(0, 0, 0, 0)' and not k['moving'], f'{shape}: a frame of light alone, still: {k["border"]}'
+        if shape not in ('strand', 'fine'):  # (those two are an edge and its bend: a field needs all four corners)
+            assert k['corners'] == entry['corners'], f'{shape}: the same corners as her entries: {k["corners"]} · {entry["corners"]}'
+        first = first or k['box']
+        assert k['box'] == first, f'{shape}: the bar itself never moves or grows: {k["box"]} was {first}'
+        # her entries end where her field ends
+        ends = await p.js(f"[...document.querySelectorAll('[data-petal-her]')].map((e) => Math.round(({k['box'][0] + k['box'][2]} - e.getBoundingClientRect().right) * 10) / 10)")
+        assert set(ends) == ({6} if shape == 'strand' else {0}), f'{shape}: their right edges one line down the page (the strand where it was): {ends}'
+        assert await p.js("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#messages-container').scrollWidth <= document.querySelector('#messages-container').clientWidth"), f'{shape}: nothing runs past the side'
+        # as painted: the line along her field is the line along her entry
+        await p.js(f"document.querySelector('#message-{ids[2]}').scrollIntoView({{block: 'center'}})")
+        await p.p.wait_for_timeout(300)
+        b64 = base64.b64encode(await p.p.screenshot(type='png')).decode()
+        box = await p.js(f"(() => {{ const r = document.querySelector('#message-{ids[2]} [data-petal-her]').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }})()")
+        mine, field = await p.p.evaluate(ACROSS, [b64, box]), await p.p.evaluate(ACROSS, [b64, k['box']])
+        edge = lambda px: max(px, key=sum)  # noqa: E731
+        if shape in ('fine', 'contour'):
+            for where in ('side', 'foot') if shape == 'fine' else ('side', 'top', 'foot'):
+                assert like(field[where], FINE, 9), f'{shape}, her field’s {where}: her quiet violet {FINE}: {field[where]}'
+        elif shape == 'square':
+            a, b = edge(mine['side']), edge(field['side'])
+            assert max(abs(i - j) for i, j in zip(a, b)) <= 40 and sum(b) > 430, f'square: the lit line down both right sides: {a} · {b}'
+            wide = len(like(field['side'], b, 40))
+            assert 1.3 * field['k'] <= wide <= 2.5 * field['k'], f'square: two pixels wide on her field too: {wide} at {field["k"]}×'
+        elif shape == 'glass':
+            a, b = edge(mine['top']), edge(field['top'])
+            assert 0.55 * sum(a) < sum(b) < sum(a) and sum(b) > sum(edge(field['foot'])) + 120, f'glass: her field’s top is lit too, quieter at rest: {a} · {b} (its foot {edge(field["foot"])})'
+            await p.js("document.querySelector('#chat-input').focus()")  # and as bright as her entries’ when she writes
+            await p.p.wait_for_timeout(300)
+            lit = edge((await p.p.evaluate(ACROSS, [base64.b64encode(await p.p.screenshot(type='png')).decode(), k['box']]))['top'])
+            assert max(abs(i - j) for i, j in zip(a, lit)) <= 30, f'glass: the same light along both tops as she writes: {a} · {lit}'
+        elif shape == 'blush':
+            for name, got in (('her entry', mine), ('her field', field)):
+                inside = got['side'][-1]
+                assert sum(edge(got['side'])) - sum(inside) <= 24, f'blush: no line on {name}: {edge(got["side"])} over {inside}'
+        out.append(f"{shape} {k['corners']}")
+    settings(petalVibes=None)
+    return 'the bar and her entries, one shape: ' + ' · '.join(out) + f' · the bar {first[2]:.0f} × {first[3]:.0f} throughout'
+
+
+async def the_scene(p):
+    """the small entry over the small field, under the chips: the page's own two, drawn small"""
+    settings(petalVibes=None)
+    cid, ids = planted()
+    await opened(p, cid, ids[-1])
+    await open_vibes(p)
+    for shape in SHAPES[1:] + SHAPES[:1]:
+        await tap(p, f'[data-petal-entry-pick="{shape}"]')
+        await p.until(f"document.querySelector('[data-petal-entry-scene]')?.dataset.petalEntryScene === '{shape}'", 3, what=f'the scene in {shape}')
+        small, bar = await p.p.evaluate(FIELD, '[data-petal-bar-sample]'), await p.p.evaluate(FIELD, BAR)
+        assert (small['image'], small['corners'], small['clip'], small['shadow'].split(', rgb')[0]) == (bar['image'], bar['corners'], bar['clip'], bar['shadow'].split(', rgb')[0]), f'{shape}: the small field: {small}\n{bar}'
+        said = await p.p.evaluate(READ, '[data-petal-entry-scene] [data-petal-entry-sample]')
+        entry = await p.p.evaluate(READ, f'#message-{ids[2]} [data-petal-her]')
+        assert (said['image'], said['corners'], said['shadow'], said['lines']) == (entry['image'], entry['corners'], entry['shadow'], entry['lines']), f'{shape}: the small entry: {said}'
+    settings(petalVibes=None)
+    return f'{len(SHAPES)} shapes, each scene the page’s own entry and field'
+
+
+async def in_her_field(p):
+    out = []
+    for shape in SHAPES:
+        settings(petalVibes=None if shape == 'strand' else kept(entry=shape))
+        cid, ids = planted()
+        await opened(p, cid, ids[-1])
+        await p.until(f"({SAYS} ?? 'strand') === '{shape}'", 10, what=shape)
+        words = await p.until("(() => { const e = document.querySelector('#chat-input p'); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 100 ? [r.x, r.y, r.width, r.height] : null; })()", 10, what='her field')
+        worst = 99.0
+        for lit in (False, True):
+            await p.js("document.querySelector('#chat-input').focus()" if lit else 'document.activeElement?.blur()')
+            await p.js("(() => { document.getElementById('t-hide')?.remove(); const s = document.createElement('style'); s.id = 't-hide'; s.textContent = '#chat-input, .petal-hush-glass { visibility: hidden !important; }'; document.head.append(s); })()")
+            await p.p.wait_for_timeout(300)
+            g = await p.p.evaluate(GROUND, [base64.b64encode(await p.p.screenshot(type='png')).decode(), words])
+            typed = contrast([255] * 3, g['brightest'])
+            quiet = contrast([round(255 * 0.7 + v * 0.3) for v in g['brightest']], g['brightest'])
+            assert typed >= 10 and quiet >= 5.5, f"{shape}{', lit' if lit else ''}: her typing {typed:.1f}:1, the whisper {quiet:.1f}:1 on {g['brightest']}"
+            worst = min(worst, typed)
+            await p.js("document.getElementById('t-hide').remove()")
+        ink = await p.js("getComputedStyle(document.querySelector('#chat-input')).color")
+        assert ink == WHITE, f'{shape}: her typing keeps its true white: {ink}'
+        out.append(f'{shape} {worst:.0f}:1')
+    settings(petalVibes=None)
+    return 'white on every bar, at rest and lit: ' + ' · '.join(out)
+
+
+async def edited_and_temporary(p):
+    out = []
+    for shape in ('fine', 'square', 'glass', 'blush', 'contour'):
+        settings(petalVibes=kept(entry=shape))
+        cid, ids = planted()
+        await opened(p, cid, ids[-1])
+        await p.until(f"{SAYS} === '{shape}'", 10, what=shape)
+        await p.js("[...document.querySelectorAll('.edit-user-message-button')].at(-1).click()")
+        await p.p.wait_for_selector('[data-petal-edit]', state='visible', timeout=8000)
+        await p.p.wait_for_timeout(350)
+        await p.js('document.activeElement?.blur()')
+        if p.device == 'desktop':
+            await p.p.mouse.move(700, 8)
+        await p.p.wait_for_timeout(250)
+        box, bar = await p.p.evaluate(FIELD, '[data-petal-edit]'), await p.p.evaluate(FIELD, BAR)
+        assert (box['image'], box['corners']) == (bar['image'], bar['corners']), f'{shape}: the edit box is the bar’s own: {box["corners"]} · {box["image"][:80]}'
+        await p.p.goto(f'{B}/?temporary-chat=true', wait_until='domcontentloaded')
+        await p.p.wait_for_selector("[data-petal-bar='temporary']", state='visible', timeout=30000)
+        await p.js('document.activeElement?.blur()')
+        t = await p.p.evaluate(FIELD, "[data-petal-bar='temporary']")
+        assert t['border'][:2] == ['dashed', '1px'] and t['border'][2] != 'rgba(0, 0, 0, 0)' and t['corners'] == ROUND[shape], f'{shape}: a temporary chat keeps its dashes: {t["border"]} {t["corners"]}'
+        assert t['image'].startswith(LIGHT[shape][0]), f'{shape}: in the same light: {t["image"][:60]}'
+        out.append(t['border'][2])
+    assert len(set(out)) >= 2, f'dashes in each shape’s own colour: {out}'
+    settings(petalVibes=None)
+    return 'the edit box wears each shape · a temporary chat dashed in it'
+
+
 async def another_theme(p):
     settings(petalVibes=kept(entry='glass'))
     cid, ids = planted()
     await opened(p, cid, ids[-1])
     k = await p.p.evaluate(READ, f'#message-{ids[2]} [data-petal-her]')
     assert k['ground'] != 'rgba(0, 0, 0, 0)' and k['image'] == 'none' and k['lines'] == 0, f"upstream's own bubble: {k}"
+    bar = await p.p.evaluate(FIELD, BAR)
+    assert bar['image'] == 'none' and bar['corners'] == '24px', f"and upstream's own bar: {bar}"
     settings(petalVibes=None)
-    return f"bubble {k['ground']}, none of the shapes"
+    return f"bubble {k['ground']} and bar, none of the shapes"
 
 
 SCENARIOS = [
@@ -285,6 +448,10 @@ SCENARIOS = [
     ('💅🏻 her words read white on every shape, pink where it says pink', her_words),
     ('💅🏻 fine and contour: one quiet violet line', the_quiet_line),
     ('💅🏻 the small windows wear it too', small_windows),
+    ('💅🏻 her field wears it too: the same corners, line and light, one edge down the page', her_field),
+    ('💅🏻 the small scene in vibes never lies', the_scene),
+    ('💅🏻 in her field: her typing and the whisper read on every shape', in_her_field),
+    ('💅🏻 the edit box and a temporary chat', edited_and_temporary),
 ]
 OTHER = [('💅🏻 another theme: none of it', another_theme)]
 

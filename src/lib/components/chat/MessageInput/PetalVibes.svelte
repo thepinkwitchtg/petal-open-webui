@@ -19,7 +19,13 @@
 	// one tap, seen at once on the page behind · it belongs to the look, so a look for coding may be square
 	// 🪭 and her long messages: past N lines (8 at first, 4–40) a sent message of hers folds to its first 3, or off · for
 	// every look and both devices (ui.petalFold, apart from her looks) · a chat's ⋯ can say otherwise
-	import { getContext, onMount, tick } from 'svelte';
+	// A-VIBES-e · a shape dresses her field too (its frame, its edge, its light): a small entry and a small field under the
+	// chips show the two together, drawn by the skin's very rules
+	// 🌘 the dusk at the edges: how far words dissolve from the top and from the foot (px), and how strongly at the very
+	// edge (0–100%), for each device · two small windows show both edges at their true size, live (on her phone this sheet
+	// covers the page), and on this device the page behind follows too · a tap on the line, a slide or the big − + ·
+	// where they start is today's, and nothing is written until she moves one
+	import { getContext, onDestroy, onMount, tick } from 'svelte';
 	import type { Writable } from 'svelte/store';
 
 	import { getVoices } from '$lib/apis/audio';
@@ -65,6 +71,21 @@
 	} from '$lib/utils/petal-vibes';
 	import { carryVoice, ensureFont, fontState, loadManifest, manifestDropped, setVibes, vibeFonts, wearLook } from '$lib/utils/petal-vibes-live';
 	import { FOLD_SHOW, foldRulesOf, LINES_MAX, LINES_MIN, setFold, stepLines, withFoldLines, withFoldOn } from '$lib/utils/petal-fold';
+	import {
+		DIAL_MAX,
+		DIAL_STEP,
+		DIALS,
+		DUSK,
+		dusksOf,
+		duskVars,
+		isFirst,
+		previewDusk,
+		setDusk,
+		stepDial,
+		withDusk,
+		type Dial,
+		type Dusks
+	} from '$lib/utils/petal-dusk';
 
 	export let phone = false;
 	export let onSize: () => void = () => {};
@@ -116,17 +137,37 @@
 	const followLook = (part: 'say' | 'her') => {
 		if (!followsNormal(ds, part)) sized(part === 'say' ? { say: { weight: null } } : { her: { weight: null } });
 	};
-	// how her entries are drawn, in a few words, and what each keeps of the style she wears on claude.ai
+	// how her entries and her field are drawn, in a few words, and what each keeps of the style she wears on claude.ai
 	$: entryNote = (
 		{
-			strand: $i18n.t('the line down its edge and its curl, as it is now'),
-			fine: $i18n.t('the same edge in one quiet violet, the line your desktop wears · for long talks'),
-			contour: $i18n.t('that quiet line all the way around, soft corners'),
-			square: $i18n.t("squared: a line, its foot, light across all of it · her Stylus's own shape, in cold pink"),
-			glass: $i18n.t("a fine edge lit along its top, a cold haze under it · from her Stylus, the light and that lit line"),
-			blush: $i18n.t('no line, round, one corner tucked · from her Stylus, only the light')
+			strand: $i18n.t('the line down its edge and its curl, my field with its own thin light, as they are now'),
+			fine: $i18n.t('one quiet violet, the line your desktop wears: down the edge of my entries, around my field · for long talks'),
+			contour: $i18n.t('that quiet line all the way around both, soft corners'),
+			square: $i18n.t("both squared: a line, its foot, light across from it · her Stylus's own shape, in cold pink"),
+			glass: $i18n.t("both lit along their top edge, a cold haze falling from it · from her Stylus, the light and that lit line"),
+			blush: $i18n.t('no line on either, round, one corner tucked · from her Stylus, only the light')
 		} as Record<Entry, string>
 	)[look.entry];
+	// 🌘 the dusk at the edges: the device she's looking at (the sizes' own switch) · while a dial is under her finger the
+	// windows here and the page behind follow it; it is hers (saved) when she lets go
+	let sliding: Dusks | null = null;
+	$: dusks = sliding ?? dusksOf($settings);
+	$: dusk = dusks[showing];
+	$: duskSample = Object.entries(duskVars(dusk)).map(([k, x]) => `${k}: ${x}`).join('; ');
+	$: duskNames = { top: $i18n.t('top'), foot: $i18n.t('foot'), strength: $i18n.t('strength') } as Record<Dial, string>;
+	const duskUnit = (k: Dial) => (k === 'strength' ? '%' : ' px');
+	const slideDusk = (k: Dial, n: number) => {
+		sliding = withDusk(dusks, showing, { [k]: n });
+		previewDusk(sliding);
+	};
+	const keepDusk = (next: Dusks) => {
+		sliding = null;
+		setDusk(next);
+		void resize();
+	};
+	onDestroy(() => {
+		if (sliding) setDusk(sliding); // the sheet closed under her finger: what she saw is what she keeps
+	});
 	// 🪭 her long messages: a threshold, or off (a step folds again)
 	$: fold = foldRulesOf($settings);
 	// each part's face, named where she looks at it: the face itself, drawn in it (one not here falls back to Inter in
@@ -418,8 +459,8 @@
 				</p>
 			{/if}
 			{#if w.key === 'her'}
-				<div class="pv-label">{$i18n.t('my entries')}</div>
-				<div class="pv-entries" role="radiogroup" aria-label={$i18n.t('my entries')} data-petal-entries>
+				<div class="pv-label">{$i18n.t('my entries and my field')}</div>
+				<div class="pv-entries" role="radiogroup" aria-label={$i18n.t('my entries and my field')} data-petal-entries>
 					{#each ENTRIES as shape (shape)}
 						<button
 							type="button"
@@ -440,10 +481,71 @@
 						</button>
 					{/each}
 				</div>
+				<div class="pv-scene" data-petal-entry-scene={look.entry} aria-hidden="true">
+					<p class="pv-scene-her petal-size-sample" style={herSample} data-petal-entry-sample={look.entry}>{$i18n.t('what she sent')}</p>
+					<p class="pv-scene-field petal-size-sample" style={fieldSample} data-petal-bar-sample={look.entry}>{$i18n.t('what she types')}</p>
+				</div>
 				<p class="pv-quiet" data-petal-entry-note>{entryNote}</p>
 			{/if}
 		</div>
 	{/each}
+
+	<div class="pv-label pv-sizes-head" data-petal-dusk={showing}>
+		<span>{$i18n.t('the dusk at the edges')} · {deviceName(showing, showing === thisDevice)}</span>
+		<button type="button" class="pv-small pv-device" data-petal-heart-go data-petal-dusk-device={other(showing)}
+			on:click={() => {
+				showing = other(showing);
+				void resize();
+			}}>{deviceName(other(showing), other(showing) === thisDevice)} ›</button>
+	</div>
+	<div class="pv-part">
+		<div class="pv-panes" aria-hidden="true">
+			{#each ['top', 'foot'] as edge (edge)}
+				<div class="pv-pane" style={duskSample} data-petal-dusk-sample={edge}>
+					<p class="petal-size-sample" style={saySample}>
+						{$i18n.t('the lamps come on one by one along the hedge, a ribbon left on the gate, rain drying on the roses, and past the wall the whole garden turns its face to the moon and stays there, quite still, listening')}
+					</p>
+				</div>
+			{/each}
+		</div>
+		{#each DIALS as k (k)}
+			<div class="pv-dial" data-petal-dusk-dial={k}>
+				<span class="pv-step-name">{duskNames[k]}</span>
+				<span class="pv-val pv-dial-val" data-petal-step-value={`dusk-${k}`} aria-live="polite">{dusk[k]}{duskUnit(k)}</span>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-down={`dusk-${k}`} disabled={dusk[k] <= 0}
+					aria-label={`${$i18n.t('the dusk')} ${duskNames[k]} −`} on:click={() => keepDusk(withDusk(dusks, showing, { [k]: stepDial(k, dusk[k], -1) }))}>−</button>
+				<input
+					type="range"
+					class="pv-slide"
+					min="0"
+					max={DIAL_MAX[k]}
+					step={DIAL_STEP[k]}
+					value={dusk[k]}
+					style="--at: {dusk[k] / DIAL_MAX[k]}"
+					aria-label={`${$i18n.t('the dusk')} ${duskNames[k]}`}
+					aria-valuetext={`${dusk[k]}${duskUnit(k)}`}
+					data-petal-heart-go
+					data-petal-dusk-slide={k}
+					on:input={(e) => slideDusk(k, e.currentTarget.valueAsNumber)}
+					on:change={(e) => keepDusk(withDusk(dusks, showing, { [k]: e.currentTarget.valueAsNumber }))}
+				/>
+				<button type="button" class="pv-btn" data-petal-heart-go data-petal-step-up={`dusk-${k}`} disabled={dusk[k] >= DIAL_MAX[k]}
+					aria-label={`${$i18n.t('the dusk')} ${duskNames[k]} +`} on:click={() => keepDusk(withDusk(dusks, showing, { [k]: stepDial(k, dusk[k], 1) }))}>+</button>
+			</div>
+		{/each}
+		{#if !isFirst(dusk)}
+			<div class="pv-fonts">
+				<button type="button" class="pv-font" data-petal-heart-go data-petal-dusk-first
+					on:click={() => keepDusk(withDusk(dusks, showing, DUSK))}>{$i18n.t('as it began')} · {DUSK.top} · {DUSK.foot} · {DUSK.strength}%</button>
+			</div>
+		{/if}
+		<p class="pv-quiet" data-petal-dusk-note>
+			{dusk.strength
+				? $i18n.t('how far words dissolve from each edge, and how strongly at the very edge')
+				: $i18n.t('no dusk: words stay whole right to the edge')}
+			· {$i18n.t('the list of chats follows · every look, only on')} {deviceName(showing, showing === thisDevice)}
+		</p>
+	</div>
 
 	<div class="pv-label" data-petal-fold-head>{$i18n.t('her long messages')}</div>
 	<div class="pv-step pv-step-weight" data-petal-look-step="fold">
@@ -757,6 +859,135 @@
 	}
 	.pv-entry.on .pv-entry-sample {
 		color: var(--petal-white, #fff);
+	}
+	/* the shape she picked, both of them at once: one entry of hers over a field, on the page's own dark */
+	.pv-scene {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 0.6rem;
+		border-radius: 12px;
+		background: var(--obsidian, #0a0710);
+	}
+	.pv-scene-her {
+		align-self: flex-end;
+		max-width: 88%;
+		margin: 0;
+	}
+	.pv-scene-field {
+		margin: 0;
+		padding: 0.6rem 0.85rem;
+	}
+	/* the dusk: both edges in two small windows at their true size, then its three dials */
+	.pv-panes {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.3rem;
+	}
+	.pv-pane {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		height: 12rem; /* past the furthest a dusk reaches, so some of every window is in clear air */
+		padding: 0 0.55rem;
+		overflow: hidden;
+		border-radius: 9px;
+		background: var(--obsidian, #0a0710);
+	}
+	/* the line at the edge is half out of sight, as when she scrolls (its letters stop 1 px short of it: an edge falls
+	   between two pixels, and none may show in the crack) · at the other end the words stop on a whole line */
+	.pv-pane p {
+		display: flex;
+		flex: none;
+		max-height: round(down, 11.5rem + 0.55lh, 1lh);
+		margin: -0.55lh 0 0;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		clip-path: inset(calc(0.55lh + 1px) 0 0);
+	}
+	.pv-pane[data-petal-dusk-sample='foot'],
+	.pv-pane[data-petal-dusk-sample='foot'] p {
+		justify-content: flex-end;
+	}
+	.pv-pane[data-petal-dusk-sample='foot'] p {
+		flex-direction: column;
+		margin: 0 0 -0.55lh;
+		clip-path: inset(0 0 calc(0.55lh + 1px));
+	}
+	.pv-dial {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.1rem 0.4rem;
+	}
+	.pv-dial > .pv-step-name {
+		grid-column: 1 / 3;
+	}
+	.pv-dial-val {
+		padding-right: 0.2rem;
+		text-align: right;
+	}
+	.pv-slide {
+		--thumb: 1.25rem;
+		--line: linear-gradient(
+			90deg,
+			oklch(0.711 0.214 var(--p-h-accent, 352) / 0.75) calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at, 1)),
+			oklch(1 0 0 / 0.12) 0
+		);
+		appearance: none;
+		-webkit-appearance: none;
+		width: 100%;
+		min-width: 0;
+		height: 2.25rem; /* all of it takes a tap, not only its thin line */
+		margin: 0;
+		background: transparent;
+		cursor: pointer;
+		touch-action: pan-y; /* a slide along it moves it, up and down still scrolls her sheet */
+	}
+	.pv-phone .pv-slide {
+		--thumb: 1.6rem;
+		height: 2.75rem;
+	}
+	.pv-slide::-webkit-slider-runnable-track {
+		height: 4px;
+		border-radius: 999px;
+		background: var(--line);
+	}
+	.pv-slide::-moz-range-track {
+		height: 4px;
+		border-radius: 999px;
+		background: var(--line);
+	}
+	.pv-slide::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		width: var(--thumb);
+		height: var(--thumb);
+		margin-top: calc((4px - var(--thumb)) / 2);
+		border: 0;
+		border-radius: 999px;
+		background: oklch(0.83 0.12 var(--p-h-accent, 352));
+		box-shadow: 0 0 0 3px var(--obsidian, #15111b);
+	}
+	.pv-slide::-moz-range-thumb {
+		width: var(--thumb);
+		height: var(--thumb);
+		border: 0;
+		border-radius: 999px;
+		background: oklch(0.83 0.12 var(--p-h-accent, 352));
+		box-shadow: 0 0 0 3px var(--obsidian, #15111b);
+	}
+	.pv-slide:focus-visible {
+		outline: none;
+	}
+	.pv-slide:focus-visible::-webkit-slider-thumb {
+		box-shadow:
+			0 0 0 3px var(--obsidian, #15111b),
+			0 0 0 5px oklch(0.711 0.214 var(--p-h-accent, 352) / 0.6);
+	}
+	.pv-slide:focus-visible::-moz-range-thumb {
+		box-shadow:
+			0 0 0 3px var(--obsidian, #15111b),
+			0 0 0 5px oklch(0.711 0.214 var(--p-h-accent, 352) / 0.6);
 	}
 	.pv-step {
 		display: grid;

@@ -4,6 +4,9 @@
 // really sets · what it looks like is page/skin.py's
 // A-SKIN-b (dec 30) · no line beside Petal's words, words dissolve at an edge under a still sheet of the room itself, a
 // shape in the skin for each name in her look, the open chat a dark tile, the tab's icon the app's own
+// A-VIBES-e (dec 31) · each shape of her entries dresses her field too (one set of tokens a shape, the sample in vibes drawn
+// by the same rule), the strand's exactly the bar as it was · the dusk's ramp the same at any strength (unit/dusk.test.ts
+// has her dials)
 import { readdirSync, readFileSync } from 'node:fs';
 import postcss, { type Rule } from 'postcss';
 import { describe, expect, it } from 'vitest';
@@ -88,7 +91,7 @@ describe('where words leave the screen (A-SKIN-b)', () => {
 	const block = read(`${DIR}surface.css`).split('/* ── where words leave the screen')[1].split('/* the first frame, before the app is here')[0];
 	const sheet = postcss.parse(`/* ${block}`);
 	const all: [string, string, string][] = [];
-	sheet.walkDecls((d) => void all.push([(d.parent as Rule).selector, d.prop, d.value]));
+	sheet.walkDecls((d) => void all.push([(d.parent as Rule).selector ?? '', d.prop, d.value]));
 	const of = (sel: RegExp, prop: string) => all.filter(([s, p]) => sel.test(s) && p === prop).map(([, , v]) => v);
 
 	it('still: a mask that never moves, no motion of any kind, no click taken', () => {
@@ -109,8 +112,17 @@ describe('where words leave the screen (A-SKIN-b)', () => {
 		expect(of(/^html\.petal #sidebar \.sidebar-bg-gradient-to-t$/, 'background')[0]).toBe('var(--room-list), var(--room-seam), var(--room-glow-iris), var(--obsidian)');
 	});
 	it('the ramp is eased and ends at nothing, whole where the words are cut', () => {
-		const stops = [...of(/^html\.petal$/, '--dusk')[0].matchAll(/(#000|transparent|rgb\(0 0 0 \/ ([\d.]+)\)) (\d+)/g)].map((m) => [Number(m[3]), m[1] === '#000' ? 1 : m[1] === 'transparent' ? 0 : Number(m[2])]);
+		// each stop as the browser reads it at a strength (k): [where, how much of a letter goes]
+		const read = (v: string, k: number) =>
+			[...v.matchAll(/(#000|transparent|rgb\(0 0 0 \/ (var\(--dusk-k\)|calc\([^)]*\)\)|calc\([^()]*var\(--dusk-k\)\))\)) (\d+)/g)].map((m) => {
+				const a = m[1] === '#000' ? 1 : m[1] === 'transparent' ? 0 : Number(new Function(`return ${m[2].replace(/calc/g, '').replace(/var\(--dusk-k\)/g, String(k))}`)());
+				return [Number(m[3]), Math.round(a * 10000) / 10000];
+			});
+		const ramp = of(/#navbar-bg-gradient-to-b/, '--dusk')[0];
+		const stops = read(ramp, 1);
+		expect(stops.length).toBe(8);
 		expect([stops[0], stops.at(-1)]).toEqual([[0, 1], [100, 0]]);
+		for (const k of [0, 0.35, 0.6]) expect(read(ramp, k), `at ${k}`).toEqual(stops.map(([at, a]) => [at, Math.round(a * k * 10000) / 10000])); // her strength thins it, never bends it
 		for (let i = 1; i < stops.length; i++) {
 			expect(stops[i][0]).toBeGreaterThan(stops[i - 1][0]);
 			expect(stops[i][1]).toBeLessThan(stops[i - 1][1]);
@@ -118,8 +130,8 @@ describe('where words leave the screen (A-SKIN-b)', () => {
 		const step = (i: number) => (stops[i - 1][1] - stops[i][1]) / (stops[i][0] - stops[i - 1][0]);
 		expect(Math.max(step(1), step(stops.length - 1))).toBeLessThan(0.4 * Math.max(...stops.slice(1).map((_, i) => step(i + 1)))); // soft at both ends
 		// over a picture of hers the words thin out themselves: the same ramp turned over, stop for stop
-		const over = [...of(/^html\.petal$/, '--dusk-in')[0].matchAll(/(#000|transparent|rgb\(0 0 0 \/ ([\d.]+)\)) (\d+)/g)].map((m) => [Number(m[3]), m[1] === '#000' ? 1 : m[1] === 'transparent' ? 0 : Number(m[2])]);
-		expect(over.map(([at, a]) => [at, Math.round((1 - a) * 1000) / 1000])).toEqual(stops);
+		const turned = of(/\[style\*='background-image'\]/, '--dusk-in')[0];
+		for (const k of [1, 0.6, 0]) expect(read(turned, k).map(([at, a]) => [at, Math.round((1 - a) * 10000) / 10000]), `at ${k}`).toEqual(read(ramp, k));
 	});
 	it('a picture behind the chat: no sheet over it, and the page still draws it where the skin looks', () => {
 		const gone = all.filter(([s, p, v]) => s.includes("[style*='background-image'] ~ *") && p === 'content' && v === 'none');
@@ -149,6 +161,8 @@ describe('where words leave the screen (A-SKIN-b)', () => {
 		const code = read('src/lib/components/chat/Messages/CodeBlock.svelte');
 		expect(code).toMatch(/overflow-clip"[\s\S]*data-petal-code/); // it clips its header's reach
 		expect(code).toMatch(/class="sticky \{stickyButtonsClassName\}/);
+		// A-VIBES-e: the first and last words rest clear of the dusk by the messages' own section
+		expect(read('src/lib/components/chat/Messages.svelte')).toMatch(/<section class="w-full" aria-labelledby="chat-conversation">/);
 	});
 });
 
@@ -183,6 +197,51 @@ describe('her entries (A-SKIN-b)', () => {
 			expect(v, t).toMatch(/^oklch\([\d.]+ calc\([\d.]+ \* var\(--p-chroma\)\) calc\(var\(--p-h-accent\) - \d+\)\)$/);
 			expect(woven).toContain(`var(${t})`);
 		}
+	});
+});
+
+describe('where she writes wears her entries’ shape (A-VIBES-e)', () => {
+	const bar = rules('chat.css').filter((r) => /data-petal-bar|data-petal-edit|data-petal-entry/.test(r.selector) || (r.selector.startsWith('html.petal,') && /--bar-/.test(r.toString())));
+	const sets = bar.filter((r) => r.nodes.some((n) => n.type === 'decl' && n.prop === '--bar-edge'));
+	const props = (r: Rule) => Object.fromEntries(r.nodes.filter((n) => n.type === 'decl').map((n) => [(n as postcss.Declaration).prop, (n as postcss.Declaration).value.replace(/\s+/g, ' ')]));
+	it('one set of tokens for each name, hers and the sample’s by the same rule · the first set is the strand’s', async () => {
+		const { ENTRIES, ENTRY } = await import('$lib/utils/petal-vibes');
+		const named = sets.map((r) => r.selectors);
+		expect(named[0]).toEqual(['html.petal', 'html.petal [data-petal-bar-sample]']);
+		expect(named.slice(1)).toEqual(ENTRIES.filter((e: string) => e !== ENTRY).map((e: string) => [`html.petal[data-petal-entry='${e}']`, `html.petal [data-petal-bar-sample='${e}']`]));
+	});
+	it('the strand keeps the bar exactly as A-SKIN drew it, corners and all', () => {
+		const s = props(sets[0]);
+		expect([s['--bar-light'], s['--bar-base'], s['--bar-edge'], s['--bar-edge-near']]).toEqual([
+			'var(--bar-tint) padding-box', 'linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box', 'var(--grad-hairline-rest) border-box', 'var(--grad-hairline-near) border-box'
+		]);
+		expect(s['--bar-light-near']).toBe('var(--bar-light)');
+		expect(s['--bar-glow']).toBe('0 0 30px -12px oklch(0.711 calc(0.214 * var(--p-chroma)) var(--p-h-accent) / 0.5)');
+		const round = bar.filter((r) => r.nodes.some((n) => n.type === 'decl' && n.prop === 'border-radius'));
+		expect(round.map((r) => r.selectors)).toEqual([['html.petal[data-petal-entry] :is([data-petal-bar], [data-petal-edit])', 'html.petal [data-petal-bar-sample]']]); // no shape worn: upstream's own corners
+	});
+	it('each shape says its light, its frame, its corners, and what wakes when she comes near; nothing else', () => {
+		for (const r of sets.slice(1)) {
+			const s = props(r);
+			for (const t of ['--bar-round', '--bar-light', '--bar-light-near', '--bar-edge', '--bar-edge-near', '--bar-glow', '--bar-dash', '--bar-dash-near']) expect(s[t], `${r.selector} ${t}`).toBeTruthy();
+			expect(Object.keys(s).filter((p) => !p.startsWith('--bar-')), r.selector).toEqual([]); // tokens only: no ink, no size, no motion
+			expect(s['--bar-edge'] === s['--bar-edge-near'], r.selector).toBe(false);
+		}
+		// blush has no line: its edge is its own light carried under the border, never a colour of its own
+		const blush = props(sets.at(-1)!);
+		expect(blush['--bar-edge']).toMatch(/var\(--bar-haze\) border-box, linear-gradient\(var\(--bar-ground\), var\(--bar-ground\)\) border-box$/);
+	});
+	it('no colour outside the skin’s tokens, no motion, and her words are never touched', () => {
+		for (const r of bar) {
+			for (const [p] of Object.entries(props(r))) expect(p, r.selector).not.toMatch(/^(?:color|opacity|filter|animation|transition|transform|will-change|mix-blend-mode|font)/);
+			expect(r.toString().replace(/0 14px 34px -20px #000/g, ''), r.selector).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+		}
+	});
+	it('the edge of her entries and the edge of her field stand as one line under a shape she picks; the strand stays', () => {
+		expect(decls('woven.css').filter(([, p]) => p === 'inset-inline-end').map(([s, , v]) => [s, v])).toEqual([
+			['html.petal[data-petal-entry] [data-petal-her]', '-0.375rem'],
+			["html.petal [id^='chat-preview-'] [data-petal-her]", '0']
+		]);
 	});
 });
 
@@ -240,8 +299,8 @@ describe('what floats, code, the bar', () => {
 	});
 
 	it('the bar, the edit box and a code block are the same frame: a ground, a hairline', () => {
-		const bar = rules('chat.css').find((r) => r.selector === 'html.petal :is([data-petal-bar], [data-petal-edit])');
-		expect(bar?.toString()).toMatch(/var\(--bar-tint\) padding-box,\s*linear-gradient\(var\(--bar-ground\), var\(--bar-ground\)\) padding-box,\s*var\(--grad-hairline-rest\) border-box/);
+		const bar = rules('chat.css').find((r) => r.selector === 'html.petal :is([data-petal-bar], [data-petal-edit], [data-petal-bar-sample])');
+		expect(bar?.toString()).toMatch(/background: var\(--bar-light\), var\(--bar-base\), var\(--bar-edge\);/); // light, ground, hairline: the tokens above
 		const code = rules('surface.css').find((r) => r.selector === 'html.petal [data-petal-code]');
 		expect(code?.toString()).toMatch(/linear-gradient\(var\(--abyss\), var\(--abyss\)\) padding-box,\s*var\(--grad-hairline-rest\) border-box/);
 		expect(decls('tokens.css').find(([, p]) => p === '--app-base-1000')?.[2]).toBe('var(--abyss)'); // never pure black
@@ -284,6 +343,8 @@ describe('every mark the skin reads is one the page sets', () => {
 		'data-petal-her-words': ['src/lib/components/chat/Messages/UserMessage.svelte'],
 		'data-petal-edit': ['src/lib/components/chat/Messages/UserMessage.svelte', 'src/lib/components/chat/Messages/ResponseMessage.svelte'],
 		'data-petal-entry-sample': ['src/lib/components/chat/MessageInput/PetalVibes.svelte'],
+		'data-petal-bar-sample': ['src/lib/components/chat/MessageInput/PetalVibes.svelte'],
+		'data-petal-dusk-sample': ['src/lib/components/chat/MessageInput/PetalVibes.svelte'],
 		'data-petal-entry': ['src/lib/utils/petal-vibes-live.ts'],
 		'data-petal-bar': ['src/lib/components/chat/MessageInput.svelte']
 	};

@@ -17,6 +17,9 @@ its 30 px square and its reach
 🧹 A-KEEP-b (dec 29, in A-SKIN) · the heart's sheet is back in the count: its rows in outline pictures, each pin a pin,
 no cherry, its frame the menus' own (their ground, the resting hairline)
 
+💅🏻 A-VIBES-e (dec 31) · one row wears its emoji again by her word: vibes · that one picture is out of the count, every
+other place in the sheet still holds an outline
+
 🎀 A-DIARY (dec 31) · her diary's own marks are out of the count: hers, not strays (each one where it was: diary_marks.py) ·
 everything else on that page, and her voice's diary whole, is still counted"""
 
@@ -44,8 +47,10 @@ CALM = r"""(() => {
   // 🎀 A-KEEP · Lily's choice: the chat bar as it was (its container, the trip panel it opens on the page's body, the
   // camera's note), her 💗 on "this one", the sleep card's face, the fusion moons
   // 🎀 A-DIARY · her marks (petal-marks.ts), and the words that hold one: how a climax was, a trip's own line, her notes
+  // 💅🏻 A-VIBES-e · the vibes row's own picture
   const KEEP = '[data-petal-bar], .pmk-panel, .pc-note, [data-pick-this], [data-pick-keep], ' +
-    '[data-sleep-face], .pf-glyph, .pf-moon, [data-petal-mark], .pd-item .pd-tag, .pd-item .pd-dim, .pd-item .pd-text';
+    '[data-sleep-face], .pf-glyph, .pf-moon, [data-petal-mark], .pd-item .pd-tag, .pd-item .pd-dim, .pd-item .pd-text, ' +
+    '[data-petal-heart-row="vibes"] .phh-ico';
   const ATTRS = ['title', 'aria-label', 'placeholder', 'alt', 'data-placeholder'];
   const at = (el) => {
     const bits = [];
@@ -73,14 +78,14 @@ CALM = r"""(() => {
 })()"""
 
 # the heart on the bar in her 💗 (A-KEEP) · inside, each icon place holds an outline picture (or the quiet sign a list
-# keeps), never an emoji (A-KEEP-b)
+# keeps), never an emoji (A-KEEP-b), but vibes and its 💅🏻 (A-VIBES-e)
 PLACES = r"""(() => {
   const pic = (el) => !!el && (!!el.querySelector('svg, img') || ['·', '↻'].includes(el.textContent.trim()));
   const q = (s) => [...document.querySelectorAll(s)];
   return {
     glyph: document.querySelector('[data-petal-heart] .phh-glyph')?.textContent.trim(),
     glyphPic: !!document.querySelector('[data-petal-heart] .phh-glyph svg'),
-    icos: q('.phh-sheet .phh-ico').filter((e) => !pic(e)).map((e) => e.closest('[data-petal-heart-row]')?.dataset.petalHeartRow ?? '?'),
+    icos: q('.phh-sheet .phh-ico').filter((e) => !pic(e)).map((e) => [e.closest('[data-petal-heart-row]')?.dataset.petalHeartRow ?? '?', e.textContent.trim()]),
     pins: q('.phh-sheet .phh-pin:not(.phh-knob)').filter((b) => !b.querySelector('svg')).length,
     nIcos: q('.phh-sheet .phh-ico').length,
     nPins: q('.phh-sheet .phh-pin:not(.phh-knob)').length,
@@ -146,8 +151,8 @@ async def her_chat(p):
         await open_heart(p)
         await p.until(f"document.querySelector('[data-petal-heart-row=\"filter:{standins.HEART_ID}\"]')", 10, what='her heart filter row')
         pl = await p.js(PLACES)
-        assert pl['glyph'] == '💗' and not pl['glyphPic'] and not pl['icos'] and not pl['pins'] and pl['nIcos'] >= 8 and pl['nPins'] >= 2, \
-            f'her 💗 on the bar, outline pictures in every place inside: {pl}'
+        assert pl['glyph'] == '💗' and not pl['glyphPic'] and pl['icos'] == [['vibes', '💅🏻']] and not pl['pins'] and pl['nIcos'] >= 8 and pl['nPins'] >= 2, \
+            f'her 💗 on the bar, outline pictures in every place inside but vibes, in its 💅🏻: {pl}'
         heart_row = await p.js(f"!!document.querySelector('[data-petal-heart-row=\"filter:{standins.HEART_ID}\"] .phh-ico svg')")
         assert heart_row, 'her heart filter wears the outline heart in the list (its 💗 stays on the bar)'
         sz = await p.js(SIZES)

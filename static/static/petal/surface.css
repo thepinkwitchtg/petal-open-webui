@@ -195,7 +195,7 @@ html.petal :is([data-petal-room], .petal-room) {
 	}
 }
 
-/* ── where words leave the screen (v0.6 · A-SKIN-b) ─────────
+/* ── where words leave the screen (v0.7 · A-SKIN-b · A-VIBES-e) ─
    nothing is cut at an edge: what goes out of sight dissolves
    into the room, at the top and the foot of a conversation and
    of the list of her chats, on her computer and her phone.
@@ -204,12 +204,97 @@ html.petal :is([data-petal-room], .petal-room) {
    and the lights are fixed to the window), so no band is ever
    seen: only the words thin out, by an eased ramp. it stands
    outside what scrolls, takes no click, and is drawn once.
+
+   A-VIBES-e · how far it reaches (the top, the foot) and how
+   strong it is are hers, in vibes, for each device (lily, dec 31:
+   the edge fade felt too dark). the numbers here are the first
+   ones; hers come in one small sheet the page writes
+   (#petal-dusk, utils/petal-dusk.ts), aimed at the very pieces
+   below. strength is how much of a letter goes at the very edge:
+   1 all of it, 0 none (no dusk). the ramp keeps its shape.
+   🔋 none of these is inherited: a dial that moves asks these few
+   pieces again, never a whole long chat.
    ──────────────────────────────────────────────────────────── */
-html.petal {
-	--dusk: #000 0, rgb(0 0 0 / 0.985) 10%, rgb(0 0 0 / 0.9) 24%, rgb(0 0 0 / 0.7) 42%, rgb(0 0 0 / 0.42) 60%, rgb(0 0 0 / 0.18) 77%,
-		rgb(0 0 0 / 0.05) 91%, transparent 100%;
+@property --dusk-top {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 56px;
+}
+@property --dusk-foot {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 80px;
+}
+@property --dusk-k {
+	syntax: '<number>';
+	inherits: false;
+	initial-value: 1;
+}
+@property --dusk {
+	syntax: '*';
+	inherits: false;
+}
+@property --dusk-in {
+	syntax: '*';
+	inherits: false;
+}
+@property --dusk-list {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 44px;
+}
+@property --dusk-over {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+html.petal #chat-pane::before,
+html.petal #chat-pane > *,
+html.petal #chat-pane > *::before,
+html.petal #chat-pane section[aria-labelledby='chat-conversation'],
+html.petal #chat-pane [data-petal-code] > .sticky,
+html.petal #chat-pane [data-petal-code] > .sticky::before,
+html.petal #navbar-bg-gradient-to-b,
+html.petal #sidebar .sidebar-bg-gradient-to-b,
+html.petal #sidebar .sidebar-bg-gradient-to-t,
+html.petal #sidebar .sidebar ~ .overflow-y-auto {
 	--dusk-top: 3.5rem;
 	--dusk-foot: 5rem;
+	--dusk-k: 1;
+}
+html.petal #chat-pane::before,
+html.petal #chat-pane > *::before,
+html.petal #navbar-bg-gradient-to-b,
+html.petal #sidebar .sidebar-bg-gradient-to-b,
+html.petal #sidebar .sidebar-bg-gradient-to-t,
+html.petal [data-petal-dusk-sample]::before {
+	--dusk: rgb(0 0 0 / var(--dusk-k)) 0, rgb(0 0 0 / calc(0.985 * var(--dusk-k))) 10%, rgb(0 0 0 / calc(0.9 * var(--dusk-k))) 24%,
+		rgb(0 0 0 / calc(0.7 * var(--dusk-k))) 42%, rgb(0 0 0 / calc(0.42 * var(--dusk-k))) 60%, rgb(0 0 0 / calc(0.18 * var(--dusk-k))) 77%,
+		rgb(0 0 0 / calc(0.05 * var(--dusk-k))) 91%, transparent 100%;
+}
+/* the two small windows in vibes, one for each edge: the same ramp at its true size, on the same ground */
+html.petal [data-petal-dusk-sample]::before {
+	--dusk-top: inherit;
+	--dusk-foot: inherit;
+	--dusk-k: inherit;
+	content: '';
+	position: absolute;
+	z-index: 1;
+	inset-inline: 0;
+	pointer-events: none;
+	background: var(--obsidian);
+}
+html.petal [data-petal-dusk-sample='top']::before {
+	top: 0;
+	height: var(--dusk-top);
+	-webkit-mask-image: linear-gradient(180deg, var(--dusk));
+	mask-image: linear-gradient(180deg, var(--dusk));
+}
+html.petal [data-petal-dusk-sample='foot']::before {
+	bottom: 0;
+	height: var(--dusk-foot);
+	-webkit-mask-image: linear-gradient(0deg, var(--dusk));
+	mask-image: linear-gradient(0deg, var(--dusk));
 }
 /* the sheet has no offset of its own along the page, so it stands where the flow puts it: at the top of the pane, and at
    the bar's top edge (3 px under it: letters end between two pixels, and none may show in the crack) */
@@ -260,9 +345,13 @@ html.petal #navbar-bg-gradient-to-b {
 }
 /* the list of her chats: upstream lays two short sheets of its own there, over its head (once it is scrolled) and over
    her name (a row was sliced under the first). the same two, in the list's own ground, whole behind the head and her
-   name, then the same ramp. on her phone the list is a drawer that slides, so nothing in it is fixed to the window */
-html.petal #sidebar {
-	--dusk-list: 2.75rem;
+   name, then the same ramp. on her phone the list is a drawer that slides, so nothing in it is fixed to the window.
+   they follow her dials in their own measure (44 px at both ends while the chat's are 56 and 80) */
+html.petal #sidebar .sidebar-bg-gradient-to-b {
+	--dusk-list: calc(var(--dusk-top) * 11 / 14);
+}
+html.petal #sidebar :is(.sidebar-bg-gradient-to-t, .sidebar ~ .overflow-y-auto) {
+	--dusk-list: calc(var(--dusk-foot) * 11 / 20);
 }
 html.petal #sidebar .sidebar {
 	z-index: 11; /* over the rows' own ⋯ too: they passed over the head on her phone */
@@ -304,27 +393,28 @@ html.petal #sidebar .sidebar-bg-gradient-to-t {
 }
 /* a picture of hers behind the chat (her own, or a folder's): the room isn't there to dissolve into, so the words thin out
    themselves, by the same ramp turned over, and the picture stays whole (a still mask, only in such a chat) */
-html.petal {
-	--dusk-in: transparent 0, rgb(0 0 0 / 0.015) 10%, rgb(0 0 0 / 0.1) 24%, rgb(0 0 0 / 0.3) 42%, rgb(0 0 0 / 0.58) 60%, rgb(0 0 0 / 0.82) 77%,
-		rgb(0 0 0 / 0.95) 91%, #000 100%;
+html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
+	--dusk-in: rgb(0 0 0 / calc(1 - var(--dusk-k))) 0, rgb(0 0 0 / calc(1 - 0.985 * var(--dusk-k))) 10%, rgb(0 0 0 / calc(1 - 0.9 * var(--dusk-k))) 24%,
+		rgb(0 0 0 / calc(1 - 0.7 * var(--dusk-k))) 42%, rgb(0 0 0 / calc(1 - 0.42 * var(--dusk-k))) 60%, rgb(0 0 0 / calc(1 - 0.18 * var(--dusk-k))) 77%,
+		rgb(0 0 0 / calc(1 - 0.05 * var(--dusk-k))) 91%, #000 100%;
 }
 html.petal .bg-cover[style*='background-image'] ~ * #chat-pane:has(> [id])::before,
 html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > [id]:not(.hidden) + div:not(.absolute)::before {
 	content: none;
 }
 html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
-	--over: var(--dusk-top);
+	--dusk-over: var(--dusk-top);
 	-webkit-mask:
-		linear-gradient(180deg, var(--dusk-in)) 0 0 / 100% var(--over) no-repeat,
-		linear-gradient(#000 0 0) 0 var(--over) / 100% calc(100% - var(--over) - var(--dusk-foot) + 1px) no-repeat,
+		linear-gradient(180deg, var(--dusk-in)) 0 0 / 100% var(--dusk-over) no-repeat,
+		linear-gradient(#000 0 0) 0 var(--dusk-over) / 100% calc(100% - var(--dusk-over) - var(--dusk-foot) + 1px) no-repeat,
 		linear-gradient(0deg, var(--dusk-in)) 0 100% / 100% var(--dusk-foot) no-repeat;
 	mask:
-		linear-gradient(180deg, var(--dusk-in)) 0 0 / 100% var(--over) no-repeat,
-		linear-gradient(#000 0 0) 0 var(--over) / 100% calc(100% - var(--over) - var(--dusk-foot) + 1px) no-repeat,
+		linear-gradient(180deg, var(--dusk-in)) 0 0 / 100% var(--dusk-over) no-repeat,
+		linear-gradient(#000 0 0) 0 var(--dusk-over) / 100% calc(100% - var(--dusk-over) - var(--dusk-foot) + 1px) no-repeat,
 		linear-gradient(0deg, var(--dusk-in)) 0 100% / 100% var(--dusk-foot) no-repeat;
 }
 html.petal .bg-cover[style*='background-image'] ~ * nav:not(:has(> .hidden)) + #chat-pane > #messages-container {
-	--over: 0px; /* her phone's header holds the top there */
+	--dusk-over: 0px; /* her phone's header holds the top there */
 }
 /* a jump to a message lands in clear air, not in the dusk (upstream writes a margin of its own on each message, meant
    for its old header: the clear air is counted once, here) */
@@ -337,16 +427,21 @@ html.petal #chat-pane [id^='message-'][style*='scroll-margin-top'] {
 html.petal nav:not(:has(> .hidden)) + #chat-pane > #messages-container {
 	scroll-padding-top: calc(var(--dusk-top) + 2.75rem); /* under the title's row as well */
 }
+/* and both ends of a chat rest in clear air: its first message starts 76 px down, its last line (the one Petal is writing)
+   stops 84 px over the bar. a dusk she lets reach further than that takes the room it needs, there and only there */
+html.petal #chat-pane section[aria-labelledby='chat-conversation'] {
+	padding-block: max(0px, calc(var(--dusk-top) - 4.5rem)) max(0px, calc(var(--dusk-foot) - 5rem));
+}
 /* a long code block's header stays in reach while she reads down it (upstream's), so it waits below the dusk, its own
    ground reaching up behind it (the block clips it: nothing of it shows until the header leaves its place). once it is
    stuck there, and only then, the lines thin out under it too, so none is sliced: at rest the first line starts right
    under it, and keeps every letter (a browser that can't tell the two apart slices, as upstream does) */
 html.petal #chat-pane [data-petal-code] > .sticky {
 	container-type: scroll-state;
-	top: calc(var(--dusk-top) - 1rem);
+	top: max(0px, calc(var(--dusk-top) - 1rem));
 }
 html.petal nav:not(:has(> .hidden)) + #chat-pane [data-petal-code] > .sticky {
-	top: calc(var(--dusk-top) + 2rem);
+	top: max(3rem, calc(var(--dusk-top) + 2rem)); /* never under the title's row, however short her dusk */
 }
 html.petal #chat-pane [data-petal-code] > .sticky::before {
 	content: '';

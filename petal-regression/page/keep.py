@@ -90,12 +90,15 @@ async def the_bar(p):
         await p.p.wait_for_selector('.phh-sheet', state='visible', timeout=5000)
         ico = lambda row: (f"(() => {{ const i = document.querySelector('[data-petal-heart-row=\"{row}\"] .phh-ico');"  # noqa: E731
                            " return i ? [!!i.querySelector('svg'), i.textContent.trim()] : null; })()")
-        rows = {r: await p.js(ico(r)) for r in ('pick', 'bare', 'ear', 'vibes', 'fusion', f'filter:{standins.HEART_ID}', 'row')}
+        rows = {r: await p.js(ico(r)) for r in ('pick', 'bare', 'ear', 'fusion', f'filter:{standins.HEART_ID}', 'row')}
         assert all(v == [True, ''] for v in rows.values()), f"the heart's rows in their calm pictures: {rows}"
+        nails = await p.js(ico('vibes'))  # A-VIBES-e · the one row that wears its emoji again, by her word
+        face = await p.js("getComputedStyle(document.querySelector('[data-petal-heart-row=\"vibes\"] .phh-ico')).fontFamily")
+        assert nails == [False, '💅🏻'] and 'emoji' in face.lower(), f'vibes wears its 💅🏻: {nails} in {face}'
         pins = await p.js("[...document.querySelectorAll('.phh-sheet .phh-pin:not(.phh-knob)')].map((b) => [!!b.querySelector('svg'), b.textContent.trim()])")
         assert pins and all(x == [True, ''] for x in pins), f'each pin a pin: {pins}'
         words = await p.js("document.querySelector('.phh-sheet').innerText")
-        assert not any(e in words for e in ('🍒', '📌', '🎀', '🤍', '💅')), f'no emoji back in its rows: {words[:300]}'
+        assert not any(e in words for e in ('🍒', '📌', '🎀', '🤍')), f'no other emoji back in its rows: {words[:300]}'
         on = await p.js("""(() => { const g = document.querySelector('.phh-sheet .phh-go[aria-pressed="true"]'); return g ?
           [getComputedStyle(g.querySelector('.phh-name')).color, getComputedStyle(g.querySelector('.phh-ico')).color] : null; })()""")
         assert on and on[0] == 'rgb(255, 255, 255)' and on[1] != on[0], f'what is on: true white words, a pink picture: {on}'

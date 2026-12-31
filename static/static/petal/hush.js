@@ -1,10 +1,23 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.33 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.34 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.28 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot, her thumb answered live, her voice's pace, the
    size her dials were fitted at, and her dials honoured as she set them; the server's startup check reads this
    line and names an older block)
+
+   v0.34 · a few letters typed and erased never cost a reply its whisper (A-VIBES-e): it was let go at her first letter,
+          and again as Petal finished, because her writing session outlives the letters she erases
+          · her words in the field when the whisper is due (Petal done, her reply read): it waits, and is asked live once
+            the field is empty again · letters typed and gone before that change nothing at all: it comes when it would have
+          · the reading wait goes on under her first letters (she may be reading, not answering), and a key that writes
+            nothing no longer ends it · she begins to write before the whisper's first letter: kept too, asked again (a
+            line she already saw begin is hers, as before)
+          · a message she sends, another reply asked for, another chat: it's over, that exchange has its own · her field
+            empties a moment before her message leaves: nothing is asked in between (her Enter, her send button) · her
+            thumb's whisper still comes first (the reply's is asked if hers brings none)
+          · petalHush.status() says so ("reply waiting: kept until the field is empty"), loop().reply_kept too · watched
+            by the field itself, as her thumb's: nothing polls
 
    v0.33 · her thumb's whisper is kept until she can see it (A-DIARY, lily dec 31: thumbs pressed while Petal spoke
           aloud and she was typing brought nothing):
@@ -1918,6 +1931,7 @@
 	   finished asks live at once */
 	const askReply = async (chatId, messageId, why) => {
 		quietDrop('reply'); // v0.33 · one of the exchange before, still waiting for her voice, is over (it woke for nothing)
+		replyDrop('a newer one is asked'); // v0.34 · or for an empty field
 		if (!replyLive) return;
 		replyCtrl?.abort(); // one reply ask at a time — the newest message wins
 		const ctrl = new AbortController();
@@ -1941,7 +1955,7 @@
 			anchor = { at: Date.now() - (+data.pace.gen_ms || 0), kind: 'reply' }; // when she finished, near enough
 		if (data?.ready) {
 			if (chatIdOf() !== chatId) return note('you left before she whispered', { chat: short(chatId) });
-			if (!fieldIsEmpty() || pulse) return note('you were already answering — no whisper asked');
+			// v0.34 · her words in the field or not, the reading begins: what it leads to waits for an empty field (streamReply)
 			const wait = readWait(data.pace);
 			if (wait > 0) return readStart(chatId, null, wait, data.pace, messageId);
 			return void streamReply(chatId, messageId, 'after your message');
@@ -1953,7 +1967,7 @@
 			replyRecent.set(chatId, [line, ...(replyRecent.get(chatId) ?? []).filter((l) => l !== line)].slice(0, 6));
 			if (chatIdOf() === chatId) {
 				const wait = fresh ? readWait(data?.pace) : 0;
-				if (wait > 0 && fieldIsEmpty() && !pulse) readStart(chatId, line, wait, data.pace);
+				if (wait > 0 && fieldIsEmpty()) readStart(chatId, line, wait, data.pace);
 				else if (fresh && !fieldIsEmpty()) note('you were already answering — her line waits in the cache');
 				else {
 					const land = () => {
@@ -2002,6 +2016,8 @@
 			}
 			return readStart(chatId, null, speakMs(flowing.target), null, messageId);
 		}
+		// v0.34 · her words are in the field, or just left it with her message: it waits (a field still arriving holds none)
+		if (field() && (!fieldIsEmpty() || goesMs() > 0)) return replyKeep(chatId, messageId, why, ctrl);
 		if (!quietNow()) {
 			// v0.31 · her voice is reading to her (her reply aloud, most often): her whisper waits until it has finished
 			// plus her offset · the ask stays hers until then (a newer message lets it go)
@@ -2030,6 +2046,13 @@
 			restoreBefore(before, 'her voice began: the field went back to what it said');
 			ctrl.abort();
 			if (chatIdOf() === chatId) void streamReply(chatId, messageId, why); // it waits for her voice, then a fresh ask
+		};
+		/* v0.34 · she began to write before its first letter: she never saw it, so it waits for the field again, which goes
+		   back to what it said under her words */
+		f.again = () => {
+			lingerStop('her reply whisper waits for the field'); // a line already whole had armed its quiet
+			restoreBefore(before, 'you began writing before her reply whisper: the field kept what it said');
+			replyKeep(chatId, messageId, why, ctrl);
 		};
 		const res = await askLive(
 			why,
@@ -2081,6 +2104,7 @@
 	const enterChat = (chatId) => {
 		const cached = replyCache.get(chatId);
 		if (tw && tw.chatId !== chatId) thumbStop('a different page');
+		if (rw && rw.chatId !== chatId) replyDrop('a different page');
 		lingerStop('a different page');
 		readStop('a different page');
 		quietDrop('enter');
@@ -2121,12 +2145,41 @@
 		const hers = thumbCarry(chatId); // v0.33 · her thumb's whisper is kept through her send (true: it's being written right now)
 		lingerStop('you sent a message');
 		readStop('you sent a message');
+		replyDrop('you sent a message');
+		goesAt = 0; // v0.34 · it has left
 		anchor = { at: Date.now(), kind: 'send' }; // until she's done and hush hears when
 		quietDrop('enter');
 		if (hers) note('her thumb whisper goes on while she writes');
 		else if (replyNow().length && quietNow()) paint(pick(replyLines, shown.line), 'reply pool (while she writes)', 'reply', 0, Date.now(), { why: 'a line of your reply pool while she writes her reply' });
 		else paint(restLine, 'rest (while she writes)', 'rest', 0, Date.now(), { why: 'the rest line while she writes her reply' });
 		askReply(chatId, messageId, 'after your message');
+	};
+
+	/* ── v0.34 · a reply's whisper, kept for an empty field (A-VIBES-e) ─────
+	   due while her words are in the field: it's hers still, asked once they're gone. nothing is in flight meanwhile */
+	let rw = null; // { chatId, messageId, why, settle }
+	const replyKeep = (chatId, messageId, why, ctrl = null) => {
+		if (ctrl && ctrl === replyCtrl) {
+			replyCtrl = null;
+			replyFor = null;
+		}
+		clearTimeout(rw?.settle);
+		if (!rw) note('the reply whisper waits: field not empty');
+		rw = { chatId, messageId: messageId ?? null, why, settle: 0 };
+		fieldMoved(); // watched from here, and looked at once (her field may have emptied unseen)
+	};
+	const replyDrop = (why) => {
+		if (!rw) return;
+		clearTimeout(rw.settle);
+		rw = null;
+		fieldRest();
+		note('the reply whisper let go', { why });
+	};
+	const replyAsk = (r) => {
+		if (rw !== r) return;
+		rw = null;
+		fieldRest();
+		void streamReply(r.chatId, r.messageId, r.why); // her thumb first, her words, her voice: each looked at again there
 	};
 
 	/* ── reading: her whisper waits while you read her ──────
@@ -2167,11 +2220,10 @@
 		if (r && r.resumedAt != null && r.needMs - r.bankedMs - (Date.now() - r.resumedAt) > 50) return readClock(); // v0.31 · not yet
 		rd = null;
 		if (!r || chatIdOf() !== r.chatId) return;
-		if (!fieldIsEmpty() || pulse)
-			return note(r.line ? 'you began first — her line stays in the cache' : 'you began first — no whisper asked');
-		if (!r.line) return void streamReply(r.chatId, r.messageId ?? null, 'after you read her'); // v0.16: live now (v0.31: once her voice has finished)
+		if (!r.line) return void streamReply(r.chatId, r.messageId ?? null, 'after you read her'); // v0.16: live now (v0.31: once her voice has finished · v0.34: and her field is empty)
+		if (!fieldIsEmpty()) return note('you began first — her line stays in the cache');
 		const land = () => {
-			if (chatIdOf() !== r.chatId || !fieldIsEmpty() || pulse) return;
+			if (chatIdOf() !== r.chatId || !fieldIsEmpty()) return;
 			paint(r.line, 'reply (petal, after you read her)', 'reply', 0, Date.now(), { why: 'an older server answered her reply line whole' });
 			lingerArm(r.chatId, 0);
 		};
@@ -2279,6 +2331,7 @@
 		if (replyFor) return lingerStop('a reply is already on its way');
 		// v0.25 · her reply's whisper comes first (her thumb's linger can meet the reading wait of a reply finished meanwhile)
 		if (rd && rd.chatId === chatId) return lingerStop('her reply is being read: its whisper comes first');
+		if (rw && rw.chatId === chatId) return lingerStop('her reply whisper waits for the field: it comes first'); // v0.34
 		if (!present()) return lingerClock();
 		// v0.31 · its clock looks again (a wait longer than a timer holds, a clock moved): early, it waits on
 		if (lw.resumedAt != null && lw.needMs - lw.focusedMs - (Date.now() - lw.resumedAt) > 50) return lingerClock();
@@ -2448,7 +2501,6 @@
 		'beforeinput',
 		(e) => {
 			if (!fieldOf(e.target) || !fieldIsEmpty()) return;
-			readStop('you began answering'); // she won't type over you
 			if (flowing) {
 				// v0.16 · you began over a line she was still writing: it stops where it was (her ask is let go),
 				// and the words you saw are the ones you answer
@@ -2457,9 +2509,9 @@
 				if (f.text) {
 					whole(f.text);
 					glassDraw({ text: f.text, marks: f.marks, quote: f.quote, done: true }); // v0.20 · her look kept (it rests unseen while you write)
-				} else if (f.hers) {
+				} else if (f.hers || f.again) {
 					held = null; // nothing glowed: nothing is answered
-					return f.hers(); // v0.33 · not a letter of her thumb's whisper had shown: it's kept
+					return void (f.hers ?? f.again)(); // not a letter of it had shown: it's kept (v0.33 her thumb's, v0.34 a reply's)
 				}
 				note('you began over her live line', { chars: f.text.length });
 			}
@@ -2769,6 +2821,7 @@
 			thumbStop('left the chat');
 			lingerStop('left the chat');
 			readStop('left the chat');
+			replyDrop('left the chat');
 			anchor = { at: Date.now(), kind: 'new' };
 			show();
 		}
@@ -2848,7 +2901,7 @@
 					? 'Petal is writing her whisper'
 					: `kept ${Math.round((Date.now() - tw.at) / 1000)}s${waitsNow().length ? ' · ' + waitsNow().join(' · ') : ''}${tw.kept ? ` · lets go past ${Math.round((freshMs / 60000) * 10) / 10} min (the time her voice reads never counts)` : ''}`,
 			'open queue': `${freshQueue().length}/${cap}`,
-			'reply waiting': replyFor ? `for chat ${short(replyFor.chatId)}` : 'no',
+			'reply waiting': rw ? 'kept until the field is empty' : replyFor ? `for chat ${short(replyFor.chatId)}` : 'no', // v0.34
 			presence: `${Math.round(confidence() * 100)}% · ${presenceWord(confidence())} · stirred ${Math.round((Date.now() - lastStir) / 1000)}s ago · ${phone ? 'phone' : 'computer'} · waits below ${Math.round(presenceNeed() * 100)}%`,
 			linger: !lingerOn
 				? 'off'
@@ -2956,6 +3009,7 @@
 		replyFor = null;
 		clearTimeout(openTimer);
 		readStop('a reflex line');
+		replyDrop('a reflex line');
 		lingerStop('a reflex line');
 		if (tw?.ctrl) thumbStop('a reflex line'); // v0.33 · said here: a whisper let go before its first letter waits, else
 		const interrupted = !!flowing; // a live line she was still writing gives way (v0.16)
@@ -2975,12 +3029,12 @@
 	let tw = null; // { chatId, messageId, model, note, at, ctrl, timer, tries, due, paused, field, voice, kept, settle }
 	const thumbStop = (why) => {
 		quietDrop('thumb');
-		fieldUnwatch();
 		if (!tw) return;
 		clearTimeout(tw.timer);
 		clearTimeout(tw.settle);
 		const ctrl = tw.ctrl;
 		tw = null;
+		fieldRest();
 		ctrl?.abort();
 		note('thumb whisper let go', { why });
 	};
@@ -3006,8 +3060,22 @@
 	};
 	/* ── v0.33 · her whisper kept until she can see it (A-DIARY) ─────
 	   while it waits for her field, the field itself says when it empties: her last letter erased, or her message leaving
-	   (the app clears the field then, and no input event says so) · watched only while it waits, nothing polls */
+	   (the app clears the field then, and no input event says so) · watched only while it waits, nothing polls · v0.34 ·
+	   her thumb's and a reply's both, each in its turn */
 	const SETTLE_MS = 600; // the field stays empty this long before her whisper is asked (erased to begin again)
+	/* v0.34 · her message on its way out: she pressed Enter, or touched something outside the field (her send button), with
+	   her words in it. the app empties the field a moment before the message leaves, and the send itself lets a reply's
+	   whisper go: until then none is asked, for as long as the app may take · a touch of the field says she stayed */
+	const LEAVES_MS = 5000;
+	let goesAt = 0;
+	const goesMs = () => Math.max(0, goesAt + LEAVES_MS - Date.now());
+	const hand = (e) => {
+		const mine = !!fieldOf(e.target);
+		if (mine ? e.key === 'Enter' && !e.shiftKey && !e.isComposing : e.type === 'pointerdown') {
+			if (field() && !fieldIsEmpty()) goesAt = Date.now();
+		} else if (mine) goesAt = 0;
+	};
+	for (const ev of ['keydown', 'input', 'cut', 'pointerdown']) document.addEventListener(ev, hand, true);
 	let watched = null; // { el, mo }
 	const fieldUnwatch = () => {
 		watched?.mo.disconnect();
@@ -3022,14 +3090,19 @@
 		mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 		watched = { el, mo };
 	};
+	const fieldRest = () => void (tw?.field || rw || fieldUnwatch()); // nothing waits for it any more: it's left alone
 	const fieldMoved = () => {
-		const t = tw;
-		if (!t?.field) return fieldUnwatch();
+		const t = tw?.field ? tw : null;
+		const r = rw;
+		if (!t && !r) return fieldUnwatch();
 		fieldWatch(); // her field made anew is watched in its turn
-		clearTimeout(t.settle);
-		t.settle = fieldIsEmpty() ? setTimeout(() => void thumbAsk(t), SETTLE_MS) : 0;
+		clearTimeout(t?.settle);
+		clearTimeout(r?.settle);
+		const free = fieldIsEmpty();
+		if (t) t.settle = free ? setTimeout(() => void thumbAsk(t), SETTLE_MS) : 0; // hers first (it takes a reply's for later)
+		if (r) r.settle = free ? setTimeout(() => replyAsk(r), Math.max(SETTLE_MS, goesMs())) : 0;
 	};
-	document.addEventListener('input', (e) => void (tw?.field && fieldOf(e.target) && fieldMoved()), true);
+	document.addEventListener('input', (e) => void ((tw?.field || rw) && fieldOf(e.target) && fieldMoved()), true);
 	/* her whisper can't show yet: it stays hers, and looks again when what holds it lets go · typing: her words are in the
 	   field · reading: her voice reads to her (retryMs: somewhere this page can't hear, the server's word) */
 	const thumbKeep = (t, typing, reading, retryMs = 0) => {
@@ -3038,7 +3111,7 @@
 		t.field = typing;
 		t.voice = reading;
 		if (typing) fieldWatch();
-		else fieldUnwatch();
+		else fieldRest();
 		if (reading)
 			afterQuiet(
 				'thumb',
@@ -3055,7 +3128,7 @@
 	/* what holds a whisper right now, in words (petalHush.status()) · nothing when none waits */
 	const waitsNow = () => {
 		const hers = tw && !tw.ctrl;
-		if (!hers && !voiceWaits.size) return [];
+		if (!hers && !rw && !voiceWaits.size) return [];
 		const out = [];
 		if (field() && !fieldIsEmpty()) out.push('field not empty');
 		if (voiceWaits.size || !quietNow()) out.push('her voice speaking');
@@ -3125,8 +3198,8 @@
 		const typing = !fieldIsEmpty();
 		const reading = !quietNow();
 		if (typing || reading) return thumbKeep(t, typing, reading);
-		fieldUnwatch();
 		t.field = false;
+		fieldRest();
 		if (thumbStale(t)) {
 			const was = t.paused;
 			thumbStop('it waited longer than her queue stays fresh');
@@ -3138,6 +3211,11 @@
 			quietDrop('reply');
 			replyCtrl = null;
 			replyFor = null;
+		}
+		if (rw?.chatId === t.chatId) {
+			// v0.34 · or one that waited for the same field
+			t.paused = { writing: { messageId: rw.messageId }, read: null, linger: null };
+			replyDrop('her thumb comes first');
 		}
 		t.paused ??= loopOf(t.chatId); // v0.25 · kept from her first ask (an ask again after Petal was away finds it paused)
 		// whatever hush was showing or writing gives way: her thumb's whisper takes the field (a reply whisper being
@@ -3318,6 +3396,7 @@
 				? { need_s: Math.round(rd.needMs / 1000), read_s: Math.round((rd.bankedMs + (rd.resumedAt ? Date.now() - rd.resumedAt : 0)) / 1000) }
 				: null,
 			reply: !!replyFor,
+			reply_kept: !!rw, // v0.34 · a reply's whisper due, waiting for an empty field
 			listening: [...voiceWaits.keys()] // v0.31 · what waits for her voice to finish
 		}),
 		/** v0.31 · her voice and what waits on it, numbers only: does it hold the field now, its state, seconds until a line
@@ -3484,6 +3563,7 @@
 			thumbStop('reset');
 			lingerStop('reset');
 			readStop('reset');
+			replyDrop('reset');
 			pulse = null;
 			held = null;
 			misses = 0;

@@ -1,4 +1,5 @@
-"""🧪 page · A-DIARY · random evenings with hush (v0.33): no thumb of hers is ever lost, whatever she and Petal do meanwhile
+"""🧪 page · A-DIARY · A-VIBES-e · random evenings with hush (v0.34): no thumb of hers is ever lost, and no reply its whisper,
+whatever she and Petal do meanwhile
 
 lily dec 31: "user interactions can be dynamic while she speaks" · her whisper waits on her words, her voice, her page and
 Petal herself, and two of those can let go in the same instant: the order decided, and a thumb was lost. here hush plays
@@ -8,14 +9,20 @@ runs by itself:
 
   her last thumb           its whisper is shown whole; or she wrote over it once it had begun, took it back, tapped another,
                            opened another chat, or left it longer than her queue stays fresh · nothing else ends it
-  through all of it        never asked for with her words in the field or while her voice reads, no line of hers moving while
-                           she listens, never two whispers written at once or one asked for over her thumb's, nothing still
-                           on its way once all is at rest
+  her newest reply         its own whisper is shown whole; or her thumb's came in its turn, she wrote over it once it had
+                           begun, or Petal was away · letters she typed and erased never end it (v0.34)
+  through all of it        never asked for with her words in the field, as her message leaves, or while her voice reads, no
+                           line of hers moving while she listens, never two whispers written at once or one asked for over
+                           her thumb's, nothing still on its way once all is at rest
   her dials                the same with no reading wait, and with her queue fresh for seconds only
   to the minute            kept while her words are in the field for as long as her queue stays fresh (15 minutes), let go past
                            it with nothing asked · the time her voice reads never counts
   two at once              a newer reply ends just as her thumb's whisper types itself in: she reads hers whole, then the
-                           newer reply's own"""
+                           newer reply's own
+  a few letters, erased    around one reply's whisper, to the moment: typed and erased while Petal writes or while she reads,
+                           it comes exactly when it would have; still there when it's due, it's asked once, just after they
+                           go; typed before its first letter, asked again; over letters she had seen, hers to answer; a key
+                           that writes nothing changes nothing; sent, that reply's is over and the newer one has its own"""
 
 import asyncio
 import sys
@@ -34,6 +41,7 @@ ARGS = ['--no-sandbox', '--disable-dev-shm-usage']
 DESKTOP = {'viewport': {'width': 1366, 'height': 900}}
 PHONE = {'viewport': {'width': 393, 'height': 851}, 'device_scale_factor': 2.75, 'is_mobile': True, 'has_touch': True}
 HOW = ('shown', 'written over, seen begun', 'taken back', 'another chat', 'too old', 'no thumb')
+OWN = ('shown', 'her thumb’s came in its turn', 'written over, seen begun', 'Petal was away')
 
 S = Suite('page · random evenings with hush')
 
@@ -58,15 +66,20 @@ async def evenings(ctx, first: int, count: int, dials: dict) -> str:
     page.on('pageerror', lambda e: broken.append(str(e)[:200]))
     await stage(page, dials)
     ends: dict = {}
+    own: dict = {}
     for seed in range(first, first + count):  # one page through them all, as her tab stays open for days
         r = await page.evaluate('(s) => window.hushStage.evening(s)', seed)
         assert not r['faults'], f'evening {seed}: {r["faults"]} · at rest: {r["at_rest"]} · ' + ' | '.join(r['story'][-24:])
         assert r['ends'] in HOW, f'evening {seed}: her thumb ended as {r["ends"]!r}'
+        assert r['reply'] in OWN, f'evening {seed}: her newest reply\'s whisper ended as {r["reply"]!r} · ' + ' | '.join(r['story'][-24:])
         ends[r['ends']] = ends.get(r['ends'], 0) + 1
+        own[r['reply']] = own.get(r['reply'], 0) + 1
     assert not broken, broken[:3]
     await page.close()
     assert ends.get('shown', 0) > count // 4, f'her thumbs were shown: {ends}'
-    return ' · '.join(f'{n} {k}' for k, n in sorted(ends.items(), key=lambda x: -x[1]))
+    assert own.get('shown', 0) > count // 3, f"her newest replies' own whispers were shown: {own}"
+    say = lambda d: ' · '.join(f'{n} {k}' for k, n in sorted(d.items(), key=lambda x: -x[1]))  # noqa: E731
+    return f'her thumbs: {say(ends)} · the newest reply: {say(own)}'
 
 
 async def to_the_minute(ctx) -> str:
@@ -93,6 +106,35 @@ async def two_at_once(ctx) -> str:
     return f"{r['drawn']} letters of hers drawn as the newer reply ended · hers whole, then the newer reply's own"
 
 
+async def a_few_letters(ctx) -> str:
+    page = await ctx.new_page()
+    await stage(page, {'linger': False})
+    said = {}
+
+    async def at(when: str, end: str = 'shown', asked: int = 1) -> dict:
+        r = await page.evaluate('(w) => window.hushStage.letters(w)', when)
+        said[when] = r
+        assert not r['faults'], f'{when}: {r["faults"]} · ' + ' | '.join(r['story'][-16:])
+        assert r['end'] == end and r['asked'] == asked, f'{when}: {r["end"]}, asked {r["asked"]} times · ' + ' | '.join(r['story'][-16:])
+        return r
+
+    alone = (await at('none'))['asked_after']
+    assert alone > 3, f'there is a reading wait to write under: {alone} s'
+    for when in ('while Petal writes', 'as Petal finishes', 'while she reads', 'a key that writes nothing'):
+        r = await at(when)
+        assert abs(r['asked_after'] - alone) < 0.1, f'{when}: it comes exactly when it would have ({alone:.1f} s after Petal is done): {r["asked_after"]:.1f}'
+    late = await at('past her reading')
+    assert late['asked_after'] > alone + 19 and 0.55 <= late['after_free'] <= 0.75, f'due under her words, asked just after they go: {late}'
+    first = await at('before its first letter', asked=2)
+    assert 0.55 <= first['after_free'] <= 0.75, f'typed before its first letter: asked again just after they go: {first}'
+    await at('over its first letters', end='written over, seen begun')
+    sent = await at('and she sends')
+    assert sent['others'] == 0, f'the reply before her message is over: nothing asked for it: {sent}'
+    await page.close()
+    return (f"{alone:.1f} s after Petal is done, letters or none · {late['after_free']:.1f} s after her field empties when they were still there · "
+            'before its first letter: asked again · over letters she saw: hers · sent: the newer one\'s own')
+
+
 async def main() -> None:
     from playwright.async_api import async_playwright
 
@@ -101,11 +143,12 @@ async def main() -> None:
         for device, look in (('desktop', DESKTOP), ('phone', PHONE)):
             ctx = await browser.new_context(**look)
             for label, fn in (
-                ('three hundred evenings, none of her thumbs lost', lambda c: evenings(c, 1, 300, {})),
+                ('three hundred evenings, no thumb of hers lost, no reply its whisper', lambda c: evenings(c, 1, 300, {})),
                 ('no reading wait, her queue fresh for seconds', lambda c: evenings(
                     c, 1001, 200, {'reply_read_base': 0, 'reply_read_cps': 5000, 'queue_fresh_minutes': 0.3})),
                 ('to the minute: as long as her queue stays fresh', to_the_minute),
                 ('two at once: her thumb’s whisper whole, then the newer reply’s', two_at_once),
+                ('a few letters, erased: they never cost a reply its whisper', a_few_letters),
             ):
                 name = f'{device} · {label}'
                 if S.only and S.only not in name:

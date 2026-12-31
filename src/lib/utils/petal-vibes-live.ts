@@ -11,7 +11,8 @@
 //    when she chose them (A-VIBES-c), each loaded once like the look's
 //  · and their own weights (A-VIBES-d): every part writes the weight it is drawn at (one that follows the look writes
 //    the look's normal, inside its own face's range)
-//  · and how her entries are drawn (A-SKIN-b): one word on <html> (data-petal-entry), nothing for the strand she has
+//  · and how her entries are drawn (A-SKIN-b), her field with them (A-VIBES-e): one word on <html> (data-petal-entry),
+//    nothing for the strand she has
 //  · the heart's writes land on this page at once (a live preview) and reach her account a breath later (one save
 //    for a run of taps), so the phone follows the PC
 //  · nothing here runs at rest: it answers her settings, the list arriving, a face loading

@@ -9,6 +9,8 @@
                               voice reads) · → whether its whisper came
      meeting()                a newer reply ends in the very moment her thumb's whisper types itself in · → the whispers she
                               saw whole, in order
+     letters(when)            a few letters of hers, erased or sent, around one reply's whisper · → when it was asked for, when
+                              she saw it, how often
      dials                    her pool as the rig sends it, changed before hush.js loads
 
    loaded before hush.js: the clock, fetch, her voice and the page's own words are stand-ins; hush itself is the real one */
@@ -124,9 +126,11 @@
 	};
 	const rig = { away: false, first: [100, 900], word: [10, 90] };
 	const replies = new Map(); // her replies: id → { chat, done, chars, born, doneAt }
-	let asks = []; // every whisper asked for: { mode, wait, mid, serial }
+	let asks = []; // every whisper asked for: { mode, wait, mid, serial, at }
 	const writing = new Set(); // whispers being written right now
 	let thumb = null; // her last thumb: { serial, mid, at, end, how }
+	let turn = null; // the newest reply here and what became of its own whisper: { id, m, end }
+	let leaving = false; // her message is on its way out: the field is empty, the request hasn't left yet
 	let whole = []; // the whispers she saw whole, by kind, in order
 	let story = [];
 	let faults = [];
@@ -172,10 +176,15 @@
 		if (!url.includes('/petal_hush/completions')) return after(5).then(() => json({ status: true }));
 		const ask = JSON.parse(body);
 		const mode = ask.mode;
-		asks.push({ mode, wait: ask.wait === 'only', serial: thumb?.serial ?? null });
+		asks.push({ mode, wait: ask.wait === 'only', serial: thumb?.serial ?? null, mid: ask.message_id ?? null, at: now });
 		tell(`→ asked for a ${mode} whisper${ask.wait ? ' (once her reply is done)' : ''}${mode === 'thumb' ? ` #${thumb?.serial}` : ''}`);
 		if (ask.wait !== 'only' && (voice.state === 'playing' || voice.state === 'loading')) fault(`a ${mode} whisper asked for while her voice reads`);
 		if (mode === 'thumb' && words()) fault('her thumb’s whisper asked for while her words are in the field');
+		if (mode === 'reply' && ask.wait !== 'only') {
+			if (words()) fault('a reply’s whisper asked for while her words are in the field');
+			if (leaving) fault('a reply’s whisper asked for as her next message leaves');
+			if (ask.message_id && turn && ask.message_id !== turn.id) fault('a whisper asked for a reply of before');
+		}
 		if (mode !== 'thumb' && ask.wait !== 'only' && window.petalHush.thumbNow()?.asking) fault(`a ${mode} whisper asked for over her thumb’s`);
 		await unless(signal, after(12));
 		if (mode === 'reply') {
@@ -185,6 +194,7 @@
 			if (ask.wait === 'only') return json({ whisper: null, ready: true, pace: { reply_chars: m.chars, stream_ms: m.doneAt - m.born, gen_ms: 0 } });
 		}
 		if (voice.elsewhere || sounds()) return json({ whisper: null, listening: true, retry_s: 3 });
+		if (rig.away && mode === 'reply' && turn) turn.end ??= 'Petal was away';
 		if (rig.away) return json({ whisper: null, away: true, retry_s: 2 + upTo(6) });
 		return written(mode, mode === 'thumb' ? `thank you, love, number ${thumb.serial} is mine 💗` : `a ${mode} whisper, soft and slow, just for you`, signal);
 	};
@@ -197,6 +207,8 @@
 	const hushNow = () => window.petalHush.now();
 	const open = async (id) => {
 		if (thumb && !thumb.end) thumb.end = 'another chat';
+		if (turn) turn.end ??= 'another chat';
+		turn = null;
 		hushed();
 		put('');
 		chat = id;
@@ -210,6 +222,8 @@
 		const [id, here, long] = [uuid(), chat, 1500 + upTo(12000)];
 		const m = (last = { chat, done: false, chars: 40 + Math.floor(upTo(1500)), born: now, doneAt: 0, cut: false });
 		replies.set(id, m);
+		if (turn) turn.end ??= 'a newer message';
+		turn = { id, m, end: null };
 		window.setTimeout(() => {
 			Object.assign(m, { done: true, doneAt: now });
 			if (here === chat) mine.push(id);
@@ -222,6 +236,7 @@
 		for (let i = 0; i < letters; i++) {
 			const n = hushNow();
 			if (!words() && thumb && !thumb.end && n.live && n.mode === 'thumb' && n.chars > 0) thumb.end = 'written over, seen begun';
+			if (!words() && turn && n.live && n.mode === 'reply' && n.chars > 0) turn.end ??= 'written over, seen begun';
 			await key(words() + 'petal'[words().length % 5]);
 			await pass(20 + upTo(160));
 		}
@@ -234,12 +249,15 @@
 	const send = async () => {
 		if (!words()) await write(1 + Math.floor(upTo(4)));
 		const text = words();
-		field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		if (R() < 0.5) field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		else document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); // her send button
 		await settle();
+		leaving = true;
 		put(''); // the app clears the field itself: no input event says so
 		hushed(); // her send stops the voice of this chat
 		tell('she sends');
 		await pass(R() < 0.8 ? upTo(300) : upTo(2500)); // what the app does before the request leaves
+		leaving = false;
 		post(text);
 		await pass(60);
 	};
@@ -274,6 +292,11 @@
 				} else if (!sounds() && now - Math.max(thumb.at, voice.ended) >= dials.queue_fresh_minutes * 60000) thumb.old = true;
 			}
 			const is = `${n.from}|${n.chars}`;
+			if (turn && !turn.end && turn.m.done && !n.live && n.chars > 0) {
+				if (n.mode === 'reply' && /as she wrote it/.test(n.from)) turn.end = 'shown';
+				else if (n.mode === 'thumb' && is !== was) turn.end = 'her thumb’s came in its turn'; // whole after her reply was done
+				if (turn.end) tell(`the reply’s own whisper: ${turn.end}`);
+			}
 			if (is !== was && !n.live && /as she wrote it|of quiet/.test(n.from ?? '')) whole.push(n.mode === 'thumb' ? 'thumb' : /^linger/.test(n.from) ? 'linger' : n.mode);
 			if (is !== was && n.live && n.chars > 0 && since !== null && now - since > 40) fault('a line of hers moved while her voice reads');
 			was = is;
@@ -287,6 +310,8 @@
 		faults = [];
 		asks = [];
 		thumb = null;
+		turn = null;
+		leaving = false;
 		last = null;
 		Object.assign(rig, { away: false, first: R() < 0.5 ? [60, 500] : [300, 1800], word: R() < 0.5 ? [5, 40] : [40, 160] });
 		voice.elsewhere = false;
@@ -298,7 +323,11 @@
 	const rest = async () => {
 		for (let i = 0; i < 400 && (sounds() || (last && !last.done)); i++) await pass(250);
 		await pass(30000);
-		for (let i = 0; i < 60 && hushNow().live; i++) await pass(250);
+		const due = () => {
+			const l = window.petalHush.loop();
+			return hushNow().live || l.reading || l.reply || l.reply_kept || l.listening.length;
+		};
+		for (let i = 0; i < 600 && due(); i++) await pass(250); // a long reply is read before its whisper comes
 	};
 
 	const evening = async (seed) => {
@@ -350,13 +379,17 @@
 		if (thumb && !thumb.end && thumb.old) thumb.end = 'too old';
 		if (thumb && !thumb.end) fault(`her thumb brought nothing (tapped with ${thumb.how})`);
 		if (window.petalHush.thumbNow()) fault('a whisper still on its way once all is at rest');
+		if (turn && !turn.end) fault('the newest reply’s own whisper never came');
+		if (window.petalHush.loop().reply_kept) fault('a reply’s whisper still kept with her field empty');
 		const each = {};
 		for (const a of asks) if (a.mode === 'thumb') each[a.serial] = (each[a.serial] ?? 0) + 1;
 		if (Math.max(0, ...Object.values(each)) > steps + 6) fault('one thumb asked for again and again');
+		const own = asks.filter((a) => a.mode === 'reply' && !a.wait && a.mid && a.mid === turn?.id).length;
+		if (own > steps + 6) fault('one reply’s whisper asked for again and again');
 		watch = () => {};
 		hushed();
 		await pass(100);
-		return { seed, faults: [...new Set(faults)], ends: thumb?.end ?? 'no thumb', at_rest: hushNow().from, story };
+		return { seed, faults: [...new Set(faults)], ends: thumb?.end ?? 'no thumb', reply: turn?.end ?? 'no reply', at_rest: hushNow().from, story };
 	};
 
 	const keptFor = async (minutes, listens = 0) => {
@@ -390,5 +423,71 @@
 		return { drawn, whole, faults, story };
 	};
 
-	window.hushStage = { dials, pass, evening, keptFor, meeting };
+	/* one reply and its own whisper, with a few letters of hers somewhere around it · the same reply every time (its seed),
+	   so what it would have done without them is `letters('none')` */
+	const letters = async (when) => {
+		aloud = false;
+		await begin(23);
+		await pass(300);
+		const m = turn.m;
+		const till = async (ok, most = 200000) => {
+			for (const end = now + most; now < end && !ok(); ) await pass(10);
+		};
+		const gone = async (hold = 900) => {
+			await write(4);
+			await pass(hold);
+			await erase();
+			return now;
+		};
+		const asked = () => asks.filter((a) => a.mode === 'reply' && !a.wait);
+		let freed = null; // when her field emptied
+		if (when === 'while Petal writes') freed = await gone();
+		if (when === 'as Petal finishes') {
+			await write(4);
+			await till(() => m.done);
+			await pass(200);
+			await erase();
+			freed = now;
+		}
+		if (when === 'past her reading') {
+			await write(4);
+			await till(() => m.done);
+			await till(() => window.petalHush.loop().reply_kept);
+			await pass(20000);
+			if (asked().length) fault('asked for under her words');
+			await erase();
+			freed = now;
+		}
+		if (when === 'while she reads' || when === 'a key that writes nothing') {
+			await till(() => m.done);
+			await pass(1200);
+			if (when === 'while she reads') freed = await gone();
+			else {
+				field().dispatchEvent(new Event('keydown', { bubbles: true }));
+				field().dispatchEvent(new Event('beforeinput', { bubbles: true }));
+				await settle();
+			}
+		}
+		if (when === 'before its first letter' || when === 'over its first letters') {
+			await till(() => asked().length);
+			if (when === 'over its first letters') await till(() => hushNow().mode === 'reply' && hushNow().live && hushNow().chars > 0);
+			freed = await gone();
+		}
+		if (when === 'and she sends') {
+			await write(4);
+			await till(() => m.done);
+			await pass(400);
+			await send();
+			Object.assign(turn.m, { chars: 200 });
+		}
+		const [own, reply] = [turn, turn.m];
+		await till(() => own.end === 'shown' || own.end === 'written over, seen begun', 90000);
+		await pass(when === 'over its first letters' ? 60000 : 4000);
+		watch = () => {};
+		const mine = asked().filter((a) => a.mid === own.id);
+		return { end: own.end, asked: mine.length, asked_after: mine.length ? (mine.at(-1).at - reply.doneAt) / 1000 : null,
+			after_free: freed === null || !mine.length ? null : (mine.at(-1).at - freed) / 1000, others: asked().length - mine.length, faults, story };
+	};
+
+	window.hushStage = { dials, pass, evening, keptFor, meeting, letters };
 })();

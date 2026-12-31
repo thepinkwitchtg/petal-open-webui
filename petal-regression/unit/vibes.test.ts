@@ -721,10 +721,15 @@ describe('how her entries are drawn', () => {
 		expect(live).toContain("else root.setAttribute('data-petal-entry', look.entry);");
 		expect(live).toContain('JSON.stringify([vars, look.entry])'); // so a tap on it alone is worn at once
 	});
-	it('the dial: four big chips inside me, each one wearing the shape it names, its words beside it', () => {
+	it('the dial: big chips inside me, each one wearing the shape it names, its words beside it', () => {
 		const heart = read('src/lib/components/chat/MessageInput/PetalVibes.svelte');
 		expect(heart).toMatch(/\{#if w\.key === 'her'\}[\s\S]*\{#each ENTRIES as shape \(shape\)\}[\s\S]*data-petal-entry-pick=\{shape\}[\s\S]*data-petal-entry-sample=\{shape\}/);
 		for (const e of V.ENTRIES) expect(heart).toMatch(new RegExp(`\\b${e}: \\$i18n\\.t\\(`));
 		expect(heart).toMatch(/\.pv-phone \.pv-entry-sample \{\s*min-height: 2\.75rem;/); // a thumb's reach
+	});
+	it('A-VIBES-e: the shape dresses her field too, and a small entry over a small field show the pair, each in her own faces', () => {
+		const heart = read('src/lib/components/chat/MessageInput/PetalVibes.svelte');
+		expect(heart).toMatch(/data-petal-entry-scene=\{look\.entry\} aria-hidden="true">\s*<p class="pv-scene-her petal-size-sample" style=\{herSample\} data-petal-entry-sample=\{look\.entry\}>[\s\S]*?<p class="pv-scene-field petal-size-sample" style=\{fieldSample\} data-petal-bar-sample=\{look\.entry\}>/);
+		for (const label of ["aria-label={$i18n.t('my entries and my field')}", "{$i18n.t('my entries and my field')}</div>"]) expect(heart).toContain(label);
 	});
 });

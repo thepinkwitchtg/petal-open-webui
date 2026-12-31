@@ -18,99 +18,19 @@ letter each row of pixels ever shows draws the fade itself
 
 import base64
 import sys
-import time
-import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from check import Suite  # noqa: E402
-from page import B, call, model_knobs, rhythm, run, settings  # noqa: E402
+from edge_paint import CODE, CUTS, DIFF, LINES, PANE, ROWS, SIDE, dissolves, enough_chats, envelope, open_list, opened, planted, shot  # noqa: E402
+from page import model_knobs, rhythm, run, settings  # noqa: E402
 
 S = Suite('page · where words leave the screen')
-WHITE = 'rgb(255, 255, 255)'
-TOP, FOOT, LIST = 56, 80, 44  # how far each dusk reaches (3.5rem · 5rem · 2.75rem)
-LINES = '\n\n'.join(f'Bed {i} rests until spring, and the hedge keeps watch over it while the whole garden sleeps under its own dark. ' * 3 for i in range(16))
-CODE = '```python\n' + '\n'.join(f'lantern_{i:02d} = wake("bed {i}", at={i * 3})  # and the hedge answers' for i in range(60)) + '\n```'
-
-# the brightest a letter gets in each CSS row of a column of the page, over its own quiet ground: [row] → 0 … 765
-ROWS = r"""async ([b64, x, w, y0, y1]) => {
-  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const k = img.width / innerWidth; const out = [];
-  for (let y = y0; y < y1; y++) { const d = g.getImageData(Math.round(x * k), Math.round(y * k), Math.round(w * k), Math.max(1, Math.floor(k))).data; const v = [];
-    for (let i = 0; i < d.length; i += 4) v.push(d[i] + d[i + 1] + d[i + 2]); v.sort((a, b) => a - b); out.push(v.at(-1) - v[v.length >> 2]); }
-  return out; }"""
-DIFF = r"""async ([a, b, [x, y, w, h]]) => {
-  const at = async (s) => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
-    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); const k = i.width / innerWidth; return g.getImageData(Math.round(x * k), Math.round(y * k), Math.round(w * k), Math.round(h * k)).data; };
-  const p = await at(a), q = await at(b); const steps = []; for (let i = 0; i < p.length; i += 4) steps.push(Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])));
-  steps.sort((m, n) => m - n); return [steps[Math.floor(steps.length * 0.999)], steps.at(-1)]; }"""
-
-
-async def shot(p) -> str:
-    return base64.b64encode(await p.p.screenshot(type='png')).decode()
-
-
-async def tap(p, sel: str) -> None:
-    await (p.p.locator(sel).last.tap() if p.device == 'phone' else p.p.locator(sel).last.click())
-
-
-def planted(title: str, replies: list[str]) -> tuple[str, list[str]]:
-    now = int(time.time()) - 3600
-    turns = [x for i, r in enumerate(replies) for x in (('user', f'and bed {i}?'), ('assistant', r))]
-    ids = [str(uuid.uuid4()) for _ in turns]
-    hist = {ids[i]: {'id': ids[i], 'parentId': ids[i - 1] if i else None, 'childrenIds': [ids[i + 1]] if i + 1 < len(ids) else [], 'role': role, 'content': text,
-                     'timestamp': now + 60 * i, **({'models': ['stub']} if role == 'user' else {'model': 'stub', 'done': True})} for i, (role, text) in enumerate(turns)}
-    res = call('POST', '/api/v1/chats/new', {'chat': {'title': title, 'models': ['stub'], 'history': {'messages': hist, 'currentId': ids[-1]}, 'messages': list(hist.values())}})
-    return res['id'], ids
-
-
-async def opened(p, cid: str, last: str) -> None:
-    await p.p.goto(f'{B}/c/{cid}', wait_until='domcontentloaded')
-    await p.until(f"!!document.querySelector('#message-{last}')", 40, what='her chat')
-    # a word from another chat may land over an edge while it's read (a title written, a reply done): it stands over
-    # everything on purpose, and it isn't what is read here
-    await p.js("(() => { const s = document.createElement('style'); s.textContent = '[data-sonner-toaster] { display: none !important; }'; document.head.append(s); })()")
-    await p.p.wait_for_timeout(900)
-    await p.js('document.activeElement?.blur()')
-
-
-# where the conversation is cut: under the tab strip (or the phone's title row), and at the bar's top edge
-CUTS = """(sel) => { const b = [...document.querySelectorAll(sel)].find((e) => e.checkVisibility()); const r = b.getBoundingClientRect(); const nav = document.querySelector('nav #navbar-bg-gradient-to-b');
-  const title = nav && nav.checkVisibility() ? document.querySelector('nav').getBoundingClientRect().bottom : null;
-  return { x: r.x, w: r.width, top: Math.round(title ?? r.y), foot: Math.round(r.bottom), title: title !== null }; }"""
-
-
-async def envelope(p, scroller: str, x: float, w: float, y0: int, y1: int, steps: int = 9, by: float = 5) -> list[float]:
-    """the most a letter ever shows in each row, over a slow slide of the words (so every row meets a letter's strokes)"""
-    best = [0.0] * (y1 - y0)
-    for _ in range(steps):
-        rows = await p.p.evaluate(ROWS, [await shot(p), x, w, y0, y1])
-        best = [max(a, b) for a, b in zip(best, rows)]
-        await p.js(f'(() => {{ const e = {scroller}; e.scrollTop += {by}; }})()')
-        await p.p.wait_for_timeout(90)
-    return best
-
-
-def dissolves(rows: list[float], reach: int, name: str, white: float = 520) -> str:
-    """rows from the edge inward: nothing at the edge, whole past the dusk, and no step anywhere on the way"""
-    full = max(rows)
-    share = [r / full for r in rows]
-    assert full > white, f'{name}: her words are white past the dusk: {full:.0f} of 765'
-    assert max(share[:4]) < 0.06, f'{name}: no letter at the very edge: {[round(s, 2) for s in share[:8]]}'
-    assert max(share[reach - 2: reach + 10]) > 0.93, f'{name}: every letter whole past {reach} px: {[round(s, 2) for s in share[reach - 4: reach + 10]]}'
-    smooth = [max(share[max(0, i - 2): i + 3]) for i in range(len(share))]  # (a row between two strokes reads a little low)
-    step = max(b - a for a, b in zip(smooth, smooth[1:]))
-    assert step < 0.17, f'{name}: they thin out without a step: the largest is {step:.2f}: {[round(s, 2) for s in smooth[:reach + 4]]}'
-    half = next(i for i, s in enumerate(smooth) if s > 0.5)
-    assert reach * 0.3 < half < reach * 0.8, f'{name}: half way at {half} of {reach} px'
-    return f'{name} half gone at {half} px of {reach}'
-
-
-PANE = "document.querySelector('#messages-container')"
+TOP, FOOT, LIST = 56, 80, 44  # how far each dusk reaches (3.5rem · 5rem · 2.75rem), until she moves it (page/dusk.py)
 
 
 async def conversation(p):
-    settings(petalVibes=None)
+    settings(petalVibes=None, petalDusk=None)
     cid, ids = planted('the long beds', [LINES, LINES])
     await opened(p, cid, ids[-1])
     k = await p.p.evaluate(CUTS, '#messages-container')
@@ -144,21 +64,11 @@ async def conversation(p):
 SHEETS = """html.petal #chat-pane::before, html.petal #chat-pane > * + div::before, html.petal #navbar-bg-gradient-to-b, html.petal #sidebar .sidebar-bg-gradient-to-b,
   html.petal #sidebar .sidebar-bg-gradient-to-t { display: none !important; }"""
 QUIET = '#messages-container > *, #sidebar .overflow-y-auto > *, #chat-pane > * + div > * { visibility: hidden !important; }'
-SIDE = """[...document.querySelectorAll('#sidebar *')].find((x) => getComputedStyle(x).overflowY === 'auto' && x.checkVisibility() && x.scrollHeight > x.clientHeight + 40)"""
-
-
-async def open_list(p) -> None:
-    if not await p.js("document.querySelector('#sidebar')?.dataset.state === 'true'"):
-        await (p.p.locator('button[aria-label="Open Sidebar"]:visible').first.tap() if p.device == 'phone' else p.p.locator('button[aria-label="Open Sidebar"]:visible').first.click())
-        await p.p.wait_for_timeout(800)
-    if p.device == 'desktop':
-        await p.p.mouse.move(900, 450)
-    await p.until(f'!!({SIDE})', 20, what='the list, longer than its room')
 
 
 async def no_band(p):
     """a sheet nobody could find: with the words out of the way, the room paints the same with and without it"""
-    settings(petalVibes=None)
+    settings(petalVibes=None, petalDusk=None)
     enough_chats()
     cid, ids = planted('the quiet room', [LINES])
     out = []
@@ -184,7 +94,7 @@ async def no_band(p):
 
 
 async def clear_air(p):
-    settings(petalVibes=None)
+    settings(petalVibes=None, petalDusk=None)
     cid, ids = planted('clear air', [LINES, 'Here it is:\n\n' + CODE + '\n\nRun it before dusk.', LINES])
     await opened(p, cid, ids[-1])
     k = await p.p.evaluate(CUTS, '#messages-container')
@@ -276,7 +186,7 @@ async def another_tab(p):
     """her second chat, in a tab of its own, then beside the first (a computer's: her phone shows one at a time)"""
     if p.device == 'phone':
         return 'one chat at a time on a phone'
-    settings(petalVibes=None)
+    settings(petalVibes=None, petalDusk=None)
     cid, ids = planted('the first tab', [LINES])
     await opened(p, cid, ids[-1])
     await p.p.locator('button[aria-label="New tab"]:visible').first.click()
@@ -311,14 +221,8 @@ async def another_tab(p):
     return ' · '.join(out)
 
 
-def enough_chats(n: int = 46) -> None:
-    have = call('GET', '/api/v1/chats/?page=1') or []
-    for i in range(max(0, n - len(have))):
-        planted(f'lanterns by the water {i}', ['yes~'])
-
-
 async def the_list(p):
-    settings(petalVibes=None)
+    settings(petalVibes=None, petalDusk=None)
     enough_chats()
     cid, ids = planted('the open one', ['Good.'])
     await opened(p, cid, ids[-1])
@@ -379,5 +283,5 @@ try:
     run(S, OTHER, fresh_chat=False, storage={'theme': 'dark', 'petal-autoplay': 'off'})
 finally:
     model_knobs()
-    settings(petalVibes=None)
+    settings(petalVibes=None, petalDusk=None)
 sys.exit(S.done())

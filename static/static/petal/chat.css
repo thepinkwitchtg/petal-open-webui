@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · chat  ·  v0.13
+   🌸 petal · chat  ·  v0.14
    pinning the mockup's signature moves onto real elements.
    grows as we look at more of the interface together.
    v0.4 (A47) · her words arrive legible: the per-word fade is a
@@ -25,6 +25,9 @@
    browser never shifts it on its own either (no scroll anchoring).
    v0.13 (A-SKIN) · where she writes: the chat bar and the edit box
    in the room's obsidian, a pink to iris tint, a hairline frame.
+   v0.14 (A-VIBES-e) · each shape of her entries dresses the bar and
+   the edit box too (their frame, edge and light); the strand keeps
+   the bar as it was.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── primary buttons ────────────────────────────────────────
@@ -398,8 +401,19 @@ html.petal[data-p-hush-tall] :is(#chat-input, [id^='chat-tab-input-']) p.is-edit
    temporary chat: a dashed frame, as upstream draws it), so this
    holds through rebases. the tint and the frame are tokens here,
    to turn in one place.
+
+   A-VIBES-e · each shape of her entries dresses the bar too: her
+   entries and her field read as one, whichever she picks (lily,
+   dec 31: they were cute, but only the strand went with the bar).
+   what the bar is made of is a handful of tokens, each a whole
+   list of layers: its light, its ground, its frame, and what
+   wakes when she comes near. the first set is the strand's, the
+   bar as it was; a shape only says its own (below).
+   [data-petal-bar-sample] is the small field the vibes room
+   draws under her shapes: the same rules, so it never lies.
    ──────────────────────────────────────────────────────────── */
-html.petal {
+html.petal,
+html.petal [data-petal-bar-sample] {
 	--bar-ground: oklch(0.155 calc(0.025 * var(--p-chroma)) var(--p-h-ground)); /* obsidian, a touch lit so it lifts off the room */
 	--bar-tint: linear-gradient(
 		100deg,
@@ -407,39 +421,198 @@ html.petal {
 		oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 38) / 0.06) 45%,
 		oklch(0.6 calc(0.17 * var(--p-chroma)) calc(var(--p-h-accent) - 48) / 0.12)
 	);
+	--bar-light: var(--bar-tint) padding-box;
+	--bar-light-near: var(--bar-light);
+	--bar-base: linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box;
+	--bar-edge: var(--grad-hairline-rest) border-box;
+	--bar-edge-near: var(--grad-hairline-near) border-box;
+	--bar-glow: 0 0 30px -12px oklch(0.711 calc(0.214 * var(--p-chroma)) var(--p-h-accent) / 0.5);
+	--bar-dash: color-mix(in oklab, var(--candy-light) 40%, transparent);
+	--bar-dash-near: color-mix(in oklab, var(--candy-light) 72%, transparent);
+	--bar-round: 1.5rem; /* the bar's own corners (upstream's): only a shape's rule reads this */
 }
-html.petal :is([data-petal-bar], [data-petal-edit]) {
+
+/* fine · the quiet violet of her entries, strongest at the bend and thinning toward the far corner as their line does,
+   the same light pooled in the bend, the same turn at each corner */
+html.petal[data-petal-entry='fine'],
+html.petal [data-petal-bar-sample='fine'] {
+	--bar-round: 1.125rem;
+	--bar-light: radial-gradient(
+			ellipse 97% 128% at 100% 100%,
+			oklch(from var(--iris) l c calc(h - 2) / 0.16),
+			oklch(from var(--iris) l c calc(h - 2) / 0.115) 30%,
+			oklch(from var(--iris) l c calc(h - 2) / 0.05) 62%,
+			oklch(from var(--iris) l c calc(h - 2) / 0.012) 86%,
+			transparent 100%
+		)
+		padding-box;
+	--bar-light-near: var(--bar-light);
+	--bar-edge: linear-gradient(315deg, var(--petal-fine) 45%, color-mix(in oklab, var(--petal-fine) 42%, transparent)) border-box;
+	--bar-edge-near: linear-gradient(315deg, oklch(from var(--petal-fine) calc(l + 0.1) calc(c + 0.02) h) 30%, var(--petal-fine)) border-box;
+	--bar-glow: 0 0 26px -14px oklch(from var(--iris) l c h / 0.32);
+	--bar-dash: oklch(from var(--petal-fine) calc(l + 0.16) calc(c + 0.03) h);
+	--bar-dash-near: oklch(from var(--petal-fine) calc(l + 0.28) calc(c + 0.04) h);
+}
+
+/* contour · that quiet line all the way around, even, her entries' own corners */
+html.petal[data-petal-entry='contour'],
+html.petal [data-petal-bar-sample='contour'] {
+	--bar-round: 0.75rem 0.75rem 1.125rem 0.75rem;
+	--bar-light: radial-gradient(
+			ellipse 97% 128% at 100% 100%,
+			oklch(from var(--iris) l c calc(h - 2) / 0.16),
+			oklch(from var(--iris) l c calc(h - 2) / 0.115) 30%,
+			oklch(from var(--iris) l c calc(h - 2) / 0.05) 62%,
+			oklch(from var(--iris) l c calc(h - 2) / 0.012) 86%,
+			transparent 100%
+		)
+		padding-box;
+	--bar-light-near: var(--bar-light);
+	--bar-edge: linear-gradient(var(--petal-fine) 0 0) border-box;
+	--bar-edge-near: linear-gradient(oklch(from var(--petal-fine) calc(l + 0.08) calc(c + 0.015) h) 0 0) border-box;
+	--bar-glow: 0 0 26px -14px oklch(from var(--iris) l c h / 0.32);
+	--bar-dash: oklch(from var(--petal-fine) calc(l + 0.16) calc(c + 0.03) h);
+	--bar-dash-near: oklch(from var(--petal-fine) calc(l + 0.28) calc(c + 0.04) h);
+}
+
+/* square · squared, the lit line down its end and the foot running from it, the light laid across from there · the two
+   sides her entries leave open are a trace of cold pink here, so a field stays a field */
+html.petal[data-petal-entry='square'],
+html.petal [data-petal-bar-sample='square'] {
+	--bar-end: color-mix(in oklab, var(--candy) 55%, var(--cold));
+	--bar-line: linear-gradient(180deg, var(--frost), color-mix(in oklab, var(--frost) 22%, var(--cold)) min(56%, 2.75rem), var(--bar-end)) 100% 0 / 2px 100% no-repeat
+		border-box;
+	--bar-round: 0;
+	--bar-light:
+		var(--bar-line),
+		linear-gradient(
+				270deg,
+				oklch(from var(--cold) l c h / 0.19),
+				oklch(from var(--cold) calc(l - 0.05) c calc(h - 5) / 0.125) 34%,
+				oklch(from var(--cold-deep) l c h / 0.06) 68%,
+				transparent 97%
+			)
+			padding-box;
+	--bar-light-near:
+		var(--bar-line),
+		linear-gradient(
+				270deg,
+				oklch(from var(--cold) l c h / 0.235),
+				oklch(from var(--cold) calc(l - 0.05) c calc(h - 5) / 0.16) 34%,
+				oklch(from var(--cold-deep) l c h / 0.085) 68%,
+				transparent 97%
+			)
+			padding-box;
+	--bar-edge:
+		linear-gradient(270deg, var(--bar-end), oklch(from var(--cold) l c h / 0.45) 42%, oklch(from var(--cold) l c h / 0.14) 84%) 0 100% / 100% 1px no-repeat border-box,
+		linear-gradient(270deg, oklch(from var(--cold) l c h / 0.3), oklch(from var(--cold) l c h / 0.12) 40%) 0 0 / 100% 1px no-repeat border-box,
+		linear-gradient(oklch(from var(--cold) l c h / 0.12) 0 0) 0 0 / 1px 100% no-repeat border-box;
+	--bar-edge-near:
+		linear-gradient(270deg, var(--bar-end), oklch(from var(--cold) l c h / 0.55) 42%, oklch(from var(--cold) l c h / 0.24) 84%) 0 100% / 100% 1px no-repeat border-box,
+		linear-gradient(270deg, oklch(from var(--cold) l c h / 0.4), oklch(from var(--cold) l c h / 0.2) 40%) 0 0 / 100% 1px no-repeat border-box,
+		linear-gradient(oklch(from var(--cold) l c h / 0.2) 0 0) 0 0 / 1px 100% no-repeat border-box;
+	--bar-glow: 0 0 28px -14px oklch(from var(--cold) l c h / 0.4);
+	--bar-dash: oklch(from var(--cold) l c h / 0.42);
+	--bar-dash-near: oklch(from var(--cold) l c h / 0.7);
+}
+
+/* glass · its top catches the light, the cold haze falls from it, the same soft corners */
+html.petal[data-petal-entry='glass'],
+html.petal [data-petal-bar-sample='glass'] {
+	--bar-round: 0.75rem;
+	--bar-light: linear-gradient(
+			180deg,
+			oklch(from var(--cold) calc(l + 0.02) calc(c * 0.96) h / 0.19),
+			oklch(from var(--cold) calc(l - 0.02) c calc(h - 2) / 0.105) min(38%, 3.5rem),
+			oklch(from var(--cold-deep) l c calc(h + 5) / 0.062) min(80%, 9rem),
+			oklch(from var(--cold-deep) l c calc(h + 7) / 0.072)
+		)
+		padding-box;
+	--bar-light-near: linear-gradient(
+			180deg,
+			oklch(from var(--cold) calc(l + 0.02) calc(c * 0.96) h / 0.235),
+			oklch(from var(--cold) calc(l - 0.02) c calc(h - 2) / 0.13) min(38%, 3.5rem),
+			oklch(from var(--cold-deep) l c calc(h + 5) / 0.078) min(80%, 9rem),
+			oklch(from var(--cold-deep) l c calc(h + 7) / 0.09)
+		)
+		padding-box;
+	--bar-edge: linear-gradient(
+			180deg,
+			oklch(from var(--frost) l c h / 0.62),
+			oklch(from var(--cold) calc(l + 0.04) calc(c * 0.75) calc(h + 1) / 0.31) min(32%, 3rem),
+			oklch(from var(--cold) calc(l - 0.06) c calc(h - 5) / 0.22) min(90%, 9rem),
+			oklch(from var(--cold) calc(l - 0.04) c calc(h - 2) / 0.27)
+		)
+		border-box;
+	--bar-edge-near: linear-gradient(
+			180deg,
+			oklch(from var(--frost) l c h / 0.88),
+			oklch(from var(--cold) calc(l + 0.04) calc(c * 0.75) calc(h + 1) / 0.42) min(32%, 3rem),
+			oklch(from var(--cold) calc(l - 0.06) c calc(h - 5) / 0.3) min(90%, 9rem),
+			oklch(from var(--cold) calc(l - 0.04) c calc(h - 2) / 0.35)
+		)
+		border-box;
+	--bar-glow: 0 0 28px -14px oklch(from var(--cold) l c h / 0.4);
+	--bar-dash: oklch(from var(--cold) l c h / 0.42);
+	--bar-dash-near: oklch(from var(--cold) l c h / 0.7);
+}
+
+/* blush · no line at all, only the light: round, the same corner tucked, pink above and deeper below, and the thin
+   glint her entries wear along their top (it runs under the bar's own edge, so no crack shows between the two) */
+html.petal[data-petal-entry='blush'],
+html.petal [data-petal-bar-sample='blush'] {
+	--bar-haze: linear-gradient(
+		200deg,
+		oklch(from var(--cold) l c h / 0.185),
+		oklch(from var(--cold) calc(l - 0.05) c calc(h - 4) / 0.135) 50%,
+		oklch(from var(--cold-deep) l c calc(h + 6) / 0.12)
+	);
+	--bar-haze-near: linear-gradient(
+		200deg,
+		oklch(from var(--cold) l c h / 0.225),
+		oklch(from var(--cold) calc(l - 0.05) c calc(h - 4) / 0.165) 50%,
+		oklch(from var(--cold-deep) l c calc(h + 6) / 0.15)
+	);
+	--bar-round: 1.375rem 1.375rem 0.375rem 1.375rem;
+	--bar-light: var(--bar-haze) padding-box;
+	--bar-light-near: var(--bar-haze-near) padding-box;
+	--bar-edge:
+		linear-gradient(180deg, oklch(from var(--frost) l c h / 0.17), transparent 1.375rem) border-box, var(--bar-haze) border-box,
+		linear-gradient(var(--bar-ground), var(--bar-ground)) border-box;
+	--bar-edge-near:
+		linear-gradient(180deg, oklch(from var(--frost) l c h / 0.3), transparent 1.375rem) border-box, var(--bar-haze-near) border-box,
+		linear-gradient(var(--bar-ground), var(--bar-ground)) border-box;
+	--bar-glow: 0 0 30px -14px oklch(from var(--cold) l c h / 0.5);
+	--bar-dash: oklch(from var(--cold) l c h / 0.42);
+	--bar-dash-near: oklch(from var(--cold) l c h / 0.7);
+}
+
+html.petal :is([data-petal-bar], [data-petal-edit], [data-petal-bar-sample]) {
 	border: 1px solid transparent;
-	background:
-		var(--bar-tint) padding-box,
-		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box,
-		var(--grad-hairline-rest) border-box;
+	background: var(--bar-light), var(--bar-base), var(--bar-edge);
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
 	box-shadow: 0 14px 34px -20px #000;
 }
+html.petal[data-petal-entry] :is([data-petal-bar], [data-petal-edit]),
+html.petal [data-petal-bar-sample] {
+	border-radius: var(--bar-round);
+}
 html.petal :is([data-petal-bar], [data-petal-edit]):is(:hover, :focus-within) {
-	background:
-		var(--bar-tint) padding-box,
-		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box,
-		var(--grad-hairline-near) border-box;
+	background: var(--bar-light-near), var(--bar-base), var(--bar-edge-near);
 }
 html.petal :is([data-petal-bar], [data-petal-edit]):focus-within {
 	box-shadow:
 		0 14px 34px -20px #000,
-		0 0 30px -12px oklch(0.711 calc(0.214 * var(--p-chroma)) var(--p-h-accent) / 0.5);
+		var(--bar-glow);
 }
 html.petal [data-petal-bar='temporary'] {
-	border: 1px dashed color-mix(in oklab, var(--candy-light) 40%, transparent);
-	background:
-		var(--bar-tint) padding-box,
-		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box;
+	border: 1px dashed var(--bar-dash);
+	background: var(--bar-light), var(--bar-base);
 }
 html.petal [data-petal-bar='temporary']:is(:hover, :focus-within) {
-	border-color: color-mix(in oklab, var(--candy-light) 72%, transparent);
-	background:
-		var(--bar-tint) padding-box,
-		linear-gradient(var(--bar-ground), var(--bar-ground)) padding-box;
+	border-color: var(--bar-dash-near);
+	background: var(--bar-light-near), var(--bar-base);
 }
 
 /* ── her words as they arrive (A47) ─────────────────────────

@@ -8,6 +8,7 @@
 // holds exactly its emoji: one more, anywhere, fails)
 // 🎀 A-DIARY (dec 31) · the marks of her diary and her trip markers came back, from one home (petal-marks.ts); where each
 // one is worn is held by unit/marks.test.ts
+// 💅🏻 A-VIBES-e (dec 31) · and the vibes section's own ("it was right with 💅🏻")
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -34,9 +35,9 @@ const KEEP: Allowance[] = [
 	{ file: 'src/lib/components/chat/MessageInput/PetalEarChip.svelte', texts: ['🎧', '🛰️'], why: LILY, what: 'the chat bar as it was: the ear and the trail' },
 	{
 		file: 'src/lib/components/chat/MessageInput/PetalHeart.svelte',
-		texts: ['💗', '🌊 ', '🛰️ '],
+		texts: ['💗', '🌊 ', '🛰️ ', '💅🏻'],
 		why: LILY,
-		what: 'the chat bar as it was: her 💗 heart before her model’s name, and its hover words (A-SKIN: the rows inside are calm again)'
+		what: 'the chat bar as it was: her 💗 heart before her model’s name, and its hover words · of the rows inside (calm again since A-SKIN) only the vibes section wears an emoji, 💅🏻 (A-VIBES-e)'
 	},
 	{ file: 'src/lib/components/chat/MessageInput/PetalPickArm.svelte', texts: ['🍒'], why: LILY, what: 'the chat bar as it was: the pick-arm' },
 	{
