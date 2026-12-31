@@ -21,7 +21,7 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
-	import { previewDose, type MarkerPreview, type MarkerTimeline } from '$lib/apis/petal-markers';
+	import { previewDose, type MarkerPreview, type MarkerStrain, type MarkerTimeline } from '$lib/apis/petal-markers';
 	import {
 		clock,
 		commitVow,
@@ -40,6 +40,9 @@
 		writeTrip
 	} from '$lib/utils/petal-markers';
 	import type { TripResult } from '$lib/apis/petal-markers';
+	import { MARKS } from '$lib/utils/petal-marks'; // 🎀 A-DIARY · a climax wears one mark everywhere
+	import PetalStrainSheet from '$lib/components/petal/PetalStrainSheet.svelte'; // 🍄 A-DIARY · a strain added, or changed
+	import PetalStrainKept, { type StrainSaid } from '$lib/components/petal/PetalStrainKept.svelte';
 	import { placeSheet } from '$lib/utils/petal-heart';
 
 	export let temporary = false;
@@ -114,7 +117,7 @@
 	$: vow = n?.vow && !n.vow.ended_by && t < n.vow.until ? n.vow : null;
 	$: vowDay = vow ? Math.max(1, Math.floor((t - vow.at) / DAY_S) + 1) : 0; // day 1 = its first 24 h
 	$: vowTitle = vow
-		? `🔥 ${vow.vow} vow · day ${vowDay} of ${vow.total_days} · until ${clock(vow.until, t)} · today's replies hold their ✧ and 🌊`
+		? `🔥 ${vow.vow} vow · day ${vowDay} of ${vow.total_days} · until ${clock(vow.until, t)} · today's replies hold their ✧ and ${MARKS.climax}`
 		: '';
 	$: current = [n?.status, ...(n?.also ?? [])].filter(
 		(s): s is MarkerTimeline => !!s && ['upcoming', 'peak', 'active'].includes(phaseAt(s, t))
@@ -156,7 +159,7 @@
 	let panelEl: HTMLDivElement;
 	let doseEl: HTMLInputElement;
 	let open = false;
-	let mode: 'view' | 'form' | 'vow' = 'view';
+	let mode: 'view' | 'form' | 'vow' | 'strain' = 'view';
 	let busy = false;
 	let pos = { left: 8, bottom: 64, width: 352, maxH: 480 };
 
@@ -184,7 +187,8 @@
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === 'Escape') {
 			e.stopPropagation();
-			close();
+			if (mode === 'strain') mode = 'form'; // 🍄 the small sheet folds first, her form as she left it
+			else close();
 		}
 	};
 	let listening = false;
@@ -326,6 +330,28 @@
 	$: strainsOf = fEntry?.strains ?? [];
 	$: fStrainRow = strainsOf.find((x) => x.key === fStrain) ?? null;
 	const defaultStrain = (key: string | null) => subOf(key)?.strain_default ?? null;
+	// 🍄 A-DIARY · "＋ strain", and ✎ on the picked one: the same small sheet over the form, which keeps what she typed. the
+	// strain she keeps is the one picked, at once (her table was read again before it answered), said in its place with an
+	// undo · one taken back leaves the pick to her usual
+	let strainOpen: MarkerStrain | null = null;
+	let strainSaid: StrainSaid | null = null;
+	const openStrain = (sv: MarkerStrain | null) => {
+		strainOpen = sv;
+		strainSaid = null;
+		mode = 'strain';
+	};
+	const strainKept = async (kept: StrainSaid) => {
+		fStrain = kept.key;
+		strainSaid = kept.backup ? kept : null;
+		mode = 'form';
+		await tick();
+		if (!fDose.trim()) focusDose();
+	};
+	$: strainDose = fDose.trim() || (fSub ? n?.last_dose?.[fSub] : null) || (fEntry?.tiers?.length ? String(fEntry.tiers[0].from) : null);
+	const stillThere = (row: MarkerStrain | null, all: MarkerStrain[]) => {
+		if (fStrain && all.length && !row) fStrain = defaultStrain(fSub);
+	};
+	$: stillThere(fStrainRow, strainsOf);
 
 	const newForm = () => {
 		editing = null;
@@ -343,6 +369,7 @@
 		fEndOn = false;
 		trip = null;
 		tripErr = null;
+		strainSaid = null;
 		mode = 'form';
 	};
 
@@ -360,13 +387,17 @@
 		trip = null;
 		fNote = st.note ?? '';
 		showNote = !!st.note;
+		strainSaid = null;
 		mode = 'form';
 		await tick();
 		focusDose();
 	};
 
 	const pickSub = async (key: string) => {
-		if (fSub !== key) fStrain = defaultStrain(key);
+		if (fSub !== key) {
+			fStrain = defaultStrain(key);
+			strainSaid = null;
+		}
 		fSub = key;
 		await tick();
 		focusDose();
@@ -880,7 +911,7 @@
 						<i class="pmk-now" style="left:{Math.max(0, Math.min(100, ((t - vow.at) / Math.max(1, vow.until - vow.at)) * 100))}%"></i>
 					</div>
 					<p class="pmk-words">“{vow.words}”</p>
-					<div class="pmk-soft small">today's replies hold their ✧ and 🌊 while it lives · the past stays open</div>
+					<div class="pmk-soft small">today's replies hold their ✧ and {MARKS.climax} while it lives · the past stays open</div>
 					{#if !releasing}
 						<div class="pmk-actions">
 							<button type="button" class="pmk-soft-btn ghost" disabled={busy} on:click={() => (releasing = true)}
@@ -954,6 +985,9 @@
 					</div>
 				{/if}
 			</div>
+		{:else if mode === 'strain' && fEntry}
+			<PetalStrainSheet sub={fEntry} strain={strainOpen} dose={strainDose} on:kept={(e) => strainKept(e.detail)}
+				on:close={() => (mode = 'form')} />
 		{:else}
 			<form class="pmk-form" on:submit|preventDefault={submit}>
 				<div class="pmk-k">{editing ? 'correct this status' : 'what are you on?'}</div>
@@ -976,11 +1010,18 @@
 				{#if strainsOf.length}
 					<div class="pmk-subs">
 						{#each strainsOf as sv (sv.key)}
-							<button type="button" class="pmk-strain" class:on={fStrain === sv.key} on:click={() => (fStrain = sv.key)}
-								>{sv.label}</button
-							>
+							<!-- the picked one wears its ✎, one pill · (a substance with no usual strain: a second tap lets the pick go) -->
+							<span class="pmk-pair" class:on={fStrain === sv.key}>
+								<button type="button" class="pmk-strain" class:on={fStrain === sv.key} data-petal-strain={sv.key}
+									on:click={() => (fStrain = fStrain === sv.key && !fEntry?.strain_default ? null : sv.key)}>{sv.label}</button
+								>{#if fStrain === sv.key}<button type="button" class="pmk-pen" data-petal-strain-edit aria-label="edit {sv.label}"
+										title="edit {sv.label}" on:click={() => openStrain(sv)}>✎</button
+									>{/if}
+							</span>
 						{/each}
+						<button type="button" class="pmk-strain quiet" data-petal-strain-add on:click={() => openStrain(null)}>＋ strain</button>
 					</div>
+					{#if strainSaid}<PetalStrainKept kept={strainSaid} on:undone={() => (strainSaid = null)} />{/if}
 					{#if fStrainRow?.note}
 						<div class="pmk-warn">
 							⚠ {fStrainRow.label} · {fStrainRow.note}{#if fStrainRow.potency === null && fStrainRow.duration_x === null}<span
@@ -1621,8 +1662,38 @@
 			border-color 140ms,
 			color 140ms;
 	}
+	.pmk-strain.quiet {
+		border-color: transparent;
+		color: var(--whisper, #8a7d92);
+	}
+	.pmk-strain.quiet:hover {
+		color: var(--pearl, #f6eef3);
+	}
 	.pmk-strain.on {
 		border-color: oklch(0.622 0.186 calc(var(--p-h-accent, 352) - 36) / 0.55);
+		color: var(--pearl, #f6eef3);
+	}
+	/* 🍄 A-DIARY · the picked strain and its ✎: one pill, its line around both */
+	.pmk-pair {
+		display: inline-flex;
+	}
+	.pmk-pair.on {
+		border: 1px solid oklch(0.622 0.186 calc(var(--p-h-accent, 352) - 36) / 0.55);
+		border-radius: 999px;
+	}
+	.pmk-pair.on .pmk-strain {
+		min-height: calc(1.9rem - 2px);
+		padding-right: 0.35rem;
+		border: 0;
+	}
+	.pmk-pen {
+		padding: 0 0.95rem 0 0.5rem; /* a thumb's width */
+		border-radius: 0 999px 999px 0;
+		color: var(--whisper, #8a7d92);
+		font-size: 0.85rem;
+		line-height: 1;
+	}
+	.pmk-pen:hover {
 		color: var(--pearl, #f6eef3);
 	}
 	.pmk-warn {
@@ -1716,6 +1787,14 @@
 			min-height: 1.5rem;
 			padding: 0 0.5rem;
 			font-size: 0.68rem;
+		}
+		.pmk-pair.on .pmk-strain {
+			min-height: calc(1.5rem - 2px);
+			padding-right: 0.25rem;
+		}
+		.pmk-pen {
+			padding: 0 0.5rem 0 0.15rem;
+			font-size: 0.75rem;
 		}
 		.pmk-sub-emoji {
 			font-size: 0.9rem;

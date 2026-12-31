@@ -64,6 +64,10 @@ all of it up to its colon). what leaves is an intro, and nothing else:
   · alone on its line, her words on the next one: the same, "Here:", "Here you go:", or a short "Here's …:" (up to
     HERE_HOLD characters) · with words after its colon it's hers ("Here's to us: the two of us, all night")
   · one rule in both cuts: still writing, a line is held only while it may yet be one of these (`_maybe_label`)
+
+🍄 A-DIARY · a label in her marks ("**Whisper:** come back" kept its label, seen while A-SKIN-b was built): the label is
+read again once her marks are let go, so bold, italic, in quotes, inside the bold with her words, or after a quote's >, it
+leaves as a plain one does, and her words keep their own marks. the same in both cuts: nothing of it is ever drawn
 """
 
 from __future__ import annotations
@@ -136,18 +140,24 @@ KEYCAP = re.compile(r'[0-9#*]\ufe0f?\u20e3')  # 1️⃣ is an emoji: its digit i
 STAYS = ('emoji-only', 'short')  # kinds a whisper may still be made of, when no line with words comes
 
 
+def _opening(line: str) -> tuple[int, bool]:
+    """(how much of its start is a line's shape and not her words, is it a quote): a quote marker, a heading's #, a list
+    marker"""
+    m = QUOTE.match(line)
+    at, quote = (m.end(), True) if m else (0, False)
+    for shape in (HEADING, LISTMARK):
+        m = shape.match(line[at:])
+        at += m.end() if m else 0
+    return at, quote
+
+
 def _prepare(line: str, done: bool) -> tuple[str, bool]:
     """the line before its marks are read: a quote marker becomes the flag, a heading's # and a list marker leave, a
     link keeps its words, a tag leaves · while she's still writing, a link or a tag not closed yet is held · 🎨🏻 a skin tone
     with no emoji under it that can wear one leaves first (A-SMALL 3)"""
     line = petal_tones.mend(line)
-    quote = False
-    m = QUOTE.match(line)
-    if m:
-        line, quote = line[m.end():], True
-    line = HEADING.sub('', line, count=1)
-    line = LISTMARK.sub('', line, count=1)
-    line = LINK.sub(lambda mm: mm.group(1), line)
+    at, quote = _opening(line)
+    line = LINK.sub(lambda mm: mm.group(1), line[at:])
     if not done:  # a link or a tag still being written: held from where it opens (it shows once it closes)
         k = line.rfind('[')
         if k >= 0 and ')' not in line[k:]:
@@ -180,6 +190,8 @@ def markdown(line: str, done: bool = True) -> tuple[str, list, bool]:
     i, n = 0, len(line)
     while i < n:
         ch = line[i]
+        if not done and i == n - 1 and ch in '~\\':
+            break  # 🍄 A-DIARY · half of a ~~ or of an escape, maybe: it waits for the next letter, as * and _ do
         if ch == '\\' and i + 1 < n and line[i + 1] in ESCAPABLE:
             if line[i + 1] not in '*_`>':
                 put(line[i + 1])  # an escaped mark that isn't hers to hide shows as itself
@@ -195,7 +207,7 @@ def markdown(line: str, done: bool = True) -> tuple[str, list, bool]:
                     e = k
                     while e < n and line[e] == '`':
                         e += 1
-                    if e - k == run:
+                    if e - k == run and (done or e < n):  # (still writing: one at the very end may yet grow)
                         close = k
                         break
                     k = e
@@ -425,10 +437,10 @@ def _kind(line: str, text: str, labelled: bool) -> str:
 
 
 def read_line(raw: str, done: bool = True, least: int = COUNTS_FROM) -> tuple[str, list, bool, str | None]:
-    """(text, marks, quote, kind) · one line of hers, cleaned by hush's rules: a label let go, her markdown kept as marks,
-    quotes and stars off its ends · kind None: it counts (`least` characters, a letter or a number among them) · else it
-    looks empty, and kind names what it is · while she's still writing it (done False) it counts once nothing to come
-    could make it look empty"""
+    """(text, marks, quote, kind) · one line of hers, cleaned by hush's rules: a label let go (plain, or in her marks), her
+    markdown kept as marks, quotes and stars off its ends · kind None: it counts (`least` characters, a letter or a number
+    among them) · else it looks empty, and kind names what it is · while she's still writing it (done False) it counts once
+    nothing to come could make it look empty"""
     line = raw.strip()
     label = _label(line)
     if label:
@@ -438,6 +450,10 @@ def read_line(raw: str, done: bool = True, least: int = COUNTS_FROM) -> tuple[st
     # 🌸 A52 · a quote is a flag · A53 · her markdown kept as marks over the words (a marker never shows)
     text, marks, quote = markdown(line, done)
     text, marks = strip_marked(text, marks, STRIP)  # (still writing: a closing quote waits)
+    while named := _label(text):  # 🍄 A-DIARY · "**Whisper:** come back": a label in her marks leaves too, her words stay
+        at, quoted = _opening(text[named:])
+        label, quote = named, quote or quoted
+        text, marks = strip_marked(text[named + at:], shift_marks(marks, named + at, len(text)), STRIP)
     empty = (len(text) < least or not has_words(text) or _only_label(text, done) or FENCE.fullmatch(line)
              or (LIST_ALONE if done else LIST_MAYBE).fullmatch(text))
     return text, marks, quote, _kind(line, text, bool(label)) if empty else None

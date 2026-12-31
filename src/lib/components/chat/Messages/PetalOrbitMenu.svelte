@@ -1,16 +1,17 @@
 <script lang="ts">
 	// ✧ the menu (slices A11 · A11.1 · A13) — opens beside a reply's ✧. the orbit is already kept
-	// (one tap); here it reads: orbit · held · orbit · leaked · 🌊 climax · unflag. tap a lit choice
+	// (one tap); here it reads: orbit · held · orbit · leaked · 🦋 climax · unflag. tap a lit choice
 	// again to clear it. a climax's quality and after-feel are set later by Petal's digestion layer:
 	// no picker here, they only show once they exist (A13).
-	// 🔥 while a vow is alive, today's replies hold back both ✧ and 🌊 until it ends or a conscious
+	// 🔥 while a vow is alive, today's replies hold back both ✧ and 🦋 until it ends or a conscious
 	// release (the brake): the tap on today's reply opens this menu without keeping anything. a past
 	// day stays open, and an orbit already kept still takes its outcome. static: no animation.
 	import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import type { MarkerVow } from '$lib/apis/petal-markers';
 	import { clock, markAs, markMoment, nowS, unflagMark, vowBrakes, type ReplyMarks } from '$lib/utils/petal-markers';
-	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
+	import PetalMark from '$lib/components/petal/PetalMark.svelte'; // 🎀 A-DIARY · her marks, hers again
+	import { MARKS, qualityText } from '$lib/utils/petal-marks';
 
 	export let anchor: HTMLElement;
 	export let chatId: string;
@@ -27,8 +28,6 @@
 		document.body.appendChild(node);
 		return { destroy: () => node.remove() };
 	}
-
-	const QUALITY: Record<string, string> = { owned: 'owned', received: 'received', hollow: 'hollow' }; // 🧹 A-NOEMOJI · in words
 
 	let el: HTMLDivElement;
 	let pos = { left: 8, top: 8 };
@@ -92,8 +91,8 @@
 	// the moment a new mark would take: the kept one's, else a past day's own, else now
 	$: moment = at ?? markMoment(msgAt) ?? nowS();
 	$: brake = vowBrakes(vow, moment);
-	$: held = brake && vow ? `your ${vow.vow} vow is alive (day ${vow.day} of ${vow.total_days}): today's replies hold their orbits and climaxes` : '';
-	$: quality = climax ? [QUALITY[climax.quality ?? ''] ?? '', climax.after ? `after: ${climax.after}` : ''].filter(Boolean) : [];
+	$: held = brake && vow ? `your ${vow.vow} vow is alive (day ${vow.day} of ${vow.total_days}): today's replies hold their ✧ and ${MARKS.climax}` : '';
+	$: quality = climax ? [qualityText(climax.quality), climax.after ? `after: ${climax.after}` : ''].filter(Boolean) : [];
 
 	const choose = (target: 'held' | 'leaked' | 'climax') =>
 		act(() => markAs(chatId, messageId, marks, target, orbit || climax ? undefined : markMoment(msgAt)));
@@ -116,7 +115,7 @@
 >
 	<div class="pom-head">
 		{#if climax}
-			<span class="pom-emoji" aria-hidden="true"><PetalIcon name="climax" className="size-3.5" /></span> climax
+			<PetalMark name="climax" /> climax
 		{:else if orbit}
 			<span class="pom-glyph">✧</span> orbit <span class="pom-dim">· {orbit.outcome ?? 'open'}</span>
 		{:else}
@@ -148,13 +147,13 @@
 			class:on={!!climax}
 			disabled={busy || !!climax || brake}
 			title={brake ? held : ''}
-			on:click={() => choose('climax')}><span class="pom-emoji" aria-hidden="true"><PetalIcon name="climax" className="size-3.5" /></span> climax</button
+			on:click={() => choose('climax')}><PetalMark name="climax" /> climax</button
 		>
 	</div>
 	{#if brake && vow}
 		<div class="pom-dim pom-note">
-			<span class="pom-emoji" aria-hidden="true"><PetalIcon name="vow" className="size-3.5" /></span>
-			{vow.vow} vow · day {vow.day} of {vow.total_days} · today's replies hold their orbits and climaxes until it ends, or
+			<PetalMark name="vow" />
+			{vow.vow} vow · day {vow.day} of {vow.total_days} · today's replies hold their ✧ and {MARKS.climax} until it ends, or
 			you release it
 		</div>
 	{/if}
@@ -204,10 +203,6 @@
 		-webkit-background-clip: text;
 		background-clip: text;
 		-webkit-text-fill-color: transparent;
-	}
-	.pom-emoji {
-		display: inline-flex;
-		vertical-align: middle;
 	}
 	.pom-dim {
 		color: var(--whisper, #8a7d92);

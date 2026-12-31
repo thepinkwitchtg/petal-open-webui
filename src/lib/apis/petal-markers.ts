@@ -50,7 +50,7 @@ export type MarkerTimeline = {
 
 // A11 · ✧ an orbit's outcome once she knows it (null = still open)
 export type Outcome = 'held' | 'leaked' | null;
-// A11.1 · 🌊 a climax's quality (🔮 owned · 💗 received · 🕳 hollow) and after-feel, both optional
+// A11.1 · 🦋 a climax's quality (🔮 owned · 💗 received · 🕳 hollow) and after-feel, both optional
 export type Quality = 'owned' | 'received' | 'hollow' | null;
 export type After = 'fed' | 'neutral' | 'hollow' | null;
 
@@ -180,3 +180,49 @@ export type TripResult = {
 };
 export const postTrip = (token: string, body: Record<string, unknown>) =>
 	call<TripResult>(token, `${BASE}/trip`, { method: 'POST', body: JSON.stringify(body) });
+
+// 🍄 A-DIARY · a strain in her own table (trip-markers/substances.json): added, or one she opened changed. only its own
+// letters move in her file, and a copy of it is kept first (the rig's utils/petal_strains.py)
+export type StrainFields = Omit<MarkerStrain, 'key'>;
+export type StrainAsk = {
+	substance: string;
+	key?: string; // one of hers, with `was`: how it read when she opened it · neither: a new one
+	was?: StrainFields;
+	label: string;
+	potency: number | string | null; // what isn't a number is sent as she typed it: the rig says why it can't be one
+	duration_x: number | string | null;
+	note: string | null;
+};
+export type StrainKept = {
+	substance: string;
+	key: string;
+	strain: MarkerStrain;
+	added: boolean;
+	written: boolean; // false: it already read so
+	backup: string | null; // the copy kept first, in trip-markers/backups/
+	sha: string; // her file as this write left it (what an undo asks for)
+};
+export type StrainLook = {
+	key: string | null; // what her file will call it (null until it has a name)
+	changes: boolean;
+	preview: Pick<MarkerPreview, 'duration_h' | 'tier' | 'why_no_end' | 'dose_unit' | 'dose_eff'> & { dose_value: number | null };
+};
+/** her file moved under the page (409): what stands there now */
+export type StrainMoved = {
+	code: 'changed' | 'gone' | 'exists';
+	message: string;
+	key: string | null;
+	strain: StrainFields | null;
+};
+export const isStrainMoved = (e: unknown): e is StrainMoved =>
+	!!e && typeof e === 'object' && typeof (e as StrainMoved).code === 'string' && typeof (e as StrainMoved).message === 'string';
+
+export const postStrain = (token: string, body: StrainAsk) =>
+	call<StrainKept>(token, `${BASE}/strain`, { method: 'POST', body: JSON.stringify(body) });
+
+/** the same path, nothing written: what `dose` would mean with it */
+export const lookStrain = (token: string, body: StrainAsk & { dose: string | null }) =>
+	call<StrainLook>(token, `${BASE}/strain`, { method: 'POST', body: JSON.stringify({ ...body, dry_run: true }) });
+
+export const undoStrain = (token: string, backup: string, sha: string) =>
+	call<{ backup: string }>(token, `${BASE}/strain/undo`, { method: 'POST', body: JSON.stringify({ backup, sha }) });

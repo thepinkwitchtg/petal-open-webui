@@ -7,7 +7,7 @@
                pictures · the same tap targets as before (the heart 30 px square, rows 40 px tall, 44 on the phone,
                pins as wide as before) · on the desktop the heart still opens from her keys
   settings     Settings → Petal and Personalization: titles, rows, descriptions in words
-  her pages    her diary and her voice's diary: their heads, chips and rows in words and outline pictures
+  her pages    her diary (its own marks aside, below) and her voice's diary: heads, chips and rows in words
 
 🎀 A-KEEP (dec 28) · what Lily chose stays, out of the count by her choice (the unit scan's keep list names the same
 files): the chat bar exactly as it was before A-NOEMOJI (its chips, her 💗 heart before her model's name, the trip
@@ -15,7 +15,10 @@ panel, the camera's note), her 💗 on a pick's "this one", the sleep card's fac
 its 30 px square and its reach
 
 🧹 A-KEEP-b (dec 29, in A-SKIN) · the heart's sheet is back in the count: its rows in outline pictures, each pin a pin,
-no cherry, its frame the menus' own (their ground, the resting hairline)"""
+no cherry, its frame the menus' own (their ground, the resting hairline)
+
+🎀 A-DIARY (dec 31) · her diary's own marks are out of the count: hers, not strays (each one where it was: diary_marks.py) ·
+everything else on that page, and her voice's diary whole, is still counted"""
 
 import sys
 from pathlib import Path
@@ -40,8 +43,9 @@ CALM = r"""(() => {
   const UPSTREAM = 'option[value="system"], option[value="dark"], option[value="light"]';
   // 🎀 A-KEEP · Lily's choice: the chat bar as it was (its container, the trip panel it opens on the page's body, the
   // camera's note), her 💗 on "this one", the sleep card's face, the fusion moons
+  // 🎀 A-DIARY · her marks (petal-marks.ts), and the words that hold one: how a climax was, a trip's own line, her notes
   const KEEP = '[data-petal-bar], .pmk-panel, .pc-note, [data-pick-this], [data-pick-keep], ' +
-    '[data-sleep-face], .pf-glyph, .pf-moon';
+    '[data-sleep-face], .pf-glyph, .pf-moon, [data-petal-mark], .pd-item .pd-tag, .pd-item .pd-dim, .pd-item .pd-text';
   const ATTRS = ['title', 'aria-label', 'placeholder', 'alt', 'data-placeholder'];
   const at = (el) => {
     const bits = [];
@@ -187,7 +191,7 @@ async def her_pages(p):
     await p.p.wait_for_selector('.pd-title', timeout=30000)
     await p.p.wait_for_timeout(600)
     n = [await calm(p, 'her diary')]
-    assert await p.js("!!document.querySelector('.pd-title svg')"), 'the diary wears an outline picture by its name'
+    assert await p.js("document.querySelector('.pd-title [data-petal-mark=\"diary\"]')?.textContent") == '📔', 'her diary wears its own mark'
     await p.p.goto(B + '/petal/voice', wait_until='domcontentloaded')
     await p.p.wait_for_selector('.pvd-title', timeout=30000)
     await p.p.wait_for_timeout(800)

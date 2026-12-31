@@ -142,10 +142,20 @@ S.eq('titles · nothing but those: no title', [TI.clean_title(t)[1] for t in ('-
 S.eq('titles · two letters, two emojis, a name that is a label elsewhere: titles',
      [TI.clean_title(t)[0] for t in ('花火', 'Us', '🌸✨', 'Whisper', 'Line', 'Line: a short history of gates', 'Here, at 11:11, the garden opens', '— the gate', '1. The Gate')],
      ['花火', 'Us', '🌸✨', 'Whisper', 'Line', 'Line: a short history of gates', 'Here, at 11:11, the garden opens', '— the gate', '1. The Gate'])
+# A-DIARY · her label in her marks or her quotes ("**Title:** …" stood in the sidebar, stars and all)
+S.eq('titles · a label in her marks leaves with them',
+     [TI.clean_title(t)[0] for t in ('**Title:** The garden at night', '**Title**: The garden at night', '*Title:* The garden at night', '**Title: The garden at night**',
+                                     '"Title: The garden at night"', '# **Title:** The garden at night', "**Here's a title:** The garden at night", '**Title:** "The garden at night"',
+                                     '**Title:** **The garden at night**', '> **Chat title:** The garden at night', '**"Title: The garden at night"**', '**Title:** *The garden* at night')],
+     ['The garden at night'] * 12)
+S.eq('titles · a bold word that is no label stays, and so does a name with its hyphen',
+     [TI.clean_title(t)[0] for t in ('**The title:** a story', '**Titles** of light', '**Name-calling**', 'Name-calling in the garden', 'Title - The garden', '**Line:** a history of gates')],
+     ['**The title:** a story', '**Titles** of light', 'Name-calling', 'Name-calling in the garden', 'The garden', '**Line:** a history of gates'])
 
 
 def _titles_as_before():
-    """an ordinary first line gives the very title it gave (the old rule, kept here as the judge)"""
+    """an ordinary first line gives the very title it gave (the old rule, kept here as the judge) · A-DIARY · a line whose
+    label stands in her marks or her quotes is ordinary no more (its own checks above)"""
     import random
     from open_webui.utils import petal_hush_stream as H
     r = random.Random(1111)
@@ -160,6 +170,8 @@ def _titles_as_before():
             line = T._unquote(line).strip()
         line = T.porcelain(re.sub(r'\s+', ' ', line).strip()).strip()
         if len(line) < 3 or not H.has_words(line) or TI._title_line(row)[3] is not None:
+            continue
+        if TI._LABEL.match(H.markdown(line)[0].strip()):
             continue
         got = TI.clean_title(row + '\nand more')[0]
         assert got and (got == line or (T.visible_len(line) > TI.HARD_CHARS and line.startswith(got))), f'{row!r}: {got!r} was {line!r}'

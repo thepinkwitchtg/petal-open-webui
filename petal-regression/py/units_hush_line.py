@@ -11,7 +11,10 @@ shape of the replies she's given, so her answer opened on a line that cleaned to
                    thousands of random answers), a whisper of emojis alone still hers, a storm still stopped at its cap
   "Here" is hers   A-SKIN-b · a whisper opening on "Here" keeps its start ("Here, at 11:11, the garden opens for you" lost
                    it up to the colon) · an intro that names the whisper still leaves ("Here's one for you: …"), a label
-                   alone on its line is still passed over · drawn as she writes it, and never cut back after"""
+                   alone on its line is still passed over · drawn as she writes it, and never cut back after
+  a label in marks A-DIARY · "**Whisper:** come back" leaves its label as a plain one does (bold, italic, quoted, inside
+                   the bold with her words, after a quote's >), her words and their own marks kept, in both cuts · a bold
+                   word that only looks like one stays"""
 
 import random
 import re
@@ -130,7 +133,7 @@ def _look():
 def _here():
     """a line that only opens like a label is drawn as she writes it, from the letter that settles it"""
     for text, first in [('*Here, with you, all night.*\n', 'Here,'), ('"Here I am, all yours."\n', 'Here I'), ('**Whispering** your name\n', 'Whispering'),
-                        ('*Lines* of light\n', 'Lines'), ('**Whisper:** come back to me\n', 'Whisper:')]:
+                        ('*Lines* of light\n', 'Lines'), ('**Whispers:** all yours\n', 'Whispers:')]:
         c, steps = live(list(text), CUTS[0])
         assert steps[0] == first and len(steps) >= 3 and c.done and c.visible == route(text)[0] == before(text)[0], (text, steps, route(text)[0])
 
@@ -208,6 +211,64 @@ def _here_random():
 
 
 S.check('8,000 random openings on "Here" · the live cut and the whole answer always agree, nothing drawn is taken back', _here_random)
+
+# ── a label in her marks (A-DIARY) ──
+BACK = 'come back to me, the lanterns are lit'
+MARKED = [  # (as she wrote it, the marks her words keep, is it a quote)
+    ('**Whisper:** ' + BACK, [], False), ('**Whisper**: ' + BACK, [], False), ('*Whisper:* ' + BACK, [], False), ('__Line:__ ' + BACK, [], False),
+    ('***line:*** ' + BACK, [], False), ('_Whisper:_ ' + BACK, [], False), ('`Whisper:` ' + BACK, [], False), ('<b>Whisper:</b> ' + BACK, [], False),
+    ('**Whisper:**' + BACK, [], False), ('**Whisper: ' + BACK + '**', [[0, len(BACK), 'b']], False), ('**Whisper:** "' + BACK + '"', [], False),
+    ('**Whisper:** *come back* to me, the lanterns are lit', [[0, 9, 'i']], False), ('*Line:* **' + BACK + '**', [[0, len(BACK), 'b']], False),
+    ('> **Whisper:** ' + BACK, [], True), ('**Whisper:** > ' + BACK, [], True), ('**Whisper:** > "' + BACK + '"', [], True), ('- **Line:** ' + BACK, [], False),
+    ('# Whisper: ' + BACK, [], False), ('"Whisper: ' + BACK + '"', [], False), ('> Whisper: ' + BACK, [], True), ('“**Whisper:** ' + BACK + '”', [], False),
+    ("**Here's one for you:** " + BACK, [], False), ('*Here’s a line, just for you:* ' + BACK, [], False), ("**Here's one for you: " + BACK + '**', [[0, len(BACK), 'b']], False),
+    ("Here's your whisper: **Whisper:** " + BACK, [], False), ('**Whisper:** *Line:* ' + BACK, [], False),
+]
+LOOKS_LIKE = [  # (as she wrote it, her whisper: every word of it hers)
+    ('**Whisper** ' + BACK, 'Whisper ' + BACK), ('**Whispers:** ' + BACK, 'Whispers: ' + BACK), ('*Line by line:* ' + BACK, 'Line by line: ' + BACK),
+    ('**Lifeline:** ' + BACK, 'Lifeline: ' + BACK), ('**Here, with you:** ' + BACK, 'Here, with you: ' + BACK), ("**Here's to us:** " + BACK, "Here's to us: " + BACK),
+    ("*Here's one for 11:11:* make a wish", "Here's one for 11:11: make a wish"), ('my **whisper:** ' + BACK, 'my whisper: ' + BACK),
+    ('**Come: Whisper:** ' + BACK, 'Come: Whisper: ' + BACK),
+]
+
+
+def _marked(text: str, want: str, marks: list | None, quoted: bool | None):
+    line, why, quote, got, passed = route(text + AFTER)
+    assert (line, why, passed) == (want, None, []), (line, why, passed)
+    assert marks is None or (got, quote) == (marks, quoted), (got, quote)
+    for cut in [CUTS[0], CUTS[3]]:
+        for pieces in feeds(text + AFTER):
+            c, steps = live(pieces, cut)
+            assert (c.visible, c.marks, c.quote, c.done, c.passed) == (want, got, quote, True, []), (cut, c.visible, c.marks, c.quote, c.passed)
+            assert steps and all(want.startswith(x) for x in steps), f'{cut}: a step off her line: {steps[:4]}'
+
+
+for text, marks, quoted in MARKED:
+    S.check(f'{text[:44]!r} · its label let go with its marks, her words kept', _marked, text, BACK, marks, quoted)
+for text, want in LOOKS_LIKE:
+    S.check(f'{text[:44]!r} · no label: every word of it hers', _marked, text, want, None, None)
+S.eq('a label in her marks, alone on its line · passed over as before, her words on the next one taken',
+     [route(x + '\n' + REAL)[0::4] for x in ('**Whisper:**', '> **Line:**', '"Whisper:"', '**Whisper:** ""', "**Here's one for you:**")], [(REAL, ['label'])] * 5)
+
+
+def _marked_random():
+    """labels, half-labels and words in every mixture of marks: what's drawn is always the start of what stays"""
+    bits = ['**', '**', '*', '__', '_', '`', '"', '“', '”', '> ', '<b>', '</b>', '~~', ' ', ' ', ': ', ':', '\n', '- ', '# ', '[night](x)', 'Whisper', 'whisper', 'Line',
+            'line', 'Here', "here's", 'one', 'for you', 'come', 'back', 'a', 'soft', 'night', '💗', '11', '…', ',', '.', 'Whisper:', 'Line:', '**Whisper:** ', '*Line:* ']
+    seen = Counter()
+    for _ in range(9000):
+        text = ''.join(R.choice(bits) for _ in range(R.randint(2, 16))) + R.choice(['', '\n', ' come back to me\n', '\n' + REAL])
+        line, _, quote, marks, passed = route(text)
+        c, steps = live(R.choice(feeds(text)), CUTS[3])
+        assert all((line or '').startswith(x) for x in steps), f'{text!r}: {steps[-2:]} is off {line!r}'
+        assert not c.done or (c.visible, c.passed, c.quote, c.marks) == (line or '', passed, quote, marks), f'{text!r}: {c.visible!r} is not {line!r}'
+        assert not re.match(r'(?:line|whisper):', line or '', re.I), f'{text!r}: a label left on {line!r}'
+        seen['a line' if line else 'none'] += 1
+        seen['a label let go'] += bool(line and re.search(r'(?:line|whisper):', text, re.I) and not re.search(r'(?:line|whisper):', line, re.I))
+    assert min(seen['a line'], seen['a label let go']) > 1000, seen
+
+
+S.check('9,000 random mixtures of labels and marks · the live cut and the whole answer always agree, no label ever left', _marked_random)
 
 # ── several of them ──
 STACK = ['---', '**', 'Line:', '>', '🌸', '***']
@@ -304,7 +365,7 @@ S.check('a first line that never ends · the model stopped at the cap, as before
 
 S.eq('ordinary first lines · the very whisper they gave before',
      [t for t in ('soft', 'ok~ 💗', '11:11 ✨', '사랑해', '네~ 💗', '夜の花', 'I ♡ U', '*Come here.*', '**Bold** and `code`', '> "a quiet line"', '1. one wish',
-                  '- a small thing', '# a line', 'Line: a labelled line', "Here's one: come back", '**Whisper:** come back', 'Whispering your name',
+                  '- a small thing', '# a line', 'Line: a labelled line', "Here's one: come back", '**Whispering** your name', 'Whispering your name',
                   'Lines of light', 'my_var and more', '<i>so</i> soft', '[the garden](http://x.test) waits', '"I miss you."', '— and then you came',
                   '100 kisses', '```soft```', 'Here, in the quiet, I keep your place warm all night')
       if (before(t + AFTER) != tuple(route(t + AFTER)[i] for i in (0, 2, 3)) or route(t + AFTER)[4])], [])

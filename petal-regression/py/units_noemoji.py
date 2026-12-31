@@ -104,7 +104,7 @@ ALLOWED: list[tuple[str, str, str]] = [
     (B + 'utils/petal_fusion.py', '🌗', "a moon's old mark, kept with its score (never shown)"),
     (B + 'utils/petal_fusion.py', '🌑', "a moon's old mark, kept with its score (never shown)"),
     (B + 'utils/petal_pictures.py', '🖼️ seen', "her eyes' part code (the page shows its words alone)"),
-    (B + 'utils/petal_diary.py', 'climax 🌊', "the diary's search words (an emoji finds them too)"),
+    (B + 'utils/petal_diary.py', 'climax 🦋 🌊', "the diary's search words (an emoji finds them too)"),
     (B + 'utils/petal_diary.py', 'vow 🔥', "the diary's search words (an emoji finds them too)"),
     (B + 'utils/petal_diary.py', '🍄', "the diary's own self-test"),
     # tables and rules, not words

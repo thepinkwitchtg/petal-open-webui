@@ -37,6 +37,8 @@
 //    strand she has, or one of three to try, square · glass · blush · none is chosen for her: a look that says nothing
 //    wears the strand, as every look saved before does · v stays 2 (additive again) · the shapes themselves live in the
 //    skin (static/petal/woven.css), told by one word on <html> (data-petal-entry)
+//  · A-DIARY (lily dec 31: the gradient "mybe too much for the calmer vibe of long discussions", with the quiet violet
+//    line of her desktop beside it): two more to try, fine · contour
 //
 // this file holds the pure pieces (tested in petal-regression/unit/vibes.test.ts) · petal-vibes-live.ts wears them
 
@@ -66,8 +68,8 @@ export type Part = 'field' | 'say' | 'her';
 export const PARTS: Part[] = ['field', 'say', 'her'];
 export type Sizes = Record<Device, DeviceSizes>;
 export type Inks = { say: string; her: string };
-/** how her entries are drawn (A-SKIN-b): the strand she has, and three to choose from (woven.css draws them) */
-export const ENTRIES = ['strand', 'square', 'glass', 'blush'] as const;
+/** how her entries are drawn (A-SKIN-b · A-DIARY): the strand she has, and five to choose from (woven.css draws them) */
+export const ENTRIES = ['strand', 'fine', 'contour', 'square', 'glass', 'blush'] as const;
 export type Entry = (typeof ENTRIES)[number];
 export const ENTRY: Entry = 'strand'; // worn until she chooses one
 export const entryOf = (x: unknown): Entry => (ENTRIES.includes(x as Entry) ? (x as Entry) : ENTRY);

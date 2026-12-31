@@ -6,6 +6,8 @@
 // 🎀 A-KEEP (dec 28) · after living with the calm house, Lily picked what still serves: her keep list below, every
 // entry "Lily's choice", so no later cleanup takes them again · the guard stays on for everything else (a kept file
 // holds exactly its emoji: one more, anywhere, fails)
+// 🎀 A-DIARY (dec 31) · the marks of her diary and her trip markers came back, from one home (petal-marks.ts); where each
+// one is worn is held by unit/marks.test.ts
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -40,9 +42,9 @@ const KEEP: Allowance[] = [
 	{
 		file: 'src/lib/components/chat/MessageInput/PetalStatusChip.svelte',
 		texts: [
-			'🌙', '🔥', '👽', '👽', '👽 monsters', '🌙', '👽 still deep', '🔥', "today's replies hold their ✧ and 🌊 while it lives · the past stays open",
+			'🌙', '🔥', '👽', '👽', '👽 monsters', '🌙', '👽 still deep', '🔥',
 			'🌙 open integration', '🔥 a vow', '🔥 a vow · sacred and deliberate', '🔥 ', ' ⚠ ', '🔥 a vow', '🔥 ',
-			" · today's replies hold their ✧ and 🌊", '🌙', '🔥 your vow is alive', '🔥 released · your reason rides beside it',
+			'🌙', '🔥 your vow is alive', '🔥 released · your reason rides beside it',
 			'🌙 amended — the first line stays, the correction rides beside it', '🌙 ', '🌙 ', '🌙 ', '🌙 integration closed',
 			'🌙 integration open · it closes itself after the window in settings.json', '👽 the monsters are declared'
 		],
@@ -52,6 +54,12 @@ const KEEP: Allowance[] = [
 	{ file: 'src/lib/components/chat/MessageInput/PetalVoiceBubble.svelte', texts: ['🎙️ '], why: LILY, what: "the chat bar as it was: her voice's note" },
 	{ file: 'src/lib/components/chat/MessageInput/PetalZipChip.svelte', texts: ['📦'], why: LILY, what: 'the chat bar as it was: the zip chip' },
 	{ file: 'src/lib/components/chat/Messages/PetalPick.svelte', texts: ['💗', '💗', '💗'], why: LILY, what: 'her 💗 on "this one" (and on its keep chips)' },
+	{
+		file: 'src/lib/utils/petal-marks.ts',
+		texts: ['🦋', '🔥', '👽', '🔮', '💗', '🕳️', '📔', '🌸', '🌿', '🌷'],
+		why: LILY,
+		what: 'the marks of her diary and her trip markers, one home (A-DIARY, dec 31: "they are hers, not strays") · a trip wears her table’s own'
+	},
 	{ file: 'src/lib/utils/petal-fusion.ts', texts: ['🌕', '🌗', '🌑'], why: LILY, what: 'the fusion moons: flowing · ignore · off' },
 	{ file: 'src/lib/utils/petal-sleep.ts', texts: ['😴', '😪'], why: LILY, what: "the sleep card's face, and its rare tease" }
 ];

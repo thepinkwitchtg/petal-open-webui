@@ -47,7 +47,7 @@
 	import { loadModes, modes } from '$lib/utils/petal-mode'; // 🌀 the mode a reply was dressed in (A15)
 	import { BLIND, blinded } from '$lib/utils/petal-pick'; // 🍒 A30 · an open pick keeps its pull hidden
 	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
-	import { calm } from '$lib/utils/petal-calm'; // 🧹 A-NOEMOJI · a part's name, its words alone (the code stays)
+	import { partName } from '$lib/utils/petal-marks'; // 🧹 A-NOEMOJI · a part's name, its words alone (the code stays) · 🎀 A-DIARY: her climax trail and her vow keep their mark
 
 	export let chatId: string;
 	export let messageId: string;
@@ -536,7 +536,7 @@
 							<summary>
 								<span class="pe-caret"></span>
 								<span class="pe-sw pe-c{sources.indexOf(p.source) % TINTS}"></span>
-								<span class="pe-psrc">{calm(p.source)}</span>
+								<span class="pe-psrc">{partName(p.source)}</span>
 								{#if pl}
 									<span class="pe-where">{pl.where}</span>{#if pl.role && /^turn \d+$/.test(pl.where)}<span class="pe-dim">· {pl.role}</span>{/if}
 								{:else if kind !== 'text'}
@@ -631,7 +631,7 @@
 					</div>
 					{#each pulls as p, i (i)}
 						<div class="pe-pull">
-							<div class="pe-sub">{calm(p.source)}</div>
+							<div class="pe-sub">{partName(p.source)}</div>
 							{#if p.text}<pre class="pe-text">{p.text}</pre>{/if}
 							{#each extras(p) as [k, v] (k)}
 								<div class="pe-param">
@@ -715,7 +715,7 @@
 			role="tooltip"
 			style="left:{popPos.left}px; top:{popPos.top}px"
 		>
-			<div class="pe-pop-src"><span class="pe-sw pe-c{sources.indexOf(p.source) % TINTS}"></span>{calm(p.source)}</div>
+			<div class="pe-pop-src"><span class="pe-sw pe-c{sources.indexOf(p.source) % TINTS}"></span>{partName(p.source)}</div>
 			{#each said as sp, k (k)}
 				<div class="pe-pop-row"><span class="pe-dim">{sp.what}</span> {sp.who}</div>
 			{/each}

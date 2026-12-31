@@ -688,8 +688,8 @@ describe('the pairing', () => {
 // shapes themselves live in the skin, one for each name here (unit/skin.test.ts)
 describe('how her entries are drawn', () => {
 	const worn = (v: ReturnType<typeof V.vibesOf>) => V.currentLook(v).entry;
-	it('four names, the strand first, and nothing is chosen for her', () => {
-		expect([...V.ENTRIES]).toEqual(['strand', 'square', 'glass', 'blush']);
+	it('six names, the strand first and the two quiet ones beside it (A-DIARY), and nothing is chosen for her', () => {
+		expect([...V.ENTRIES]).toEqual(['strand', 'fine', 'contour', 'square', 'glass', 'blush']);
 		expect([V.ENTRY, V.DEFAULT_LOOK.entry, worn(V.vibesOf({}, fonts)), worn(kept())]).toEqual(['strand', 'strand', 'strand', 'strand']);
 	});
 	it('an unknown one (a hand edit, a shape let go one day) reads as the strand', () => {

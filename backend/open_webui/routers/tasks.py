@@ -732,6 +732,15 @@ async def get_task_chats(
 #         · a chat's title walks its lines with the same eyes (utils/petal_titles.clean_title)
 #         · the page needs nothing new (≥ 0.28 still)
 #
+# v0.31 · a label in her marks leaves too (A-DIARY, seen while v0.30 was built):
+#         · "**Whisper:** come back" kept its label: the rule read her line before its marks were let go. now the label is
+#           read again after (bold, italic, quoted, inside the bold with her words, after a quote's >), her words and
+#           their own marks kept, by one rule in both cuts (utils/petal_hush_stream.read_line), nothing of it ever drawn
+#         · still writing, a ~, a \ and a closing ` at the very end wait for the next letter as * and _ do: half of a mark
+#           is never drawn, so nothing drawn is ever taken back
+#         · a chat's title does the same with "**Title:** …" (utils/petal_titles)
+#         · the page needs nothing new (≥ 0.28 still)
+#
 ##################################
 
 # 0.14 · upstream's tasks router now holds folder tasks (the old one became system_model): what the hush block took
@@ -1944,7 +1953,7 @@ async def petal_hush_dials(request: Request, user=Depends(get_verified_user)):
     changed = [n for n, d in dials.items() if 'refused' in d or 'adjusted' in d]
     unknown = sorted(k for k in cfg if isinstance(k, str) and k not in _PETAL_HUSH_DIALS and k not in _PETAL_HUSH_WORDS_KEYS
                      and not k.startswith(('_', '#', '//')))  # her notes to herself are hers
-    return {'source': cfg_src, 'dials': dials, 'changed': changed, 'unknown': unknown[:40], 'block': 'v0.30',
+    return {'source': cfg_src, 'dials': dials, 'changed': changed, 'unknown': unknown[:40], 'block': 'v0.31',
             'hammer_s': _PETAL_HUSH_HAMMER_S}
 
 

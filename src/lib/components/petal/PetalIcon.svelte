@@ -5,7 +5,6 @@
 	import Activity from '$lib/components/icons/Activity.svelte';
 	import ArchiveBox from '$lib/components/icons/ArchiveBox.svelte';
 	import BellSlash from '$lib/components/icons/BellSlash.svelte';
-	import Bolt from '$lib/components/icons/Bolt.svelte';
 	import BookOpen from '$lib/components/icons/BookOpen.svelte';
 	import Camera from '$lib/components/icons/Camera.svelte';
 	import ChatBubbleDotted from '$lib/components/icons/ChatBubbleDotted.svelte';
@@ -65,7 +64,6 @@
 		stop: Stop,
 		play: Play,
 		mode: Spark, // the mode
-		climax: Bolt,
 		zip: ArchiveBox, // code or a folder as one zip
 		eye: Eye,
 		hidden: EyeSlash,

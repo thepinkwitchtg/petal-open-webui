@@ -18,23 +18,28 @@ import {
 	getMarkers,
 	getMarkersNow,
 	postMarker,
+	postStrain,
 	postTrip,
+	undoStrain,
 	type MarkersNow,
+	type MarkerStrain,
 	type MarkerTimeline,
 	type MarkerVia,
 	type MarkerVow,
 	type After,
 	type Outcome,
-	type Quality
+	type Quality,
+	type StrainAsk
 } from '$lib/apis/petal-markers';
-import { calm } from '$lib/utils/petal-calm';
+import { MARKS } from '$lib/utils/petal-marks'; // 🎀 A-DIARY · her marks, one home
 
 export const markersNow = writable<MarkersNow | null>(null);
 export const markersError = writable<string | null>(null);
 
 let inflight: Promise<void> | null = null;
-export const refreshMarkers = (): Promise<void> => {
-	if (inflight) return inflight;
+/** `fresh`: a read already on its way may have left before what was just written, so another follows it */
+export const refreshMarkers = (fresh = false): Promise<void> => {
+	if (inflight) return fresh ? inflight.then(() => refreshMarkers()) : inflight;
 	inflight = (async () => {
 		try {
 			markersNow.set(await getMarkersNow(petalToken()));
@@ -53,16 +58,36 @@ export const markerVia = (): MarkerVia =>
 
 export const writeMarker = async (body: Record<string, unknown>) => {
 	const r = await postMarker(petalToken(), { via: markerVia(), ...body });
-	await refreshMarkers();
+	await refreshMarkers(true);
 	return r;
 };
 
 /** a new status, past or present (one lock: the start, then her real end) · dry_run writes nothing */
 export const writeTrip = async (body: Record<string, unknown>) => {
 	const r = await postTrip(petalToken(), { via: markerVia(), ...body });
-	if (r.written) await refreshMarkers();
+	if (r.written) await refreshMarkers(true);
 	return r;
 };
+
+/** 🍄 A-DIARY · a strain kept in her table (added, or one she opened changed) · her table is read again before this
+ *  answers, so it can be picked at once */
+export const keepStrain = async (ask: StrainAsk) => {
+	const r = await postStrain(petalToken(), ask);
+	await refreshMarkers(true);
+	return r;
+};
+
+/** …and taken back: her table exactly as it was before that write, while nothing else moved in it */
+export const takeBackStrain = async (backup: string, sha: string) => {
+	await undoStrain(petalToken(), backup, sha);
+	await refreshMarkers(true);
+};
+
+/** a strain's numbers, said short: "potency × 1.4 · lasts × 1.2" · none yet: it's only a name and a note */
+export const strainText = (s: Pick<MarkerStrain, 'potency' | 'duration_x'>) =>
+	[s.potency !== null ? `potency × ${s.potency}` : '', s.duration_x !== null ? `lasts × ${s.duration_x}` : '']
+		.filter(Boolean)
+		.join(' · ') || 'not tuned yet';
 
 // ── time ─────────────────────────────────────────────────────
 export const nowS = () => Math.floor(Date.now() / 1000);
@@ -126,7 +151,7 @@ export const doseText = (dose: string | null, unit: string | null) => {
 
 // ── ✧ marks on replies, per chat (slices A11 · A11.1) ────────
 // ✧ an orbit is the primary gesture: one tap, its outcome open until she says held or leaked.
-// 🌊 a climax is reached from the ✧ menu, deliberate. its quality (🔮 owned · 💗 received ·
+// 🦋 a climax is reached from the ✧ menu, deliberate. its quality (🔮 owned · 💗 received ·
 // 🕳 hollow) and after-feel (fed · neutral · hollow) stay on the event, set later by Petal's
 // digestion layer: no picker sets them (A13).
 // both may live away from any chat (the diary); a temp chat keeps them without any link
@@ -231,7 +256,7 @@ export const todayStart = (t: number = nowS()) => {
 export const markMoment = (msgAt: number | null | undefined): number | undefined =>
 	msgAt && msgAt < todayStart() ? Math.floor(msgAt) : undefined;
 
-/** while a vow is alive, today's moments hold back both 🌊 a climax and ✧ an orbit (an orbit is
+/** while a vow is alive, today's moments hold back both 🦋 a climax and ✧ an orbit (an orbit is
  * a climax held); a past day stays open. mirrors the server's own check (core._brake). */
 export const vowBrakes = (vow: MarkerVow | null | undefined, moment: number = nowS()) =>
 	!!vow && !vow.ended_by && nowS() < vow.until && moment >= todayStart();
@@ -265,7 +290,7 @@ export const castFreeOrbit = async () => {
 	return id;
 };
 
-/** 🌊 a climax away from any chat (the diary's quick button · contract 1 bends for it, A11.1) */
+/** 🦋 a climax away from any chat (the diary's quick button · contract 1 bends for it, A11.1) */
 export const castFreeClimax = async () => {
 	const { id } = await post({ kind: 'climax', quality: null, after: null, temp: false });
 	refreshMarkers();
@@ -298,7 +323,7 @@ export const unflagMark = async (
 	refreshMarkers();
 };
 
-/** the ✧ menu's choice for a reply: orbit · held, orbit · leaked, or 🌊 climax. from an orbit,
+/** the ✧ menu's choice for a reply: orbit · held, orbit · leaked, or 🦋 climax. from an orbit,
  * held/leaked is one amend (tap the lit one again → open); switching between orbit and climax
  * writes the new mark at the old one's moment, then the old one steps aside (a void). */
 export const markAs = async (
@@ -383,7 +408,7 @@ const undoGather = async (line: { owui_folder: string | null; moved: Move[] }) =
 	}
 	await refreshSidebar(token).catch(() => {});
 	toast.success(
-		`${back} chat${back === 1 ? '' : 's'} back where they lived${left ? ` · ${left} left as they are` : ''}`
+		`${MARKS.gathered} ${back} chat${back === 1 ? '' : 's'} back where they lived${left ? ` · ${left} left as they are` : ''}`
 	);
 };
 
@@ -403,10 +428,10 @@ export const offerGatherUndo = async () => {
 		if (!fresh.length) return;
 		markSeen(fresh.map((e) => e.id)); // quiet: offered once, the latest only
 		const line = fresh[fresh.length - 1];
-		const where = calm(String(line.folder ?? '').replace(/\//g, ' · ')); // 🧹 A-NOEMOJI · its words (the folder keeps its name)
-		toast.message(`trip gathered · ${where}`, {
+		const where = String(line.folder ?? '').replace(/\//g, ' · '); // her trip's own name, its emoji too
+		toast.message(`${MARKS.gathered} trip gathered · ${where}`, {
 			description: `${line.moved.length} chat${line.moved.length === 1 ? '' : 's'} moved into the trip folder`,
-			action: { label: 'undo', onClick: () => undoGather(line).catch((e) => toast.error(`undo · ${e}`)) }
+			action: { label: 'undo', onClick: () => undoGather(line).catch((e) => toast.error(`${MARKS.gathered} ${e}`)) }
 		});
 	} catch {
 		/* offline or not admin: nothing to offer */

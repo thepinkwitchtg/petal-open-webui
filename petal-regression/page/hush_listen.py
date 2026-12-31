@@ -17,10 +17,8 @@ hush's field holds and where it came from, what waits on her voice):
                          (no blink: it looks at the listening door, nothing asked of her model) and the open line comes
                          once her voice says the reading is over"""
 
-import asyncio
 import json
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
@@ -213,6 +211,8 @@ async def a_linger_due_mid_way(p):
     await p.until(f"(t => t.state === 'ended' || t.state === 'idle')({THREAD})", 150, every=0.2, what='her voice to its end again')
     await p.until(f"(() => {{ const n = {NOW}; return n && (n.from || '').startsWith('linger 1') ? n : null; }})()", 40,
                   what='the linger, once she has heard it')
+    await p.until("(window.__hl || []).some((r) => (r.from || '').startsWith('linger 1'))", 5,
+                  what='the sampler’s own frame of it')  # A-DIARY · hush says it a frame before the sampler can (seen once in a full run)
     rs = await rows(p)
     t0, t_end = reading_of(await voice_events(p), t_tap)
     during = [r for r in rs if t0 <= r['t'] < t_end]
@@ -301,8 +301,8 @@ async def her_voice_elsewhere(p):
         await p.p.context.add_init_script(SAMPLER)
         mark = A.model_mark()
         await p.new_chat()
-        await p.until(f"(() => {{ const h = window.petalHush; const l = h && h.listening ? h.listening() : null; "
-                      f"return l && (l.elsewhere || []).includes('open') ? l : null; }})()", 30, what='her open line waiting (the server said she listens)')
+        await p.until("(() => { const h = window.petalHush; const l = h && h.listening ? h.listening() : null; "
+                      "return l && (l.elsewhere || []).includes('open') ? l : null; })()", 30, what='her open line waiting (the server said she listens)')
         t_held = await p.js('Date.now()')
         await p.p.wait_for_timeout(7000)
         rs = [r for r in await rows(p) if r['t'] >= t_held]

@@ -280,7 +280,7 @@ def _haystack(it: dict) -> str:
     elif t == 'orbit':
         words = ['orbit ✧', it.get('outcome') or 'open', it.get('note') or '']
     elif t == 'climax':
-        words = ['climax 🌊', it.get('quality') or '', it.get('after') or '', it.get('note') or '']
+        words = ['climax 🦋 🌊', it.get('quality') or '', it.get('after') or '', it.get('note') or '']
     elif t == 'trip':
         words = ['trip', it['emoji'], it['label'], it.get('substance') or '', it.get('dose') or '',
                  it.get('strain') or '', it.get('tier') or '', it.get('note') or '']

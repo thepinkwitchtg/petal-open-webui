@@ -108,6 +108,8 @@
 	import { getOutputText, replaceOutputMessageText, type OutputItem } from './structuredOutput';
 	import { getChatContext } from '$lib/components/chat/context';
 	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI · outline pictures, no emoji
+	import PetalMark from '$lib/components/petal/PetalMark.svelte'; // 🎀 A-DIARY · a mark she kept on a reply is hers
+	import { MARKS } from '$lib/utils/petal-marks';
 
 	const { audioQueue, models } = getChatContext();
 
@@ -330,7 +332,7 @@
 	let showRateComment = false;
 
 	// ✧ the orbit (slice A11 · the primary gesture): one tap keeps an orbit on this reply with
-	// its outcome open, and opens the ✧ menu (orbit · held · orbit · leaked · 🌊 climax · unflag).
+	// its outcome open, and opens the ✧ menu (orbit · held · orbit · leaked · 🦋 climax · unflag).
 	// a reply that carries a mark opens the menu instead. a temp chat keeps its marks without any
 	// link (contract 0). A13: a past day's reply is annotated at its own moment, and while a vow is
 	// alive today's reply opens the menu without keeping anything (🔥 the brake).
@@ -1756,11 +1758,11 @@
 									<span class="petal-row-act" data-row-act="orbit" data-row-in={rowIn('orbit')}>
 										<Tooltip
 											content={mark?.climax
-												? `climax${mark.climax.quality ? ` · ${mark.climax.quality}` : ''} · tap for the ✧ menu`
+												? `${MARKS.climax} climax${mark.climax.quality ? ` · ${mark.climax.quality}` : ''} · tap for the ✧ menu`
 												: mark?.orbit
 													? `✧ orbit · ${mark.orbit.outcome ?? 'open'} · tap for the ✧ menu`
 													: vowBrakes($markersNow?.vow, markMoment(message.timestamp) ?? nowS())
-														? `your ${$markersNow?.vow?.vow ?? ''} vow holds today's orbits and climaxes`
+														? `${MARKS.vow} your ${$markersNow?.vow?.vow ?? ''} vow holds today's ✧ and ${MARKS.climax}`
 														: marksSaved
 															? '✧ an orbit · one tap'
 															: '✧ an orbit · kept without a link (temp chat)'}
@@ -1779,7 +1781,7 @@
 												on:click={tapOrbit}
 											>
 												{#if mark?.climax && !mark?.orbit}
-													<PetalIcon name="climax" className="size-4" />
+													<PetalMark name="climax" className="text-[0.95rem] leading-none" />
 												{:else}
 													<svg
 														class="size-4"
@@ -1861,7 +1863,7 @@
 											marks={[
 												...(mark?.orbit ? [`✧ an orbit on this reply · ${mark.orbit.outcome ?? 'open'}`] : []),
 												...(mark?.climax
-													? [`a climax on this reply${mark.climax.quality ? ` · ${mark.climax.quality}` : ''}${mark.climax.after ? ` · after: ${mark.climax.after}` : ''}`]
+													? [`${MARKS.climax} a climax on this reply${mark.climax.quality ? ` · ${mark.climax.quality}` : ''}${mark.climax.after ? ` · after: ${mark.climax.after}` : ''}`]
 													: [])
 											]}
 											on:close={() => (eyesOpen = false)}

@@ -168,6 +168,15 @@ describe('her entries (A-SKIN-b)', () => {
 			if (prop === 'background-color') expect(value, sel).toBe('transparent');
 		}
 	});
+	it('fine and contour (A-DIARY) wear her desktop’s own quiet violet, one colour, over the strand’s light softened', () => {
+		for (const name of ['fine', 'contour']) {
+			const own = decls('woven.css').filter(([s]) => s.includes(`html[data-petal-entry='${name}'] [data-petal-her]`));
+			expect(own.find(([s, p]) => !s.endsWith('::after') && p === 'background-image')?.[2]).toBe('var(--her-soft)');
+			const line = own.find(([s, p]) => s.endsWith('::after') && p === 'background')?.[2] ?? '';
+			expect([...line.matchAll(/var\((--(?!her-turn)[\w-]+)\)/g)].every((m) => m[1] === '--petal-fine') && line.includes('--petal-fine'), line).toBe(true);
+			expect(line).not.toMatch(/candy|iris|oklch|rgb/);
+		}
+	});
 	it('cold pink is three tokens, turned by her dials like every colour here', () => {
 		for (const t of ['--frost', '--cold', '--cold-deep']) {
 			const v = decls('tokens.css').find(([, p]) => p === t)?.[2] ?? '';

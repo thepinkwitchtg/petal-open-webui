@@ -16,7 +16,8 @@
 	import { toast } from 'svelte-sonner';
 	import { postDiary } from '$lib/apis/petal-diary';
 	import { markerVia } from '$lib/utils/petal-markers';
-	import PetalIcon from '$lib/components/petal/PetalIcon.svelte'; // 🧹 A-NOEMOJI
+	import PetalMark from '$lib/components/petal/PetalMark.svelte'; // 🎀 A-DIARY · her marks, hers again
+	import { MARKS } from '$lib/utils/petal-marks';
 
 	function portal(node: HTMLElement) {
 		document.body.appendChild(node);
@@ -38,9 +39,9 @@
 			text.set('');
 			sees.set(false);
 			close();
-			toast.success('kept in your diary');
+			toast.success(`${MARKS.diary} kept in your diary`);
 		} catch (e) {
-			toast.error(`diary · ${e}`);
+			toast.error(`${MARKS.diary} ${e}`);
 		} finally {
 			busy = false;
 		}
@@ -71,7 +72,7 @@
 	<div use:portal class="pqn-veil" role="presentation" on:pointerdown|self={close}>
 		<div class="pqn" role="dialog" aria-modal="true" aria-label="a quick note">
 			<div class="pqn-head">
-				<span class="pqn-title"><span class="pqn-emoji" aria-hidden="true"><PetalIcon name="note" className="size-4" /></span> a quick note</span>
+				<span class="pqn-title"><PetalMark name="diary" /> a quick note</span>
 				<button class="pqn-x" aria-label="close" on:click={close}>✕</button>
 			</div>
 			<textarea bind:this={area} bind:value={$text} rows="4" placeholder="what's alive in you right now…"></textarea>
@@ -82,7 +83,7 @@
 					class:on={$sees}
 					aria-pressed={$sees}
 					title="off: only you ever read it. on: Petal may read it one day"
-					on:click={() => sees.update((v) => !v)}>petal may read</button
+					on:click={() => sees.update((v) => !v)}><PetalMark name="petal" /> petal may read</button
 				>
 				<span class="pqn-grow"></span>
 				<button
@@ -136,10 +137,6 @@
 		font-family: var(--font-display, Georgia, serif);
 		font-size: 1.05rem;
 		color: var(--pearl, #f6eef3);
-	}
-	.pqn-emoji {
-		display: inline-flex;
-		vertical-align: middle;
 	}
 	.pqn-x {
 		width: 2rem;

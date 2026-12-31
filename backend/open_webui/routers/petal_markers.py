@@ -13,6 +13,9 @@ retention-first with ✧ orbits, slice A11).
     GET  /api/v1/petal/markers?from&to[&kind&chat_id&include_void]  → replayed events in range
     POST /api/v1/petal/markers   { kind, via, … } → { id }
     POST /api/v1/petal/markers/trip  { substance, dose, taken_at, ended_at, dry_run, … } → a past trip, previewed or locked in
+    POST /api/v1/petal/markers/strain       { substance, label, potency, duration_x, note[, key, was][, dry_run, dose] }
+                                                 → a strain added to her own table, or changed (utils/petal_strains.py)
+    POST /api/v1/petal/markers/strain/undo  { backup, sha } → her table as it was before that write
     GET  /api/v1/petal/markers/stats?from&to     → numbers only
 """
 
@@ -23,6 +26,7 @@ from typing import Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from open_webui.utils import petal_markers_core as core
+from open_webui.utils import petal_strains  # 🍄 A-DIARY · one strain in her own table
 from open_webui.utils.auth import get_admin_user
 from open_webui.utils.chat_id import is_saved_chat_id
 
@@ -41,6 +45,8 @@ def _garden() -> core.Garden:
 def _guard(fn):
     try:
         return fn()
+    except petal_strains.Moved as e:  # her file moved under the page: what stands there now rides along
+        raise HTTPException(409, detail={'code': e.code, 'message': str(e), 'key': e.key, 'strain': e.strain})
     except core.MarkerError as e:
         raise HTTPException(400, detail=str(e))
     except OSError as e:
@@ -159,6 +165,37 @@ def markers_trip(body: dict = Body(...), user=Depends(get_admin_user)):
 
     def go():
         return core.trip(_garden(), fields, ended=body.get('ended_at'), dry_run=bool(body.get('dry_run')))
+
+    return _guard(go)
+
+
+@router.post('/markers/strain')
+def markers_strain(body: dict = Body(...), user=Depends(get_admin_user)):
+    """🍄 A-DIARY · a strain added to a substance of hers, or one she opened changed: only its own letters move in
+    substances.json, a copy of the file is kept first (utils/petal_strains.py). `/now` reads the table each time it's
+    asked, so it's pickable at once. dry_run writes nothing and says what `dose` would mean with it.
+    409 {code, message, key, strain}: her file moved under the page (changed · gone · exists), with what stands there"""
+
+    def go():
+        g = _garden()
+        if body.get('dry_run'):
+            return petal_strains.preview(g, body)
+        r = petal_strains.save(g, body)
+        if r['written']:
+            log.info(f'🍄 a strain {"added to" if r["added"] else "changed in"} her table · a copy kept: {r["backup"]}')
+        return r
+
+    return _guard(go)
+
+
+@router.post('/markers/strain/undo')
+def markers_strain_undo(body: dict = Body(...), user=Depends(get_admin_user)):
+    """🍄 A-DIARY · her table exactly as it was before that write, while nothing else moved in it since"""
+
+    def go():
+        r = petal_strains.undo(_garden(), body.get('backup'), body.get('sha'))
+        log.info(f'🍄 her table is as it was before · a copy of what stood there kept: {r["backup"]}')
+        return r
 
     return _guard(go)
 

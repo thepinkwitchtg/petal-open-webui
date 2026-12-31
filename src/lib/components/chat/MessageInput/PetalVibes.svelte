@@ -120,6 +120,8 @@
 	$: entryNote = (
 		{
 			strand: $i18n.t('the line down its edge and its curl, as it is now'),
+			fine: $i18n.t('the same edge in one quiet violet, the line your desktop wears · for long talks'),
+			contour: $i18n.t('that quiet line all the way around, soft corners'),
 			square: $i18n.t("squared: a line, its foot, light across all of it · her Stylus's own shape, in cold pink"),
 			glass: $i18n.t("a fine edge lit along its top, a cold haze under it · from her Stylus, the light and that lit line"),
 			blush: $i18n.t('no line, round, one corner tucked · from her Stylus, only the light')

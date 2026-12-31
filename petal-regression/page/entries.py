@@ -1,13 +1,15 @@
-"""🧪 page · how her entries are drawn (A-SKIN-b · lily dec 30: "not decided yet", so three to try and none chosen), desktop
-and phone, under her 🌸 theme
+"""🧪 page · how her entries are drawn (A-SKIN-b · lily dec 30: "not decided yet", so three to try and none chosen · A-DIARY,
+dec 31: two quiet ones more, fine and contour, in her desktop's own violet line), desktop and phone, under her 🌸 theme
 
   none chosen     nothing saved, or a look saved before: her entries wear the strand she has, the page says nothing else
-  the dial        💗 → vibes → me → my entries: four chips a thumb can't miss, each drawn by the very rule its entry wears ·
+  the dial        💗 → vibes → me → my entries: six chips a thumb can't miss, each drawn by the very rule its entry wears ·
                   one tap and every entry on the page wears it, at the same size · kept with her look, there after a reload
                   · the strand again in one tap
   a look's own    a second look wears its own; switching looks switches it
   her words       white on every shape, as painted: the brightest ground under a letter still leaves 10:1 · her selection
-                  the same tint · square, glass and blush read pink where the strand reads violet
+                  the same tint · square, glass and blush read pink where the strand, fine and contour read violet
+  the quiet line  fine and contour, as painted: one violet along the edge (her desktop's own), a pixel wide, seen on the
+                  light it stands on and never a pink in it
   small windows   the search shows her words in the shape she chose, without a bubble
   another theme   upstream's own bubble, whatever she chose
 """
@@ -28,14 +30,17 @@ from page import B, call, model_knobs, rhythm, run, settings  # noqa: E402
 S = Suite('page · her entries, a shape for each')
 WHITE = 'rgb(255, 255, 255)'
 SELECT = 'rgba(255, 91, 247, 0.54)'
-SHAPES = ['strand', 'square', 'glass', 'blush']
+SHAPES = ['strand', 'fine', 'contour', 'square', 'glass', 'blush']
+VIOLET = ('strand', 'fine', 'contour')
+FINE = [74, 52, 92]  # --petal-fine, the line her desktop rules things with
 # what makes each one itself, as computed: its corners, the light it wears, how many gradients its line is made of
-FACTS = {'strand': ('0px 0px 18px', 'radial-gradient', 2), 'square': ('0px', 'linear-gradient(270deg', 2),
+FACTS = {'strand': ('0px 0px 18px', 'radial-gradient', 2), 'fine': ('0px 0px 18px', 'radial-gradient', 2),
+         'contour': ('12px 12px 18px', 'radial-gradient', 0), 'square': ('0px', 'linear-gradient(270deg', 2),
          'glass': ('12px', 'linear-gradient(', 1), 'blush': ('22px 22px 6px', 'linear-gradient(200deg', 0)}
 WORDS = ['yes', 'one low bench, yes. and I want it to feel like the garden kept a secret for me, somewhere between a lantern and a promise',
          'can you make `sunset.json` wake the lanterns?\n\n> a garden is a promise\n\n- the door first\n- then the water']
 READ = r"""(sel) => { const e = document.querySelector(sel); if (!e) return null; const c = getComputedStyle(e), a = getComputedStyle(e, '::after'), r = e.getBoundingClientRect();
-  return { ground: c.backgroundColor, image: c.backgroundImage, corners: c.borderRadius, shadow: c.boxShadow, lines: a.content === 'none' ? 0 : (a.backgroundImage.match(/linear-gradient/g) || []).length,
+  return { ground: c.backgroundColor, image: c.backgroundImage, corners: c.borderRadius, shadow: c.boxShadow, lines: a.content === 'none' ? 0 : (a.backgroundImage.match(/linear-gradient/g) || []).length, flat: a.content === 'none' ? null : a.backgroundColor,
     clicks: a.content === 'none' ? 'none' : a.pointerEvents, ink: getComputedStyle(e.querySelector('p') ?? e).color, size: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10],
     words: ((q) => q && [q.x, q.y, q.width, q.height])(e.querySelector('.markdown-prose')?.getBoundingClientRect()) }; }"""
 # the ground her words stand on, as painted (their own box, her letters hidden): its brightest pixel, and one near its strongest
@@ -105,6 +110,7 @@ def is_shape(k: dict, shape: str) -> None:
     assert k['corners'] == corners and k['image'].startswith(light) and k['lines'] == lines, f"{shape}: {k['corners']} · {k['image'][:40]} · {k['lines']} line(s)"
     assert k['ground'] == 'rgba(0, 0, 0, 0)' and k['clicks'] == 'none' and k['ink'] == WHITE, f'{shape}: no solid ground, no click taken, white words: {k}'
     assert (k['shadow'] != 'none') == (shape == 'blush'), f"{shape}: {k['shadow']}"
+    assert (k['flat'] == f'rgb({FINE[0]}, {FINE[1]}, {FINE[2]})') == (shape == 'contour'), f"{shape}: one flat line, all around, is contour's: {k['flat']}"
 
 
 async def none_chosen(p):
@@ -118,7 +124,7 @@ async def none_chosen(p):
             is_shape(await p.p.evaluate(READ, f'#message-{ids[i]} [data-petal-her]'), 'strand')
         await open_vibes(p)
         dial = await p.js(DIAL)
-        assert dial == [[s, s == 'strand'] for s in SHAPES], f'{name}: four chips, the one she has pressed: {dial}'
+        assert dial == [[s, s == 'strand'] for s in SHAPES], f'{name}: six chips, the one she has pressed: {dial}'
         out.append(name)
     settings(petalVibes=None)
     return ' · '.join(out) + ': the strand, its chip pressed, nothing chosen for her'
@@ -133,7 +139,7 @@ async def the_dial(p):
     tall = await p.js("[...document.querySelectorAll('[data-petal-entry-pick]')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })")
     assert all(w >= 90 and h >= (52 if p.device == 'phone' else 44) for w, h in tall), f'big targets: {tall}'
     seen = []
-    for shape in ('square', 'glass', 'blush', 'strand'):
+    for shape in ('fine', 'contour', 'square', 'glass', 'blush', 'strand'):
         await tap(p, f'[data-petal-entry-pick="{shape}"]')
         await p.until(f"({SAYS} ?? 'strand') === '{shape}'", 3, what=f'{shape}, worn at once')
         for i in (0, 2, 4):  # one word · a long one · code, a quote and a list
@@ -195,8 +201,8 @@ async def her_words(p):
         clear = contrast([255] * 3, g['brightest'])
         assert clear >= 10, f"{shape}: white on its brightest ground {g['brightest']}: {clear:.1f}:1"
         r, gg, b = g['strong']
-        if shape == 'strand':
-            assert b > r + 6, f'the strand’s own light is violet: {g}'
+        if shape in VIOLET:
+            assert b > r + 6, f'{shape}: the strand’s own light is violet: {g}'
         else:
             assert r >= b - 5 and r > gg + 18, f'{shape}: pink, not only purple: {g}'
             assert b >= r - 14, f'{shape}: and cold: it never turns to wine: {g}'
@@ -205,11 +211,45 @@ async def her_words(p):
     return 'white on ' + ' · '.join(out)
 
 
+# the line as painted: along the foot of her entry (its middle third) and down its right side, each device pixel read
+LINE = r"""async ([b64, box]) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const k = img.width / innerWidth;
+  const at = (x, y) => [...g.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3); const [x, y, w, h] = box.map((v) => v * k);
+  const foot = []; for (let d = -3 * k; d <= 3 * k; d++) foot.push(at(x + w * 0.62, y + h + d)); const side = []; for (let d = -3 * k; d <= 3 * k; d++) side.push(at(x + w + d, y + h * 0.55));
+  return { foot, side, k }; }"""
+
+
+async def the_quiet_line(p):
+    out = []
+    for shape in ('fine', 'contour'):
+        settings(petalVibes=kept(entry=shape))
+        cid, ids = planted()
+        await opened(p, cid, ids[-1])
+        await p.until(f"{SAYS} === '{shape}'", 10, what=shape)
+        sel = f'#message-{ids[2]} [data-petal-her]'
+        await p.js(f"document.querySelector('{sel}').scrollIntoView({{block: 'center'}})")
+        await p.p.wait_for_timeout(300)
+        box = await p.js(f"(() => {{ const r = document.querySelector('{sel}').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }})()")
+        got = await p.p.evaluate(LINE, [base64.b64encode(await p.p.screenshot(type='png')).decode(), box])
+        for where in ('foot', 'side'):
+            px = got[where]
+            line = max(px, key=sum)
+            assert all(abs(a - b) <= 6 for a, b in zip(line, FINE)), f'{shape}, its {where}: {line} is not her quiet violet {FINE}: {px}'
+            wide = sum(all(abs(a - b) <= 6 for a, b in zip(q, FINE)) for q in px)
+            assert wide <= round(got['k']) + 1, f'{shape}, its {where}: a pixel wide, no more ({wide} at {got["k"]}×)'
+            inside = px[0]
+            assert contrast(line, inside) >= 1.18, f'{shape}, its {where}: seen on the light it stands on: {line} over {inside}'
+        out.append(f'{shape} {max(got["foot"], key=sum)}')
+    settings(petalVibes=None)
+    return ' · '.join(out)
+
+
 async def small_windows(p):
     if p.device == 'phone':
         return "the search's preview is a computer's"
     out = []
-    for shape, corners in (('square', '0px'), ('glass', '10px'), ('blush', '16px 16px 4.8px')):
+    for shape, corners in (('fine', '0px 0px 14px'), ('contour', '10px 10px 14px'), ('square', '0px'), ('glass', '10px'), ('blush', '16px 16px 4.8px')):
         settings(petalVibes=kept(entry=shape))
         cid, ids = planted('the garden preview')
         await opened(p, cid, ids[-1])
@@ -219,7 +259,7 @@ async def small_windows(p):
         await p.p.wait_for_timeout(400)
         await p.p.keyboard.type('garden preview')
         k = await p.until("""(() => { const h = document.querySelector('.modal [id^=chat-preview-] [data-petal-her]'); if (!h) return null; const c = getComputedStyle(h);
-            return { ground: c.backgroundColor, corners: c.borderRadius, light: c.backgroundImage.startsWith('linear-gradient') }; })()""", 12, what='her words in the small window')
+            return { ground: c.backgroundColor, corners: c.borderRadius, light: /^(?:linear|radial)-gradient/.test(c.backgroundImage) }; })()""", 12, what='her words in the small window')
         assert k == {'ground': 'rgba(0, 0, 0, 0)', 'corners': corners, 'light': True}, f'{shape} there too: {k}'
         out.append(f'{shape} {corners}')
         await p.p.keyboard.press('Escape')
@@ -243,6 +283,7 @@ SCENARIOS = [
     ('💅🏻 the dial: one tap each, seen at once, kept', the_dial),
     ('💅🏻 a look has its own', a_looks_own),
     ('💅🏻 her words read white on every shape, pink where it says pink', her_words),
+    ('💅🏻 fine and contour: one quiet violet line', the_quiet_line),
     ('💅🏻 the small windows wear it too', small_windows),
 ]
 OTHER = [('💅🏻 another theme: none of it', another_theme)]

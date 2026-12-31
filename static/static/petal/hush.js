@@ -1,10 +1,26 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.32 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.33 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.28 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot, her thumb answered live, her voice's pace, the
    size her dials were fitted at, and her dials honoured as she set them; the server's startup check reads this
    line and names an older block)
+
+   v0.33 · her thumb's whisper is kept until she can see it (A-DIARY, lily dec 31: thumbs pressed while Petal spoke
+          aloud and she was typing brought nothing):
+          · her words in the field, or her voice reading to her: the whisper waits instead of letting go, and is asked
+            live the moment the field is empty and her voice has finished plus her offset · a message she sends no longer
+            lets it go: the field is empty then, so it comes while Petal writes · she begins to write before its first
+            letter: it waits again (a line she already saw begin is hers, as before)
+          · it waits as long as her queue stays fresh (hush.json queue_fresh_minutes, from her tap; the time her voice
+            reads never counts), then lets go and the loop goes on · a newer thumb, her thumb taken back or another chat
+            lets it go, as before
+          · a race, gone: her thumb and her reply's whisper both waiting for her voice woke in the same instant, and
+            whichever had begun to wait last took the field, so a thumb pressed early in a reading lost its whisper.
+            her thumb comes first whatever the order; the reply's whisper is asked if hers brings no line
+          · petalHush.status() says why it waits: "waiting: field not empty · her voice speaking"
+          · the field is watched only while a whisper waits for it (it says when it empties, a message leaving included):
+            nothing polls
 
    v0.32 · her quote's emoji, whole (A-SKIN): a bare ❤ (and every emoji of the basic plane, ☀ ☁ ✂ …) and a
           subdivision flag keep their own colours in her quote, as in her replies' (petal-quote.ts, the same rule)
@@ -1901,6 +1917,7 @@
 	   right then (begin answering before that and nothing is asked at all). opening a chat she already
 	   finished asks live at once */
 	const askReply = async (chatId, messageId, why) => {
+		quietDrop('reply'); // v0.33 · one of the exchange before, still waiting for her voice, is over (it woke for nothing)
 		if (!replyLive) return;
 		replyCtrl?.abort(); // one reply ask at a time — the newest message wins
 		const ctrl = new AbortController();
@@ -1963,6 +1980,28 @@
 	   what it said before (the rest line, a reply line of the pool) */
 	const streamReply = async (chatId, messageId, why, ctrl = null) => {
 		if (!replyLive || chatIdOf() !== chatId) return;
+		if (tw && tw.chatId === chatId && !tw.timer) {
+			// v0.33 · her thumb comes first: its whisper is being written, or kept for this field (her voice's end wakes both
+			// in the same instant, and this one took the field from it) · kept as what her thumb paused: asked if hers brings
+			// no line · one that waits for Petal to come back (its timer), or waited too long, holds nothing up
+			if (!tw.ctrl && thumbStale(tw)) thumbStop('it waited longer than her queue stays fresh');
+			else {
+				if (ctrl && ctrl === replyCtrl) {
+					replyCtrl = null;
+					replyFor = null;
+				}
+				tw.paused = { writing: { messageId: messageId ?? null }, read: null, linger: null };
+				if (tw.field) fieldMoved(); // her field may have emptied unseen
+				return note('the reply whisper gives way to her thumb');
+			}
+		} else if (!tw && flowing?.hers) {
+			// v0.33 · her thumb's whisper is whole and still typing itself in: she reads it, then this one comes
+			if (ctrl && ctrl === replyCtrl) {
+				replyCtrl = null;
+				replyFor = null;
+			}
+			return readStart(chatId, null, speakMs(flowing.target), null, messageId);
+		}
 		if (!quietNow()) {
 			// v0.31 · her voice is reading to her (her reply aloud, most often): her whisper waits until it has finished
 			// plus her offset · the ask stays hers until then (a newer message lets it go)
@@ -2079,12 +2118,13 @@
 	const onSend = (chatId, messageId) => {
 		note('send seen', { chat: short(chatId) });
 		clearTimeout(openTimer);
-		thumbStop('you sent a message');
+		const hers = thumbCarry(chatId); // v0.33 · her thumb's whisper is kept through her send (true: it's being written right now)
 		lingerStop('you sent a message');
 		readStop('you sent a message');
 		anchor = { at: Date.now(), kind: 'send' }; // until she's done and hush hears when
 		quietDrop('enter');
-		if (replyNow().length && quietNow()) paint(pick(replyLines, shown.line), 'reply pool (while she writes)', 'reply', 0, Date.now(), { why: 'a line of your reply pool while she writes her reply' });
+		if (hers) note('her thumb whisper goes on while she writes');
+		else if (replyNow().length && quietNow()) paint(pick(replyLines, shown.line), 'reply pool (while she writes)', 'reply', 0, Date.now(), { why: 'a line of your reply pool while she writes her reply' });
 		else paint(restLine, 'rest (while she writes)', 'rest', 0, Date.now(), { why: 'the rest line while she writes her reply' });
 		askReply(chatId, messageId, 'after your message');
 	};
@@ -2417,6 +2457,9 @@
 				if (f.text) {
 					whole(f.text);
 					glassDraw({ text: f.text, marks: f.marks, quote: f.quote, done: true }); // v0.20 · her look kept (it rests unseen while you write)
+				} else if (f.hers) {
+					held = null; // nothing glowed: nothing is answered
+					return f.hers(); // v0.33 · not a letter of her thumb's whisper had shown: it's kept
 				}
 				note('you began over her live line', { chars: f.text.length });
 			}
@@ -2799,6 +2842,11 @@
 				const left = quietLeftMs(); // v0.31 · never mid listening
 				return `${voiceHoldMs() > 0 ? 'reading to you' : 'quiet'}${left === Infinity ? '' : left > 0 ? ` · a line may come in ${Math.round(left / 1000)}s` : ''}${voiceWaits.size ? ' · waiting: ' + [...voiceWaits.keys()].join(', ') : ''}`;
 			})(),
+			'her thumb': !tw // v0.33 · its whisper, on its way or kept
+				? 'nothing on its way'
+				: tw.ctrl
+					? 'Petal is writing her whisper'
+					: `kept ${Math.round((Date.now() - tw.at) / 1000)}s${waitsNow().length ? ' · ' + waitsNow().join(' · ') : ''}${tw.kept ? ` · lets go past ${Math.round((freshMs / 60000) * 10) / 10} min (the time her voice reads never counts)` : ''}`,
 			'open queue': `${freshQueue().length}/${cap}`,
 			'reply waiting': replyFor ? `for chat ${short(replyFor.chatId)}` : 'no',
 			presence: `${Math.round(confidence() * 100)}% · ${presenceWord(confidence())} · stirred ${Math.round((Date.now() - lastStir) / 1000)}s ago · ${phone ? 'phone' : 'computer'} · waits below ${Math.round(presenceNeed() * 100)}%`,
@@ -2850,6 +2898,8 @@
 		if (!f['html.petal'])
 			return `skin off — <html> has no "petal" class (theme is "${f.theme}"). pick Petal in Settings → General → Theme`;
 		if (!f['chat field']) return 'no chat field on this page — open a chat';
+		const waits = waitsNow(); // v0.33 · a whisper is kept, and why
+		if (waits.length) return `waiting: ${waits.join(' · ')}`;
 		if (!f['field empty']) return 'the field has text in it — the whisper only shows when it is empty';
 		if (!f['skin css loaded'])
 			return 'skin stylesheets not loaded — custom.css → petal/theme.css did not arrive (hard-refresh, or check /static/custom.css)';
@@ -2907,6 +2957,7 @@
 		clearTimeout(openTimer);
 		readStop('a reflex line');
 		lingerStop('a reflex line');
+		if (tw?.ctrl) thumbStop('a reflex line'); // v0.33 · said here: a whisper let go before its first letter waits, else
 		const interrupted = !!flowing; // a live line she was still writing gives way (v0.16)
 		paint(line, from, kind === 'thanks' ? 'thanks' : 'reflex', 0, Date.now(), { why: 'her thank-you, written ahead of time' });
 		if (!fitsOneRow(line)) root.dataset.pHushTall = '2';
@@ -2919,12 +2970,15 @@
 	   line. whatever hush was showing or writing gives way. nothing is written ahead of time: while her model is away
 	   the field keeps what it showed and hush asks again when the server says, never a canned line. a new thumb (or her
 	   note's save) lets the one in flight go. v0.25 · it holds like any whisper (the linger's quiet), then the loop
-	   goes on; a thumb that brings no line gives the loop back where it was */
-	let tw = null; // { chatId, messageId, model, note, ctrl, timer, tries, due, paused }
+	   goes on; a thumb that brings no line gives the loop back where it was. v0.33 · her words in the field, or her voice
+	   reading to her: it's kept, and asked live once both let it (thumbKeep) */
+	let tw = null; // { chatId, messageId, model, note, at, ctrl, timer, tries, due, paused, field, voice, kept, settle }
 	const thumbStop = (why) => {
 		quietDrop('thumb');
+		fieldUnwatch();
 		if (!tw) return;
 		clearTimeout(tw.timer);
+		clearTimeout(tw.settle);
 		const ctrl = tw.ctrl;
 		tw = null;
 		ctrl?.abort();
@@ -2941,14 +2995,90 @@
 					};
 					document.addEventListener('visibilitychange', back);
 				});
-	/* can the field show her line right now? (her 🌸 skin draws the dial, a chat field, nothing written in it) */
+	/* can this page show her line at all? (her 🌸 skin draws the dial, a chat field) · words in the field only make it
+	   wait (v0.33) */
 	const canWhisper = () => {
 		const root = document.documentElement;
 		if (!root.classList.contains('petal') || getComputedStyle(root).getPropertyValue('--abyss').trim() === '')
 			return 'no Petal skin';
 		if (!field()) return 'no chat field';
-		if (!fieldIsEmpty()) return 'words already in the field';
 		return null;
+	};
+	/* ── v0.33 · her whisper kept until she can see it (A-DIARY) ─────
+	   while it waits for her field, the field itself says when it empties: her last letter erased, or her message leaving
+	   (the app clears the field then, and no input event says so) · watched only while it waits, nothing polls */
+	const SETTLE_MS = 600; // the field stays empty this long before her whisper is asked (erased to begin again)
+	let watched = null; // { el, mo }
+	const fieldUnwatch = () => {
+		watched?.mo.disconnect();
+		watched = null;
+	};
+	const fieldWatch = () => {
+		const el = field();
+		if (watched && watched.el === el) return;
+		fieldUnwatch();
+		if (!el) return;
+		const mo = new MutationObserver(fieldMoved);
+		mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+		watched = { el, mo };
+	};
+	const fieldMoved = () => {
+		const t = tw;
+		if (!t?.field) return fieldUnwatch();
+		fieldWatch(); // her field made anew is watched in its turn
+		clearTimeout(t.settle);
+		t.settle = fieldIsEmpty() ? setTimeout(() => void thumbAsk(t), SETTLE_MS) : 0;
+	};
+	document.addEventListener('input', (e) => void (tw?.field && fieldOf(e.target) && fieldMoved()), true);
+	/* her whisper can't show yet: it stays hers, and looks again when what holds it lets go · typing: her words are in the
+	   field · reading: her voice reads to her (retryMs: somewhere this page can't hear, the server's word) */
+	const thumbKeep = (t, typing, reading, retryMs = 0) => {
+		const news = typing !== t.field || reading !== t.voice;
+		if (typing) t.kept = true; // from here it lets go once it's older than her queue stays fresh
+		t.field = typing;
+		t.voice = reading;
+		if (typing) fieldWatch();
+		else fieldUnwatch();
+		if (reading)
+			afterQuiet(
+				'thumb',
+				() => {
+					if (tw !== t) return;
+					t.voice = false;
+					void thumbAsk(t);
+				},
+				retryMs
+			);
+		else quietDrop('thumb');
+		if (news) note('thumb whisper waits', { for: [typing && 'field not empty', reading && 'her voice speaking'].filter(Boolean).join(' · ') });
+	};
+	/* what holds a whisper right now, in words (petalHush.status()) · nothing when none waits */
+	const waitsNow = () => {
+		const hers = tw && !tw.ctrl;
+		if (!hers && !voiceWaits.size) return [];
+		const out = [];
+		if (field() && !fieldIsEmpty()) out.push('field not empty');
+		if (voiceWaits.size || !quietNow()) out.push('her voice speaking');
+		if (hers && tw.timer) out.push('Petal is away');
+		return out;
+	};
+	/* it waited longer than her queue stays fresh (hush.json queue_fresh_minutes): from her tap, or from her voice's end
+	   when it read since (the time she listens never counts) */
+	const thumbStale = (t) => t.kept && Date.now() - Math.max(t.at, voiceEndedAt) >= freshMs;
+	/* her message leaves: the whisper stays on its way (the field is empty now, so it can come while Petal writes), and
+	   what the loop was doing before the message is over, so nothing of it is handed back · true while it's being written
+	   right now, or still typing itself in: the field is its own, and goes to the rest line if it brings none */
+	const thumbCarry = (chatId) => {
+		if (tw && tw.chatId !== chatId) thumbStop('you sent a message');
+		const t = tw;
+		const hers = !!flowing?.hers && chatIdOf() === chatId;
+		if (t) {
+			t.kept = true;
+			t.paused = hers ? { writing: null, read: null, linger: null } : null;
+			if (hers && t.before) Object.assign(t.before, { line: restLine, from: 'rest (while she writes)', mode: 'rest', at: Date.now(), lingered: 0, quote: false, marks: [] });
+			if (t.field) fieldMoved();
+		}
+		return hers;
 	};
 	/* v0.25 · what the loop is doing in this chat right now (what a thumb that brings no line gives back): a reply
 	   whisper being written, the reading wait and the time it has left, the linger's quiet and how many it wrote */
@@ -2978,7 +3108,10 @@
 	};
 	const thumbAsk = async (t) => {
 		if (tw !== t) return;
+		clearTimeout(t.timer);
 		t.timer = 0;
+		clearTimeout(t.settle);
+		t.settle = 0;
 		if (document.visibilityState !== 'visible') {
 			t.due = true; // hidden: asked again once she's back
 			return note('thumb whisper waits for you to come back');
@@ -2987,16 +3120,24 @@
 		const why = canWhisper();
 		if (why) return thumbStop(why);
 		if (chatIdOf() !== t.chatId) return thumbStop('left the chat');
-		if (!quietNow()) {
-			// v0.31 · her voice is reading to her: her thumb's whisper waits until it has finished plus her offset (the
-			// field keeps what it shows meanwhile)
-			t.voice = true;
-			afterQuiet('thumb', () => {
-				if (tw !== t) return;
-				t.voice = false;
-				void thumbAsk(t);
-			});
-			return note('thumb whisper waits: she is listening');
+		// v0.31 · her voice reading to her: it waits until it has finished plus her offset · v0.33 · her words in the field:
+		// it waits until the field is empty (the field keeps what it shows meanwhile)
+		const typing = !fieldIsEmpty();
+		const reading = !quietNow();
+		if (typing || reading) return thumbKeep(t, typing, reading);
+		fieldUnwatch();
+		t.field = false;
+		if (thumbStale(t)) {
+			const was = t.paused;
+			thumbStop('it waited longer than her queue stays fresh');
+			return handBack(t.chatId, was);
+		}
+		if (voiceWaits.has('reply') && replyFor?.chatId === t.chatId) {
+			// v0.33 · a reply whisper due, waiting for her voice too: it gives way, and is asked if hers brings no line
+			t.paused = { writing: { messageId: replyFor.messageId ?? null }, read: null, linger: null };
+			quietDrop('reply');
+			replyCtrl = null;
+			replyFor = null;
 		}
 		t.paused ??= loopOf(t.chatId); // v0.25 · kept from her first ask (an ask again after Petal was away finds it paused)
 		// whatever hush was showing or writing gives way: her thumb's whisper takes the field (a reply whisper being
@@ -3009,6 +3150,18 @@
 		const ctrl = new AbortController();
 		t.ctrl = ctrl;
 		const f = flowStart('thumb (petal, as she writes it)', 'thumb', 0, ctrl);
+		/* v0.33 · whose line this is (a message leaving meanwhile leaves it the field), and what happens when she begins to
+		   write before its first letter: she never saw it, so it waits for the field again, which goes back to what it said
+		   under her words */
+		f.hers = () => {
+			if (tw && tw !== t) return; // a newer thumb has the field
+			tw = t; // whole at the server already: it's hers again until she sees it
+			t.ctrl = null;
+			if (!flowing && !shown.line && chatIdOf() === t.chatId) restoreBefore(before, 'you began writing before her thumb whisper: the field kept what it said');
+			lingerStop('her thumb whisper waits for the field'); // a line already whole had armed its quiet
+			thumbKeep(t, true, !quietNow());
+			fieldMoved(); // a key that wrote nothing: the field is still empty, and it looks again
+		};
 		t.flow = f; // v0.28 · her thumb taken back finds the line it was writing and what the field said before
 		t.before = before;
 		f.onYield = () => {
@@ -3018,12 +3171,7 @@
 			if (tw && tw !== t) return; // a newer thumb has the field
 			tw = t; // a line already whole had let her thumb go: it's hers again until it's written
 			t.ctrl = null;
-			t.voice = true;
-			afterQuiet('thumb', () => {
-				if (tw !== t) return;
-				t.voice = false;
-				void thumbAsk(t);
-			});
+			thumbKeep(t, false, true);
 		};
 		const res = await askLive(
 			t.note ? 'her note' : 'her thumb',
@@ -3040,15 +3188,20 @@
 		if (f.yielded) return; // v0.31 · her voice began: her thumb's whisper is asked again once it has finished
 		if (tw !== t) return; // a newer thumb or her note took the field
 		if (res.aborted) {
-			tw = null; // her own words took the field: the whisper lets go (it was hers to answer, not to wait on)
-			return;
+			if (t.ctrl !== ctrl) return; // v0.33 · kept already: she began to write before its first letter
+			if (f.text) return void (tw = null); // her own words took the field over a line she saw begin: hers to answer
+			return f.hers(); // another line took the field before its first letter: it waits its turn
 		}
 		t.ctrl = null;
 		const { ok, status, data } = res;
 		const line = data?.whisper;
 		if (line) {
 			await shownAgain(); // hidden: her line lands once she's back (nothing moves while she's away)
-			if (tw !== t || flowing !== f) return;
+			if (tw !== t) return;
+			if (flowing !== f) {
+				if (!f.yielded) tw = null; // the field went to another line meanwhile: never left standing (v0.33: it would hold the others up)
+				return;
+			}
 			tw = null;
 			misses = 0;
 			// v0.25 · it holds like any whisper, then the loop goes on: the linger's quiet from here, as after a reply
@@ -3063,13 +3216,7 @@
 		if (data?.listening) {
 			// v0.31 · her voice reads to her where this page can't hear it (the server knows): nothing was asked, the
 			// field kept what it said, and her thumb's whisper is asked again once it has finished
-			t.voice = true;
-			afterQuiet('thumb', () => {
-				if (tw !== t) return;
-				t.voice = false;
-				void thumbAsk(t);
-			}, retryOf(data));
-			return note('thumb whisper waits: her voice is reading to her');
+			return thumbKeep(t, false, true, retryOf(data));
 		}
 		if (data?.away || status === 0) {
 			// her model away, the rig out of reach, or she's being tucked in: she waits and comes later, never a line of ours
@@ -3096,10 +3243,15 @@
 			messageId,
 			model: typeof model === 'string' && model ? model : null,
 			note: typeof words === 'string' ? words.trim().slice(0, 2000) : '',
+			at: Date.now(), // v0.33 · her tap: what its freshness counts from
 			ctrl: null,
 			timer: 0,
 			tries: 0,
 			due: false,
+			field: false, // v0.33 · waiting for her field to empty
+			voice: false, // waiting for her voice to finish
+			kept: false, // it has waited for her field, or through a message she sent
+			settle: 0,
 			paused: was && was.chatId === chatId ? (was.paused ?? null) : null // v0.25 · the loop the first one paused
 		};
 		void thumbAsk(tw);
@@ -3130,13 +3282,20 @@
 		/** her thank-you (A27), whole at once over whatever was showing or streaming (A47) · true when the field shows it */
 		reflex,
 		/** v0.23 · HUSH-THUMB · her thumb (and her note's save) answered live: Petal writes a whisper right then, streamed
-		 *  into the field · {chatId, messageId, model?, note?} · true when it began (the field can show it) */
+		 *  into the field · {chatId, messageId, model?, note?} · true when it began, or is kept until the field can show it
+		 *  (v0.33: her words in it, her voice reading to her) · false on a page that never can (no 🌸 skin, no chat field) */
 		thumb,
 		/** v0.28 · her thumb taken back: {chatId, messageId} · the whisper still on its way for it lets go · true when one did */
 		unthumb,
-		/** what the thumb whisper is doing: waiting for her model, asking, or nothing · numbers only */
+		/** what the thumb whisper is doing: waiting for her model, asking, or nothing · v0.33: waiting for her field to empty
+		 *  (typing), the seconds since her tap · numbers only */
 		thumbNow: () =>
-			tw ? { asking: !!tw.ctrl, waiting: !!tw.timer, due: !!tw.due, tries: tw.tries, note: !!tw.note, listening: !!tw.voice } : null,
+			tw
+				? {
+						asking: !!tw.ctrl, waiting: !!tw.timer, due: !!tw.due, tries: tw.tries, note: !!tw.note,
+						listening: !!tw.voice, typing: !!tw.field, kept: !!tw.kept, age_s: Math.round((Date.now() - tw.at) / 1000)
+					}
+				: null,
 		/** v0.25 · what comes after the line she sees, numbers only: the linger's quiet (lingers written, seconds needed,
 		 *  seconds of her presence counted so far, asking her now), the reading wait (seconds needed, read so far), a
 		 *  reply ask on its way */

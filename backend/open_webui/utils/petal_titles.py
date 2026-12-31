@@ -92,7 +92,7 @@ _CONVERSATION = re.compile(r'\{\{\s*conversation\s*\}\}')
 _LIVE_SLOTS = re.compile(r'[ \t]?\{\{\s*(?:states|readout|slot:[^{}]*|petal_[a-z0-9_]+)\s*\}\}')
 _STRIP = re.compile(r'<details\b[^<>]*>(?:(?!<details\b).)*?<\/details>|!\[[^\[\]]*\]\([^()]*\)', re.S | re.I)
 _VOICE_TAG = re.compile(r'</?voice\b[^>]*>', re.I)
-_LABEL = re.compile(r'^(?:(?:chat|new|a)\s+)?(?:title|name)\s*[:：–—-]\s*', re.I)
+_LABEL = re.compile(r'^(?:(?:chat|new|a)\s+)?(?:title|name)\s*(?:[:：–—]|-(?!\w))\s*', re.I)  # ("Name-calling" is a title)
 _INTRO = re.compile('^' + H.intro('titles?|names?').pattern, re.I)  # 🤫 A-SKIN-b · "Here's a title for this chat: …"
 _MARK = re.compile(r'^(?:#{1,6}\s+|>\s*|[-*•]\s+)')
 
@@ -514,19 +514,27 @@ def _title_line(raw: str, done: bool = True) -> tuple[str, list, bool, str | Non
     """one line of her answer, read as a title: (title, marks, quote, kind) · without its markdown mark, a 'title:' label
     (or an intro that names it: "Here's a title for this chat: …"), its wrapping quotes; emoji in porcelain tone ·
     🤫 A-SKIN-b · kind None: it counts, by hush's own eyes (read_line), a title from two characters on (花火) · a lone
-    "Whisper" or "Line" is a name here: only a colon makes it a label"""
+    "Whisper" or "Line" is a name here: only a colon makes it a label · 🍄 A-DIARY · a label in her marks or her quotes
+    ("**Title:** The garden", "**Title: The garden**") leaves too, and its marks with it"""
     from open_webui.utils import petal_thanks as T
 
     line = _LABEL.sub('', _MARK.sub('', raw).strip()).strip()
     line = _INTRO.sub('', line, count=1).strip()
-    title = line
-    for _ in range(2):  # **"…"** comes off in two steps
-        title = T._unquote(title).strip()
+
+    def bare(text: str) -> str:
+        for _ in range(2):  # **"…"** comes off in two steps
+            text = T._unquote(text).strip()
+        return text
+
+    title = bare(line)
+    plain = H.markdown(title)[0].strip()
+    named = _LABEL.match(plain) or _INTRO.match(plain)
+    if named:
+        line = plain[named.end():].strip()
+        title = bare(line)
     title = re.sub(r'\s+', ' ', title).strip()
     if not line:
-        kind = H.read_line(raw)[3] or 'label'  # a mark or a label, and nothing after it
-    elif _LABEL.sub('', title) == '':
-        kind = 'label'  # **Title:**
+        kind = H.read_line(raw)[3] or 'label'  # a mark or a label ("**Title:**"), and nothing after it
     else:
         kind = H.read_line(line, least=2)[3]
         if kind == 'label' and not title.endswith(':'):

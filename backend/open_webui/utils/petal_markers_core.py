@@ -6,7 +6,8 @@ the router (routers/petal_markers.py) is a thin door over this file.
 
 home: $PETAL_APP_DATA/trip-markers/   (default ~/Gardens/Documents/Petal-App-Data)
     markers.jsonl     the truth · append-only · a change is a new line pointing at the old one
-    substances.json   lily's own table · written once on first run, never overwritten
+    substances.json   lily's own table · written once on first run, never overwritten (the page may add a strain to it, or
+                      change one she opened, at her tap: only that strain's letters move, utils/petal_strains.py)
     settings.json     knobs (integration_from …) · written once on first run, never overwritten
 
 W-MICRO · two shapes her table may hold (hers to fill, never planted, never rewritten):

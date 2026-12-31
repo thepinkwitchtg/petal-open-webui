@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · woven  ·  v0.2 (A-SKIN dec 30 · A-SKIN-b dec 30)
+   🌸 petal · woven  ·  v0.3 (A-SKIN dec 30 · A-SKIN-b dec 30 · A-DIARY dec 31)
 
    "You're not texting. You're woven."
 
@@ -17,10 +17,13 @@
           gain three shapes to choose from in her look (vibes),
           none of them worn until she taps it. the open chat in
           the list is a dark tile, like an open tab.
+   v0.3 · A-DIARY, two quiet ones beside them, fine and contour:
+          the gradient was a little much for a long talk, so the
+          same edge in one violet, the line her desktop wears.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── 1 · her words ──────────────────────────────────────────
-   [data-petal-her] (UserMessage.svelte). four shapes, one worn
+   [data-petal-her] (UserMessage.svelte). six shapes, one worn
    at a time: her look says which on <html data-petal-entry>
    (vibes), and says nothing for the strand, the one she has.
    the vibes room draws its little samples with the same rules
@@ -34,6 +37,15 @@ html.petal :is([data-petal-her], [data-petal-entry-sample]) {
 	/* what glass and blush stand on: her dark, let through a little. without it the room's violet light came up under
 	   them and turned their pink purple */
 	--her-dark: linear-gradient(oklch(from var(--obsidian) l c h / 0.72) 0 0);
+	/* the strand's own light, a little over half of it: what fine and contour keep, so their quiet line can be seen on it */
+	--her-soft: radial-gradient(
+		ellipse 97% 128% at 100% 100%,
+		oklch(from var(--iris) l c calc(h - 2) / 0.16),
+		oklch(from var(--iris) l c calc(h - 2) / 0.115) 30%,
+		oklch(from var(--iris) l c calc(h - 2) / 0.05) 62%,
+		oklch(from var(--iris) l c calc(h - 2) / 0.012) 86%,
+		transparent 100%
+	);
 	position: relative;
 	padding: 0.5rem 1.125rem 0.5rem 1rem;
 	border-radius: 0 0 var(--her-turn) 0;
@@ -65,6 +77,28 @@ html.petal :is([data-petal-her], [data-petal-entry-sample])::after {
 	mask:
 		linear-gradient(#000 0 0) content-box exclude,
 		linear-gradient(#000 0 0);
+}
+
+/* fine · the strand's own edge in one quiet violet, a pixel all along: the line her desktop rules things with
+   (--petal-fine), gone before the top and before Petal's side as the strand is (lily, dec 31: "a line like this one") */
+html.petal :is(html[data-petal-entry='fine'] [data-petal-her], [data-petal-entry-sample='fine']) {
+	background-image: var(--her-soft);
+}
+html.petal :is(html[data-petal-entry='fine'] [data-petal-her], [data-petal-entry-sample='fine'])::after {
+	padding: 0 1px 1px 0;
+	background:
+		linear-gradient(180deg, transparent, var(--petal-fine) min(1.1rem, 45%)) 100% 0 / calc(var(--her-turn) + 1px) 100% no-repeat,
+		linear-gradient(270deg, var(--petal-fine) 62%, transparent) 0 100% / calc(100% - var(--her-turn)) 1px no-repeat;
+}
+
+/* contour · the same quiet line all the way around her words, its corners soft and the strand's bend where it was */
+html.petal :is(html[data-petal-entry='contour'] [data-petal-her], [data-petal-entry-sample='contour']) {
+	border-radius: 0.75rem 0.75rem var(--her-turn) 0.75rem;
+	background-image: var(--her-soft);
+}
+html.petal :is(html[data-petal-entry='contour'] [data-petal-her], [data-petal-entry-sample='contour'])::after {
+	padding: 1px;
+	background: var(--petal-fine);
 }
 
 /* square · a squared line and its foot, the light laid across her whole entry, strongest at the line and gone at Petal's
@@ -138,6 +172,9 @@ html.petal [id^='chat-preview-'] [data-petal-her] {
 	--her-turn: 0.875rem;
 	--app-base-800: transparent;
 	--radius-2xl: 0 0 var(--her-turn) 0;
+}
+html.petal[data-petal-entry='contour'] [id^='chat-preview-'] [data-petal-her] {
+	--radius-2xl: 0.625rem 0.625rem var(--her-turn) 0.625rem;
 }
 html.petal[data-petal-entry='square'] [id^='chat-preview-'] [data-petal-her] {
 	--radius-2xl: 0;
