@@ -1,7 +1,7 @@
 """🧪 py · the words layer: hush's live line (A48 · A52 · A53), hush's facts (A44), thanks lines (A40), her titles
 (A46), the lounge's clock, quiet hours, cards and trims (A43)"""
 
-import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -131,6 +131,43 @@ S.eq('titles · thinking never titles', TI.clean_title('<think>x</think>Soft Tit
 S.eq('titles · empty says so', TI.clean_title('  ')[1], 'empty answer')
 S.true('titles · cut at a word past the hard length', TI.T.visible_len(TI.clean_title('word ' * 60)[0]) <= TI.HARD_CHARS if hasattr(TI, 'T') else
        len(TI.clean_title('word ' * 60)[0]) <= TI.HARD_CHARS)
+# A-SKIN-b · a first line that looks empty, passed over as a whisper's is (one walker: petal_hush_stream.her_line)
+for first in ('---', '***', '**', '> ', '> ""', '""', '#', '-', '1.', '```', '🌸', '🌸✨', '<br>', 'Title:', '**Title:**', 'Whisper:', "Here's a title:",
+              'Here is a title for this conversation:', '…'):
+    S.eq(f'titles · {first!r} first, then her title', TI.clean_title(first + '\n\nA Pink Garden\nmore'), ('A Pink Garden', None))
+S.eq('titles · four passed over at most, as a whisper', [TI.clean_title('---\n**\n>\n🌸\n' + more)[0] for more in ('A Pink Garden', '""\nA Pink Garden')],
+     ['A Pink Garden', None])
+S.eq('titles · nothing but those: no title', [TI.clean_title(t)[1] for t in ('---', '**\n>\n', '""', 'Title:', 'a')],
+     ['no words', 'no words', 'no words', 'no words', 'too short'])
+S.eq('titles · two letters, two emojis, a name that is a label elsewhere: titles',
+     [TI.clean_title(t)[0] for t in ('花火', 'Us', '🌸✨', 'Whisper', 'Line', 'Line: a short history of gates', 'Here, at 11:11, the garden opens', '— the gate', '1. The Gate')],
+     ['花火', 'Us', '🌸✨', 'Whisper', 'Line', 'Line: a short history of gates', 'Here, at 11:11, the garden opens', '— the gate', '1. The Gate'])
+
+
+def _titles_as_before():
+    """an ordinary first line gives the very title it gave (the old rule, kept here as the judge)"""
+    import random
+    from open_webui.utils import petal_hush_stream as H
+    r = random.Random(1111)
+    words = ['A', 'Pink', 'Garden', '**Soft**', '*light*', '"gates"', '🌸', '👍🏽', '💗', '11:11', 'of', 'the', '—', '~', '花火', '(two)', 'name', 'Title', 'my_var', '`code`', '#3', 'Line:']
+    leads = ['', '', '', '# ', '> ', '- ', 'Title: ', 'chat title — ', '"', '**']
+    n = 0
+    for _ in range(3000):
+        row = r.choice(leads) + ' '.join(r.choice(words) for _ in range(r.randint(1, 16)))
+        row += {'"': '"', '**': '**'}.get(row[:1] if row[:1] == '"' else row[:2], '')
+        line = TI._LABEL.sub('', TI._MARK.sub('', row.strip()).strip()).strip()
+        for _ in range(2):
+            line = T._unquote(line).strip()
+        line = T.porcelain(re.sub(r'\s+', ' ', line).strip()).strip()
+        if len(line) < 3 or not H.has_words(line) or TI._title_line(row)[3] is not None:
+            continue
+        got = TI.clean_title(row + '\nand more')[0]
+        assert got and (got == line or (T.visible_len(line) > TI.HARD_CHARS and line.startswith(got))), f'{row!r}: {got!r} was {line!r}'
+        n += 1
+    assert n > 2500, n
+
+
+S.check('titles · an ordinary first line gives the very title it gave before', _titles_as_before)
 S.true('titles · placeholder: New Chat and her first words stand in', TI.placeholder('New Chat', '') and TI.placeholder('hello there my love', 'hello there my love and more'))
 S.true('titles · a real title is not a placeholder', not TI.placeholder('A Pink Garden', 'hello there'))
 path = [{'role': 'user', 'content': 'hi', 'timestamp': 1000}, {'role': 'assistant', 'content': 'a', 'timestamp': 1010},

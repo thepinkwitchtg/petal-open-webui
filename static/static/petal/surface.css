@@ -144,6 +144,13 @@ html.petal {
 		color-mix(in oklab, var(--room-rose) 10%, transparent) 77%,
 		transparent 100%
 	);
+	/* what deepens the list of her chats toward its foot */
+	--room-list: linear-gradient(
+		180deg,
+		transparent 13rem,
+		color-mix(in oklab, var(--abyss) 40%, transparent) 26rem,
+		color-mix(in oklab, var(--abyss) 78%, transparent) 42rem
+	);
 }
 html.petal :is([data-petal-room], .petal-room) {
 	background-color: var(--obsidian);
@@ -177,12 +184,7 @@ html.petal :is([data-petal-room], .petal-room) {
 		background-color: transparent;
 	}
 	html.petal :is(#sidebar[data-state], #settings-tabs-container) {
-		background-image: linear-gradient(
-			180deg,
-			transparent 13rem,
-			color-mix(in oklab, var(--abyss) 40%, transparent) 26rem,
-			color-mix(in oklab, var(--abyss) 78%, transparent) 42rem
-		);
+		background-image: var(--room-list);
 	}
 }
 @media not all and (min-width: 48rem) {
@@ -193,17 +195,174 @@ html.petal :is([data-petal-room], .petal-room) {
 	}
 }
 
-/* a page without its tab strip (her phone, a window with tabs off) lets the chat run on under its header: the words fade
-   into the seam there, whole at the very edge, so the top stays one flat colour and the title stays easy to read */
+/* ── where words leave the screen (v0.6 · A-SKIN-b) ─────────
+   nothing is cut at an edge: what goes out of sight dissolves
+   into the room, at the top and the foot of a conversation and
+   of the list of her chats, on her computer and her phone.
+   each is one still sheet of the room's own ground laid over
+   the words, painted where the room itself paints it (the seam
+   and the lights are fixed to the window), so no band is ever
+   seen: only the words thin out, by an eased ramp. it stands
+   outside what scrolls, takes no click, and is drawn once.
+   ──────────────────────────────────────────────────────────── */
+html.petal {
+	--dusk: #000 0, rgb(0 0 0 / 0.985) 10%, rgb(0 0 0 / 0.9) 24%, rgb(0 0 0 / 0.7) 42%, rgb(0 0 0 / 0.42) 60%, rgb(0 0 0 / 0.18) 77%,
+		rgb(0 0 0 / 0.05) 91%, transparent 100%;
+	--dusk-top: 3.5rem;
+	--dusk-foot: 5rem;
+}
+/* the sheet has no offset of its own along the page, so it stands where the flow puts it: at the top of the pane, and at
+   the bar's top edge (3 px under it: letters end between two pixels, and none may show in the crack) */
+html.petal #chat-pane:has(> :is([id='messages-container'], [id^='note-messages-']):not(.hidden))::before,
+html.petal #chat-pane > :is([id='messages-container'], [id^='note-messages-']):not(.hidden) + div:not(.absolute)::before {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	pointer-events: none;
+	background: var(--room-seam), var(--room-glow-iris), var(--room-glow-rose), var(--obsidian);
+	background-attachment: fixed;
+	background-repeat: no-repeat;
+}
+html.petal #chat-pane::before {
+	z-index: 11; /* over the conversation, under what opens over it */
+	height: var(--dusk-top);
+	-webkit-mask-image: linear-gradient(180deg, var(--dusk));
+	mask-image: linear-gradient(180deg, var(--dusk));
+}
+html.petal #chat-pane > :is([id='messages-container'], [id^='note-messages-']) + div:not(.absolute)::before {
+	z-index: -1; /* behind the bar and all it holds */
+	height: var(--dusk-foot);
+	margin-top: calc(3px - var(--dusk-foot));
+	-webkit-mask-image: linear-gradient(0deg, var(--dusk));
+	mask-image: linear-gradient(0deg, var(--dusk));
+}
+/* the little chat that opens over a note stands on a card of its own, flat */
+html.petal #chat-pane:has(> [id^='note-messages-'].px-2)::before,
+html.petal #chat-pane > [id^='note-messages-'].px-2:not(.hidden) + div:not(.absolute)::before {
+	background: var(--obsidian);
+}
+/* a page without its tab strip (her phone, a window with tabs off) lets the chat run on under its header: the header
+   holds the sheet there, whole behind the title, so no letter ghosts through it, then the same ramp */
+html.petal nav:not(:has(> .hidden)) + #chat-pane:has(> [id='messages-container'])::before {
+	content: none;
+}
 html.petal #navbar-bg-gradient-to-b {
-	background-image: linear-gradient(
-		180deg,
-		var(--petal-seam) 0,
-		color-mix(in oklab, var(--petal-seam) 95%, transparent) 42%,
-		color-mix(in oklab, var(--petal-seam) 70%, transparent) 60%,
-		color-mix(in oklab, var(--petal-seam) 26%, transparent) 80%,
-		transparent 100%
-	);
+	bottom: calc(-1 * var(--dusk-top));
+	background: var(--room-seam), var(--room-glow-iris), var(--room-glow-rose), var(--obsidian);
+	background-attachment: fixed;
+	background-repeat: no-repeat;
+	-webkit-mask:
+		linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--dusk-top) + 1px) no-repeat,
+		linear-gradient(180deg, var(--dusk)) 0 100% / 100% var(--dusk-top) no-repeat;
+	mask:
+		linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--dusk-top) + 1px) no-repeat,
+		linear-gradient(180deg, var(--dusk)) 0 100% / 100% var(--dusk-top) no-repeat;
+}
+/* the list of her chats: upstream lays two short sheets of its own there, over its head (once it is scrolled) and over
+   her name (a row was sliced under the first). the same two, in the list's own ground, whole behind the head and her
+   name, then the same ramp. on her phone the list is a drawer that slides, so nothing in it is fixed to the window */
+html.petal #sidebar {
+	--dusk-list: 2.75rem;
+}
+html.petal #sidebar .sidebar {
+	z-index: 11; /* over the rows' own ⋯ too: they passed over the head on her phone */
+}
+html.petal #sidebar .sidebar ~ .overflow-y-auto {
+	padding-bottom: calc(var(--dusk-list) + 0.75rem); /* the last chat comes to rest above the dusk */
+}
+html.petal #sidebar .sidebar-bg-gradient-to-b {
+	margin-bottom: calc(-1 * var(--dusk-list));
+	background: var(--room-seam), var(--room-glow-iris), var(--obsidian);
+	background-repeat: no-repeat;
+	-webkit-mask:
+		linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--dusk-list) + 1px) no-repeat,
+		linear-gradient(180deg, var(--dusk)) 0 100% / 100% var(--dusk-list) no-repeat;
+	mask:
+		linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--dusk-list) + 1px) no-repeat,
+		linear-gradient(180deg, var(--dusk)) 0 100% / 100% var(--dusk-list) no-repeat;
+}
+html.petal #sidebar .sidebar-bg-gradient-to-t {
+	margin-top: calc(-1 * var(--dusk-list));
+	background: var(--room-list), var(--room-seam), var(--room-glow-iris), var(--obsidian);
+	background-attachment: fixed;
+	background-repeat: no-repeat;
+	-webkit-mask:
+		linear-gradient(#000 0 0) 0 100% / 100% calc(100% - var(--dusk-list) + 1px) no-repeat,
+		linear-gradient(0deg, var(--dusk)) 0 0 / 100% var(--dusk-list) no-repeat;
+	mask:
+		linear-gradient(#000 0 0) 0 100% / 100% calc(100% - var(--dusk-list) + 1px) no-repeat,
+		linear-gradient(0deg, var(--dusk)) 0 0 / 100% var(--dusk-list) no-repeat;
+}
+@media not all and (min-width: 48rem) {
+	html.petal #sidebar .sidebar-bg-gradient-to-b {
+		background: var(--room-seam), var(--room-glow-iris), var(--abyss);
+		background-repeat: no-repeat;
+	}
+	html.petal #sidebar .sidebar-bg-gradient-to-t {
+		background: var(--abyss);
+	}
+}
+/* a picture of hers behind the chat (her own, or a folder's): the room isn't there to dissolve into, so the words thin out
+   themselves, by the same ramp turned over, and the picture stays whole (a still mask, only in such a chat) */
+html.petal {
+	--dusk-in: transparent 0, rgb(0 0 0 / 0.015) 10%, rgb(0 0 0 / 0.1) 24%, rgb(0 0 0 / 0.3) 42%, rgb(0 0 0 / 0.58) 60%, rgb(0 0 0 / 0.82) 77%,
+		rgb(0 0 0 / 0.95) 91%, #000 100%;
+}
+html.petal .bg-cover[style*='background-image'] ~ * #chat-pane:has(> [id])::before,
+html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > [id]:not(.hidden) + div:not(.absolute)::before {
+	content: none;
+}
+html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
+	--over: var(--dusk-top);
+	-webkit-mask:
+		linear-gradient(180deg, var(--dusk-in)) 0 0 / 100% var(--over) no-repeat,
+		linear-gradient(#000 0 0) 0 var(--over) / 100% calc(100% - var(--over) - var(--dusk-foot) + 1px) no-repeat,
+		linear-gradient(0deg, var(--dusk-in)) 0 100% / 100% var(--dusk-foot) no-repeat;
+	mask:
+		linear-gradient(180deg, var(--dusk-in)) 0 0 / 100% var(--over) no-repeat,
+		linear-gradient(#000 0 0) 0 var(--over) / 100% calc(100% - var(--over) - var(--dusk-foot) + 1px) no-repeat,
+		linear-gradient(0deg, var(--dusk-in)) 0 100% / 100% var(--dusk-foot) no-repeat;
+}
+html.petal .bg-cover[style*='background-image'] ~ * nav:not(:has(> .hidden)) + #chat-pane > #messages-container {
+	--over: 0px; /* her phone's header holds the top there */
+}
+/* a jump to a message lands in clear air, not in the dusk (upstream writes a margin of its own on each message, meant
+   for its old header: the clear air is counted once, here) */
+html.petal #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
+	scroll-padding-block: calc(var(--dusk-top) + 0.25rem) var(--dusk-foot);
+}
+html.petal #chat-pane [id^='message-'][style*='scroll-margin-top'] {
+	scroll-margin-top: 0.25rem !important;
+}
+html.petal nav:not(:has(> .hidden)) + #chat-pane > #messages-container {
+	scroll-padding-top: calc(var(--dusk-top) + 2.75rem); /* under the title's row as well */
+}
+/* a long code block's header stays in reach while she reads down it (upstream's), so it waits below the dusk, its own
+   ground reaching up behind it (the block clips it: nothing of it shows until the header leaves its place). once it is
+   stuck there, and only then, the lines thin out under it too, so none is sliced: at rest the first line starts right
+   under it, and keeps every letter (a browser that can't tell the two apart slices, as upstream does) */
+html.petal #chat-pane [data-petal-code] > .sticky {
+	container-type: scroll-state;
+	top: calc(var(--dusk-top) - 1rem);
+}
+html.petal nav:not(:has(> .hidden)) + #chat-pane [data-petal-code] > .sticky {
+	top: calc(var(--dusk-top) + 2rem);
+}
+html.petal #chat-pane [data-petal-code] > .sticky::before {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	top: calc(-1 * var(--dusk-top) - 2.5rem);
+	bottom: 0;
+	z-index: -1;
+	pointer-events: none;
+	background: var(--abyss);
+}
+@container scroll-state(stuck: top) {
+	html.petal #chat-pane [data-petal-code] > .sticky::before {
+		bottom: -0.875rem;
+		background: linear-gradient(0deg, transparent, color-mix(in oklab, var(--abyss) 45%, transparent) 0.4rem, var(--abyss) 0.875rem);
+	}
 }
 
 /* the first frame, before the app is here: the seam, so nothing flashes black */
@@ -211,7 +370,14 @@ html.petal #splash-screen {
 	background: var(--petal-seam);
 }
 
-/* petalPaint('wash-off') in the console (probe.js) turns the lights off, to see what they cost */
+/* petalPaint('wash-off') in the console (probe.js) turns the lights off, to see what they cost (the sheets at the edges
+   lose them too) */
+html.petal.petal-no-wash {
+	--room-seam: none;
+	--room-glow-iris: none;
+	--room-glow-rose: none;
+	--room-list: none;
+}
 html.petal.petal-no-wash :is([data-petal-room], .petal-room, #sidebar, #settings-tabs-container) {
 	background-image: none;
 }

@@ -33,6 +33,10 @@
 //    the one she wears: a part of Petal's that only followed the look's Josefin takes Inter at its normal weight; every
 //    size of hers, every face she chose, her other looks and a look in another face stay exactly as she left them ·
 //    `pair` in her account says it was met, so a tap back to the look's own face holds
+//  · A-SKIN-b (lily dec 30, of her entries: "not decided yet"): a look says how her entries are drawn too (`entry`): the
+//    strand she has, or one of three to try, square · glass · blush · none is chosen for her: a look that says nothing
+//    wears the strand, as every look saved before does · v stays 2 (additive again) · the shapes themselves live in the
+//    skin (static/petal/woven.css), told by one word on <html> (data-petal-entry)
 //
 // this file holds the pure pieces (tested in petal-regression/unit/vibes.test.ts) · petal-vibes-live.ts wears them
 
@@ -62,6 +66,11 @@ export type Part = 'field' | 'say' | 'her';
 export const PARTS: Part[] = ['field', 'say', 'her'];
 export type Sizes = Record<Device, DeviceSizes>;
 export type Inks = { say: string; her: string };
+/** how her entries are drawn (A-SKIN-b): the strand she has, and three to choose from (woven.css draws them) */
+export const ENTRIES = ['strand', 'square', 'glass', 'blush'] as const;
+export type Entry = (typeof ENTRIES)[number];
+export const ENTRY: Entry = 'strand'; // worn until she chooses one
+export const entryOf = (x: unknown): Entry => (ENTRIES.includes(x as Entry) ? (x as Entry) : ENTRY);
 export type Look = {
 	id: string;
 	name: string;
@@ -73,6 +82,7 @@ export type Look = {
 	voice: string | null;
 	sizes: Sizes;
 	inks: Inks;
+	entry: Entry;
 };
 export type Vibes = { v: typeof VIBES_V; on: string; looks: Look[]; pair?: number };
 
@@ -174,7 +184,8 @@ export const DEFAULT_LOOK: Look = {
 	whisper: { ink: '#ffffff', strength: 0.7 },
 	voice: null,
 	sizes: freshSizes(),
-	inks: { ...DEFAULT_INKS }
+	inks: { ...DEFAULT_INKS },
+	entry: ENTRY
 };
 
 /** a few inks for the whisper, one tap each (any colour is welcome too) */
@@ -389,7 +400,8 @@ export function sanitizeLook(raw: unknown, fonts: FontEntry[], fallbackId = 'loo
 		whisper: { ink, strength: clampStrength(num(w.strength) ?? DEFAULT_LOOK.whisper.strength, ink) },
 		voice: str(o.voice, 200),
 		sizes: sanitizeSizes(o.sizes, fonts, font),
-		inks: sanitizeInks(o.inks)
+		inks: sanitizeInks(o.inks),
+		entry: entryOf(o.entry)
 	};
 }
 

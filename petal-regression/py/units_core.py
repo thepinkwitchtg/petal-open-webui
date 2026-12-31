@@ -215,7 +215,7 @@ from open_webui.utils import petal_hush_guard as G  # noqa: E402
 
 S.eq('hush guard · the block names its newest changelog line', G.block_version('# >>> petal · hush · begin >>>\n# v0.3 · a\n# v0.21 · b\n# v0.9 · c\n# <<< petal · hush · end <<<\n'), (0, 21))
 S.eq('hush guard · no end marker, no block', G.block_version('# >>> petal · hush · begin >>>\n# v0.21 · words\n'), None)
-S.eq("hush guard · the fork's own tasks.py carries block v0.29 (A-HUSH-c: a first line that looks empty passed over)", G.block_version((FORK / 'backend/open_webui/routers/tasks.py').read_text()), (0, 29))
+S.eq("hush guard · the fork's own tasks.py carries block v0.30 (A-SKIN-b: a whisper opening on \"Here\" keeps its start)", G.block_version((FORK / 'backend/open_webui/routers/tasks.py').read_text()), (0, 30))
 S.eq("hush guard · the fork's own hush.js needs a block ≥ 0.28 (her dials' notes, the listening answer)", G.page_needs((FORK / 'static/static/petal/hush.js').read_text()), (0, 28))
 S.eq('hush guard · the page names what it needs', G.page_needs("needs the server's hush block ≥ 0.21"), (0, 21))
 S.eq('hush guard · no version line, no version', G.block_version('nothing'), None)

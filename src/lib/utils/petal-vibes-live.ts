@@ -11,6 +11,7 @@
 //    when she chose them (A-VIBES-c), each loaded once like the look's
 //  · and their own weights (A-VIBES-d): every part writes the weight it is drawn at (one that follows the look writes
 //    the look's normal, inside its own face's range)
+//  · and how her entries are drawn (A-SKIN-b): one word on <html> (data-petal-entry), nothing for the strand she has
 //  · the heart's writes land on this page at once (a live preview) and reach her account a breath later (one save
 //    for a run of taps), so the phone follows the PC
 //  · nothing here runs at rest: it answers her settings, the list arriving, a face loading
@@ -22,6 +23,7 @@ import { config, settings } from '$lib/stores';
 import { petalToken } from '$lib/utils/petal-auth';
 import {
 	currentLook,
+	ENTRY,
 	facesOf,
 	fontOf,
 	fontUrl,
@@ -130,15 +132,18 @@ export function wear(s: unknown): void {
 	const fonts = get(vibeFonts);
 	if (!saved(s)) {
 		if (worn) for (const k of LOOK_VARS) root.style.removeProperty(k);
+		root.removeAttribute('data-petal-entry');
 		if (worn) window.dispatchEvent(new CustomEvent('petal:look', { detail: { id: null } }));
 		worn = '';
 		return;
 	}
 	const look = currentLook(vibesOf(s, fonts));
 	const vars = lookVars(look, fonts);
-	const key = JSON.stringify(vars);
+	const key = JSON.stringify([vars, look.entry]);
 	if (key === worn) return;
 	worn = key;
+	if (look.entry === ENTRY) root.removeAttribute('data-petal-entry');
+	else root.setAttribute('data-petal-entry', look.entry);
 	for (const [k, v] of Object.entries(vars)) {
 		if (v) root.style.setProperty(k, v);
 		else root.style.removeProperty(k); // not set: the skin's own (a field that follows the look's face)

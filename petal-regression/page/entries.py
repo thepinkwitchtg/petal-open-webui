@@ -1,0 +1,257 @@
+"""🧪 page · how her entries are drawn (A-SKIN-b · lily dec 30: "not decided yet", so three to try and none chosen), desktop
+and phone, under her 🌸 theme
+
+  none chosen     nothing saved, or a look saved before: her entries wear the strand she has, the page says nothing else
+  the dial        💗 → vibes → me → my entries: four chips a thumb can't miss, each drawn by the very rule its entry wears ·
+                  one tap and every entry on the page wears it, at the same size · kept with her look, there after a reload
+                  · the strand again in one tap
+  a look's own    a second look wears its own; switching looks switches it
+  her words       white on every shape, as painted: the brightest ground under a letter still leaves 10:1 · her selection
+                  the same tint · square, glass and blush read pink where the strand reads violet
+  small windows   the search shows her words in the shape she chose, without a bubble
+  another theme   upstream's own bubble, whatever she chose
+"""
+
+import asyncio
+import base64
+import json
+import sys
+import time
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from check import Suite  # noqa: E402
+from looks import kept  # noqa: E402
+from page import B, call, model_knobs, rhythm, run, settings  # noqa: E402
+
+S = Suite('page · her entries, a shape for each')
+WHITE = 'rgb(255, 255, 255)'
+SELECT = 'rgba(255, 91, 247, 0.54)'
+SHAPES = ['strand', 'square', 'glass', 'blush']
+# what makes each one itself, as computed: its corners, the light it wears, how many gradients its line is made of
+FACTS = {'strand': ('0px 0px 18px', 'radial-gradient', 2), 'square': ('0px', 'linear-gradient(270deg', 2),
+         'glass': ('12px', 'linear-gradient(', 1), 'blush': ('22px 22px 6px', 'linear-gradient(200deg', 0)}
+WORDS = ['yes', 'one low bench, yes. and I want it to feel like the garden kept a secret for me, somewhere between a lantern and a promise',
+         'can you make `sunset.json` wake the lanterns?\n\n> a garden is a promise\n\n- the door first\n- then the water']
+READ = r"""(sel) => { const e = document.querySelector(sel); if (!e) return null; const c = getComputedStyle(e), a = getComputedStyle(e, '::after'), r = e.getBoundingClientRect();
+  return { ground: c.backgroundColor, image: c.backgroundImage, corners: c.borderRadius, shadow: c.boxShadow, lines: a.content === 'none' ? 0 : (a.backgroundImage.match(/linear-gradient/g) || []).length,
+    clicks: a.content === 'none' ? 'none' : a.pointerEvents, ink: getComputedStyle(e.querySelector('p') ?? e).color, size: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10],
+    words: ((q) => q && [q.x, q.y, q.width, q.height])(e.querySelector('.markdown-prose')?.getBoundingClientRect()) }; }"""
+# the ground her words stand on, as painted (their own box, her letters hidden): its brightest pixel, and one near its strongest
+GROUND = r"""async ([b64, [x, y, w, h]]) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const k = img.width / innerWidth;
+  const d = g.getImageData(Math.round(x * k), Math.round(y * k), Math.round(w * k), Math.round(h * k)).data; const px = [];
+  for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]); const sum = (p) => p[0] + p[1] + p[2]; px.sort((p, q) => sum(p) - sum(q));
+  return { brightest: px.at(-1), strong: px[Math.floor(px.length * 0.95)] }; }"""
+
+
+def lum(rgb: list[int]) -> float:
+    lin = [(v / 255) / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def contrast(a: list[int], b: list[int]) -> float:
+    x, y = sorted((lum(a), lum(b)), reverse=True)
+    return (x + 0.05) / (y + 0.05)
+
+
+async def tap(p, sel: str) -> None:
+    await (p.p.locator(sel).last.tap() if p.device == 'phone' else p.p.locator(sel).last.click())
+
+
+def planted(title: str = 'her entries') -> tuple[str, list[str]]:
+    now = int(time.time()) - 3600
+    turns = [x for i, w in enumerate(WORDS) for x in (('user', w), ('assistant', f'The garden heard you, {i + 1}.'))]
+    ids = [str(uuid.uuid4()) for _ in turns]
+    hist = {ids[i]: {'id': ids[i], 'parentId': ids[i - 1] if i else None, 'childrenIds': [ids[i + 1]] if i + 1 < len(ids) else [], 'role': role, 'content': text,
+                     'timestamp': now + 60 * i, **({'models': ['stub']} if role == 'user' else {'model': 'stub', 'done': True})} for i, (role, text) in enumerate(turns)}
+    res = call('POST', '/api/v1/chats/new', {'chat': {'title': title, 'models': ['stub'], 'history': {'messages': hist, 'currentId': ids[-1]}, 'messages': list(hist.values())}})
+    return res['id'], ids
+
+
+async def opened(p, cid: str, last: str) -> None:
+    await p.p.goto(f'{B}/c/{cid}', wait_until='domcontentloaded')
+    await p.until(f"!!document.querySelector('#message-{last}')", 40, what='her chat')
+    await p.p.wait_for_timeout(700)
+
+
+async def open_vibes(p) -> None:
+    if not await p.p.query_selector('.phh-sheet'):
+        await tap(p, '[data-petal-heart]')
+    await p.p.wait_for_selector('.phh-sheet', state='visible', timeout=5000)
+    if not await p.p.query_selector('[data-petal-vibes]'):
+        await tap(p, '[data-petal-vibes-open]')
+    await p.p.wait_for_selector('[data-petal-entries]', state='visible', timeout=5000)
+
+
+SAYS = "document.documentElement.getAttribute('data-petal-entry')"
+DIAL = """[...document.querySelectorAll('[data-petal-entry-pick]')].map((b) => [b.dataset.petalEntryPick, b.getAttribute('aria-checked') === 'true'])"""
+
+
+async def account(p, want, what: str, timeout: float = 10) -> dict:
+    t0, got = time.monotonic(), {}
+    while time.monotonic() - t0 < timeout:
+        got = ((call('GET', '/api/v1/users/user/settings') or {}).get('ui') or {}).get('petalVibes') or {}
+        if want({x.get('id'): x.get('entry') for x in got.get('looks') or []}, got.get('on')):
+            return got
+        await asyncio.sleep(0.2)
+    raise AssertionError(f'{what}: her account holds {json.dumps(got)[:400]}')
+
+
+def is_shape(k: dict, shape: str) -> None:
+    corners, light, lines = FACTS[shape]
+    assert k['corners'] == corners and k['image'].startswith(light) and k['lines'] == lines, f"{shape}: {k['corners']} · {k['image'][:40]} · {k['lines']} line(s)"
+    assert k['ground'] == 'rgba(0, 0, 0, 0)' and k['clicks'] == 'none' and k['ink'] == WHITE, f'{shape}: no solid ground, no click taken, white words: {k}'
+    assert (k['shadow'] != 'none') == (shape == 'blush'), f"{shape}: {k['shadow']}"
+
+
+async def none_chosen(p):
+    out = []
+    for name, saved in (('nothing saved', None), ('a look saved before', kept())):
+        settings(petalVibes=saved)
+        cid, ids = planted()
+        await opened(p, cid, ids[-1])
+        assert await p.js(SAYS) is None, f'{name}: the page says nothing'
+        for i in (0, 2, 4):
+            is_shape(await p.p.evaluate(READ, f'#message-{ids[i]} [data-petal-her]'), 'strand')
+        await open_vibes(p)
+        dial = await p.js(DIAL)
+        assert dial == [[s, s == 'strand'] for s in SHAPES], f'{name}: four chips, the one she has pressed: {dial}'
+        out.append(name)
+    settings(petalVibes=None)
+    return ' · '.join(out) + ': the strand, its chip pressed, nothing chosen for her'
+
+
+async def the_dial(p):
+    settings(petalVibes=None)
+    cid, ids = planted()
+    await opened(p, cid, ids[-1])
+    first = {i: (await p.p.evaluate(READ, f'#message-{ids[i]} [data-petal-her]'))['size'] for i in (0, 2, 4)}
+    await open_vibes(p)
+    tall = await p.js("[...document.querySelectorAll('[data-petal-entry-pick]')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })")
+    assert all(w >= 90 and h >= (52 if p.device == 'phone' else 44) for w, h in tall), f'big targets: {tall}'
+    seen = []
+    for shape in ('square', 'glass', 'blush', 'strand'):
+        await tap(p, f'[data-petal-entry-pick="{shape}"]')
+        await p.until(f"({SAYS} ?? 'strand') === '{shape}'", 3, what=f'{shape}, worn at once')
+        for i in (0, 2, 4):  # one word · a long one · code, a quote and a list
+            k = await p.p.evaluate(READ, f'#message-{ids[i]} [data-petal-her]')
+            is_shape(k, shape)
+            assert k['size'] == first[i], f'{shape}: no word moves: {k["size"]} was {first[i]}'
+        # the chip never lies: it is drawn by the rule its entry wears
+        chip, entry = await p.p.evaluate(READ, f'[data-petal-entry-sample="{shape}"]'), await p.p.evaluate(READ, f'#message-{ids[2]} [data-petal-her]')
+        assert (chip['image'], chip['corners'], chip['shadow'], chip['lines']) == (entry['image'], entry['corners'], entry['shadow'], entry['lines']), f'{shape}: its chip: {chip}'
+        assert await p.js(DIAL) == [[s, s == shape] for s in SHAPES], f'{shape}: its chip pressed, alone'
+        note = await p.js("document.querySelector('[data-petal-entry-note]').textContent.trim()")
+        assert note and note not in seen, f'{shape} in a few words: {note!r}'
+        seen.append(note)
+        if shape == 'glass':  # there after a reload, from her account
+            await account(p, lambda looks, on: looks.get(on) == 'glass', 'kept with her look')
+            await opened(p, cid, ids[-1])
+            await p.until(f"{SAYS} === 'glass'", 10, what='glass, after a reload')
+            is_shape(await p.p.evaluate(READ, f'#message-{ids[2]} [data-petal-her]'), 'glass')
+            await open_vibes(p)
+    await account(p, lambda looks, on: looks.get(on) == 'strand', 'the strand again')
+    settings(petalVibes=None)
+    return f"each worn at once by every entry, its chip the same drawing, no word moved · glass held after a reload · chips {tall[0]} · the strand again"
+
+
+async def a_looks_own(p):
+    settings(petalVibes=kept(entry='square'))
+    cid, ids = planted()
+    await opened(p, cid, ids[-1])
+    await p.until(f"{SAYS} === 'square'", 10, what='the look she wears')
+    await open_vibes(p)
+    await tap(p, '[data-petal-look-add]')
+    await p.until("document.querySelectorAll('[data-petal-look]').length === 2", 5, what='a second look')
+    assert await p.js(SAYS) == 'square', 'a copy starts as the one she wore'
+    await tap(p, '[data-petal-entry-pick="blush"]')
+    await p.until(f"{SAYS} === 'blush'", 3, what='blush in the new look')
+    got = await account(p, lambda looks, on: looks.get(on) == 'blush' and looks.get('petal') == 'square', "each look its own")
+    await tap(p, '[data-petal-look="petal"]')
+    await p.until(f"{SAYS} === 'square'", 3, what='her first look, its own shape')
+    await tap(p, f'[data-petal-look="{got["on"]}"]')
+    await p.until(f"{SAYS} === 'blush'", 3, what='and the second one’s')
+    settings(petalVibes=None)
+    return 'a second look in blush, the first still square, each worn with its look'
+
+
+async def her_words(p):
+    out = []
+    for shape in SHAPES:
+        settings(petalVibes=None if shape == 'strand' else kept(entry=shape))
+        cid, ids = planted()
+        await opened(p, cid, ids[-1])
+        await p.until(f"({SAYS} ?? 'strand') === '{shape}'", 10, what=shape)
+        tint = await p.js(f"(() => {{ const e = document.querySelector('#message-{ids[2]} [data-petal-her] p'), c = getComputedStyle(e, '::selection'); return [c.backgroundColor, c.color === getComputedStyle(e).color]; }})()")
+        assert tint == [SELECT, True], f'{shape}: what she selects: {tint}'
+        await p.js(f"document.querySelector('#message-{ids[2]}').scrollIntoView({{block: 'center'}})")
+        await p.js("(() => { const s = document.createElement('style'); s.textContent = '[data-petal-her] > * { visibility: hidden !important; }'; document.head.append(s); })()")
+        await p.p.wait_for_timeout(300)
+        k = await p.p.evaluate(READ, f'#message-{ids[2]} [data-petal-her]')
+        g = await p.p.evaluate(GROUND, [base64.b64encode(await p.p.screenshot(type='png')).decode(), k['words']])
+        clear = contrast([255] * 3, g['brightest'])
+        assert clear >= 10, f"{shape}: white on its brightest ground {g['brightest']}: {clear:.1f}:1"
+        r, gg, b = g['strong']
+        if shape == 'strand':
+            assert b > r + 6, f'the strand’s own light is violet: {g}'
+        else:
+            assert r >= b - 5 and r > gg + 18, f'{shape}: pink, not only purple: {g}'
+            assert b >= r - 14, f'{shape}: and cold: it never turns to wine: {g}'
+        out.append(f"{shape} {g['strong']} {clear:.0f}:1")
+    settings(petalVibes=None)
+    return 'white on ' + ' · '.join(out)
+
+
+async def small_windows(p):
+    if p.device == 'phone':
+        return "the search's preview is a computer's"
+    out = []
+    for shape, corners in (('square', '0px'), ('glass', '10px'), ('blush', '16px 16px 4.8px')):
+        settings(petalVibes=kept(entry=shape))
+        cid, ids = planted('the garden preview')
+        await opened(p, cid, ids[-1])
+        await p.until(f"{SAYS} === '{shape}'", 10, what=shape)
+        await p.p.keyboard.press('Control+k')
+        await p.p.wait_for_selector('.modal > [class~="shadow-3xl"]', state='visible', timeout=5000)
+        await p.p.wait_for_timeout(400)
+        await p.p.keyboard.type('garden preview')
+        k = await p.until("""(() => { const h = document.querySelector('.modal [id^=chat-preview-] [data-petal-her]'); if (!h) return null; const c = getComputedStyle(h);
+            return { ground: c.backgroundColor, corners: c.borderRadius, light: c.backgroundImage.startsWith('linear-gradient') }; })()""", 12, what='her words in the small window')
+        assert k == {'ground': 'rgba(0, 0, 0, 0)', 'corners': corners, 'light': True}, f'{shape} there too: {k}'
+        out.append(f'{shape} {corners}')
+        await p.p.keyboard.press('Escape')
+        await p.p.wait_for_timeout(200)
+    settings(petalVibes=None)
+    return 'in the search: ' + ' · '.join(out)
+
+
+async def another_theme(p):
+    settings(petalVibes=kept(entry='glass'))
+    cid, ids = planted()
+    await opened(p, cid, ids[-1])
+    k = await p.p.evaluate(READ, f'#message-{ids[2]} [data-petal-her]')
+    assert k['ground'] != 'rgba(0, 0, 0, 0)' and k['image'] == 'none' and k['lines'] == 0, f"upstream's own bubble: {k}"
+    settings(petalVibes=None)
+    return f"bubble {k['ground']}, none of the shapes"
+
+
+SCENARIOS = [
+    ('💅🏻 none chosen: her entries as she has them', none_chosen),
+    ('💅🏻 the dial: one tap each, seen at once, kept', the_dial),
+    ('💅🏻 a look has its own', a_looks_own),
+    ('💅🏻 her words read white on every shape, pink where it says pink', her_words),
+    ('💅🏻 the small windows wear it too', small_windows),
+]
+OTHER = [('💅🏻 another theme: none of it', another_theme)]
+
+rhythm(False)
+try:
+    run(S, SCENARIOS, fresh_chat=False, storage={'theme': 'petal', 'petal-autoplay': 'off'})
+    run(S, OTHER, fresh_chat=False, storage={'theme': 'dark', 'petal-autoplay': 'off'})
+finally:
+    model_knobs()
+    settings(petalVibes=None)
+sys.exit(S.done())

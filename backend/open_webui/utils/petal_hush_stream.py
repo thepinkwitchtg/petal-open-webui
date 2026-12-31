@@ -8,9 +8,9 @@ takes to know it belongs to the line:
 
   · a <think> block holds until its </think> (her thinking is never shown)
   · blank lines and opening quotation marks before her words are dropped as they come
-  · a possible label ('line:', 'whisper:', "here's …:") holds until it is known to be one (then
-    dropped) or not; a line opening on "here" holds for its first 32 characters, where a label finds
-    its colon (the rule can reach a later colon too: then the last word corrects the line, rarely)
+  · a possible label ('line:', 'whisper:', "here's one for you:") holds until it is known to be one
+    (then dropped) or not · 🤫 A-SKIN-b: a line opening on "Here" is hers, from its first word, unless
+    it is an intro (below)
   · closing quotes and stars hold until a letter follows them (a closing quote never flashes)
   · the end of her line ends the whisper: the model is stopped there (a whisper is one line)
   · a line past max_chars / max_words is known to be too big the moment it passes: the route stops
@@ -56,6 +56,14 @@ hush kept only her first line: there it cleaned to nothing, the model wrote on t
   · at most PASS_MAX are passed over (blank lines never count): one more, and the model is stopped with "no line with
     words". a whisper of emojis alone, 3 characters or more, is still hers when no words come after it
   · which kinds were passed over is told in numbers (`passed_over`), never a word of hers
+
+🤫 A-SKIN-b · a whisper that opens on "Here" keeps its start (lily dec 30: "Here, at 11:11, the garden opens for you" lost
+all of it up to its colon). what leaves is an intro, and nothing else:
+  · in front of her words: here's · here is · here are, then the whisper by name (whisper · line · one · another ·
+    placeholder, three words before it at most), then a colon that isn't a clock's: "Here's one, just for you: …"
+  · alone on its line, her words on the next one: the same, "Here:", "Here you go:", or a short "Here's …:" (up to
+    HERE_HOLD characters) · with words after its colon it's hers ("Here's to us: the two of us, all night")
+  · one rule in both cuts: still writing, a line is held only while it may yet be one of these (`_maybe_label`)
 """
 
 from __future__ import annotations
@@ -69,12 +77,11 @@ from open_webui.utils import petal_tones  # 🎨🏻 A-SMALL 3 · porcelain only
 
 # the same rules as routers/tasks.py `_petal_hush_clean` (kept in step by the tests · A-HUSH-c: both read `her_line`)
 THINK = re.compile(r'<think>.*?</think>', re.S | re.I)
-LABEL = re.compile(r"^(line|whisper|here'?s?[^:]*):\s*", re.I)
+LABEL = re.compile(r'^(?:line|whisper):\s*', re.I)
 STRIP = '"“”\'‘’`*_ '
 # str.splitlines() ends a line at any of these
 NEWLINE = re.compile(r'[\n\r\v\f\x1c\x1d\x1e\x85  ]')
 _TAGS = ('<think>', '</think>')
-_LABEL_WORDS = ('line', 'whisper')
 
 # 🌸 A52 · stray markdown, cleaned gently (the same on the stream and on the whole answer)
 QUOTE = re.compile(r'^\s*(?:>\s*)+')  # a markdown quote: one or more > at the start of her line
@@ -97,8 +104,31 @@ DASHES = set('-‐‑‒–—―─━┄┅┈┉╌╍═')
 RULES = DASHES | set('=_*~+·•‧∙⋅◦.⋯:|⋆')  # three or more of them, and no word: a divider
 QUOTATION = set('"“”„‟\'‘’‚‛«»‹›「」『』')
 MARKERS = set('*_`~#>+-•|\\')
-LABEL_ALONE = re.compile(r"(?:line|whisper)\s*:?|here(?:'?s| is| are)\b[^:]*:")  # "**Whisper:**", "*Here's one:*", cleaned
-_LABEL_STARTS = ('line', 'whisper', "here's", 'heres', 'here is', 'here are')
+# 🤫 A-SKIN-b · what an intro is made of (a line opening on "Here" that is none of these is hers whole)
+HERE_HOLD = 32  # a short "here's …:" alone on its line reaches its colon by then ("Here's a little something:")
+INTRO_HOLD = 96  # one that names the whisper may run on: "Here's a soft one for your quiet night, just before you go:"
+_HANDS = r"here(?:['’]?s| is| are)"
+
+
+def _named(names: str) -> str:
+    """three words at most, one of `names`, then what may still stand before its colon: for …, from …, a pause and more"""
+    return (r"\s+(?:[\w'’*-]+\s+){0,3}?[*_]*(?:" + names + r")(?![^\W_])[*_]*"
+            r"(?:(?:\s*[,(–—]|\s+-)[^:]*|\s+(?:for|from)\b[^:]*|\s*)")
+
+
+def intro(names: str) -> re.Pattern:
+    """an intro that calls what follows by one of `names` ("Here's one for you: …") · its colon is never a clock's"""
+    return re.compile(_HANDS + _named(names) + r':(?!\d)\s*', re.I)
+
+
+NAMES = r'(?:(?:one-)?(?:whisper|line|liner)|placeholder)s?|one|another'  # what she's asked for, by name
+HANDS = re.compile(_HANDS + r'\b', re.I)
+INTRO = intro(NAMES)
+# …still writing: up to three words and the start of the next, or the whisper named and what follows its name
+INTRO_SO_FAR = re.compile(_HANDS + r"(?:\s+(?:[\w'’*-]+\s+){0,3}[\w'’*-]*|" + _named(NAMES) + r'(?:\s+f(?:o|r|ro)?)?)', re.I)
+LABEL_ALONE = re.compile(r'(?:line|whisper)\s*:?|here(?: you go| you are| it is| we go)?\s*:')  # "**Whisper:**", "*Here:*", cleaned
+_LABEL_STARTS = ('line:', 'whisper:', "here's", 'heres', 'here is', 'here are',
+                 'here:', 'here you go:', 'here you are:', 'here it is:', 'here we go:')
 LIST_ALONE = re.compile(r'\d{1,3}[.)]')  # "1." and nothing after it
 LIST_MAYBE = re.compile(r'\d{1,3}[.)]?')  # …still writing
 FENCE = re.compile(r'(?:`{3,}|~{3,})\s*[\w+#.-]*')  # a code fence, with its language or without
@@ -328,20 +358,27 @@ def _partial_tag_tail(text: str) -> int:
     return 0
 
 
-HERE_HOLD = 32  # a label opening on "here" ("here's one:", "here is a line for you:") reaches its colon by then
+def _label(line: str) -> int:
+    """where the label her line opens on ends, 0 when it opens on none: "Line:", "Whisper:", or an intro that names the
+    whisper ("Here's one for you: …") · 🤫 A-SKIN-b: any other line opening on "Here" is hers from its first word"""
+    m = LABEL.match(line)
+    if m:
+        return m.end()
+    m = INTRO.match(line)
+    return m.end() if m and len(m.group().rstrip()) <= INTRO_HOLD else 0
 
 
 def _maybe_label(line: str) -> bool:
-    """could this unfinished first line still turn out to start with a label? (then it holds)"""
-    low = line.lower()
-    for word in _LABEL_WORDS:
-        if word.startswith(low):  # 'wh', 'whisp', 'line' (its colon may be next)
-            return True
-    if 'here'.startswith(low):  # 'h', 'he', 'her'
+    """could this unfinished line still turn out to be a label, or open on one? (then it holds)"""
+    low = line.lower().replace('’', "'")
+    if any(w.startswith(low) for w in _LABEL_STARTS):  # 'wh', 'whisp', 'line' (its colon may be next), 'here', "here's"
         return True
-    # "here's the line: …": held while a label could still reach its colon; past HERE_HOLD it shows (the rule can
-    # still strip up to a later colon: the route's last word then carries the line as hush always cut it)
-    return low.startswith('here') and len(low) <= HERE_HOLD
+    if not HANDS.match(low):
+        return False
+    colon, after = low.partition(':')[1:]
+    if colon:  # the colon ends it so far: it may stand alone on its line · words after it: hers (an intro left already)
+        return not after.strip() and (len(low) <= HERE_HOLD or _label(line) > 0)
+    return len(low) <= HERE_HOLD or (len(low) <= INTRO_HOLD and bool(INTRO_SO_FAR.fullmatch(low)))
 
 
 # ── 🤫 A-HUSH-c · the first line that counts ───────────────────────────────
@@ -354,15 +391,16 @@ def has_words(text: str) -> bool:
 
 def _only_label(text: str, done: bool) -> bool:
     """a cleaned line that is a label and nothing else (in bold, in italics, in quotes, or the word with its colon
-    forgotten) · while she's still writing: one that may yet be (opening on "here's" it's held as its plain twin is, up
-    to HERE_HOLD; *Here, with you* is drawn from its comma)"""
+    forgotten) · while she's still writing: one that may yet be (opening on "here's" it's held as its plain twin is;
+    *Here, with you* is drawn from its comma)"""
     low = text.lower().replace('’', "'")
     if LABEL_ALONE.fullmatch(low):
         return True
-    return not done and (
-        any(w.startswith(low) for w in _LABEL_STARTS)
-        or (low.startswith(_LABEL_STARTS[2:]) and ':' not in low and len(low) <= HERE_HOLD)
-    )
+    if not done:
+        return _maybe_label(text)
+    if not (low.endswith(':') and HANDS.match(low)):
+        return False
+    return (len(low) <= HERE_HOLD and low.count(':') == 1) or _label(text) == len(text)
 
 
 def _kind(line: str, text: str, labelled: bool) -> str:
@@ -386,20 +424,21 @@ def _kind(line: str, text: str, labelled: bool) -> str:
     return 'short'
 
 
-def read_line(raw: str, done: bool = True) -> tuple[str, list, bool, str | None]:
+def read_line(raw: str, done: bool = True, least: int = COUNTS_FROM) -> tuple[str, list, bool, str | None]:
     """(text, marks, quote, kind) · one line of hers, cleaned by hush's rules: a label let go, her markdown kept as marks,
-    quotes and stars off its ends · kind None: it counts · else it looks empty, and kind names what it is · while she's
-    still writing it (done False) it counts once nothing to come could make it look empty"""
+    quotes and stars off its ends · kind None: it counts (`least` characters, a letter or a number among them) · else it
+    looks empty, and kind names what it is · while she's still writing it (done False) it counts once nothing to come
+    could make it look empty"""
     line = raw.strip()
-    label = LABEL.match(line)
+    label = _label(line)
     if label:
-        line = line[label.end():]
+        line = line[label:]
     elif not done and _maybe_label(line):
-        return '', [], False, 'label'  # it may still be a label: held (a few letters, or a line opening on "here")
+        return '', [], False, 'label'  # it may still be a label: held (a few letters, or a line opening on "here's")
     # 🌸 A52 · a quote is a flag · A53 · her markdown kept as marks over the words (a marker never shows)
     text, marks, quote = markdown(line, done)
     text, marks = strip_marked(text, marks, STRIP)  # (still writing: a closing quote waits)
-    empty = (len(text) < COUNTS_FROM or not has_words(text) or _only_label(text, done) or FENCE.fullmatch(line)
+    empty = (len(text) < least or not has_words(text) or _only_label(text, done) or FENCE.fullmatch(line)
              or (LIST_ALONE if done else LIST_MAYBE).fullmatch(text))
     return text, marks, quote, _kind(line, text, bool(label)) if empty else None
 
@@ -415,22 +454,23 @@ class Read(NamedTuple):
     held: str = ''  # still writing: a last line that may yet look empty, never drawn
 
 
-def her_line(text: str, whole: bool = True) -> Read:
+def her_line(text: str, whole: bool = True, read=read_line, least: int = COUNTS_FROM) -> Read:
     """her whisper in what she wrote: the first line that counts, the empty-looking ones before it passed over (PASS_MAX
     at most, blank ones never counted) · whole False: she's still writing, the last line has no end yet · when no line
-    with words comes, the first of emojis or signs alone (3 characters or more) is still her whisper"""
+    with words comes, the first of emojis or signs alone (3 characters or more) is still her whisper · 🤫 A-SKIN-b: a
+    chat's title walks its lines here too, with its own `read` and its own `least` (petal_titles.clean_title)"""
     passed: list = []
     kept: Read | None = None
     rest = text.lstrip()
     while rest:
         m = NEWLINE.search(rest)
         done = whole or m is not None
-        line, marks, quote, kind = read_line(rest[: m.start()] if m else rest, done)
+        line, marks, quote, kind = read(rest[: m.start()] if m else rest, done)
         if kind is None:
             return Read(line, marks, quote, passed, done)
         if not done:
             return Read(None, [], False, passed, False, line)
-        if kept is None and kind in STAYS and len(line) >= COUNTS_FROM:
+        if kept is None and kind in STAYS and len(line) >= least:
             kept = Read(line, marks, quote, list(passed), True)
         if len(passed) == PASS_MAX:
             return kept or Read(None, [], False, passed, True)

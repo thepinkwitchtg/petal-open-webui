@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · tokens  ·  v0.8
+   🌸 petal · tokens  ·  v0.9
    the whole theme hangs off five numbers.
    everything below is derived — turn a dial, the room turns.
 
@@ -22,6 +22,8 @@
           the strand and the lit line, a hairline at rest. her
           words start in Petal Josefin and Petal's in Inter, the
           pairing she wears on claude.ai.
+   v0.9 · cold pink (A-SKIN-b): frost, cold and its deep end,
+          for her entries and for whatever goes only purple.
 
    v0.2 · the type ramp got its own chroma dial and defaults
           near-neutral. tinted body text reads beautifully on
@@ -96,6 +98,12 @@ html.petal {
 	--candy-glow: oklch(0.815 calc(0.132 * var(--p-chroma)) var(--p-h-accent));
 	--candy-light: oklch(0.898 calc(0.068 * var(--p-chroma)) var(--p-h-accent));
 	--iris: oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 36));
+	/* cold pink (v0.9 · lily: "a spectral pink but not too strong, like cold on glass"): iris with the pink let back in.
+	   laid thin over her dark (up to a quarter) it stays pink between hue 330 and 335, with enough colour in it: past
+	   338 it turns to wine, under chroma 0.17 to ash, below 328 it is purple again */
+	--frost: oklch(0.95 calc(0.04 * var(--p-chroma)) calc(var(--p-h-accent) - 14)); /* where the light catches an edge */
+	--cold: oklch(0.765 calc(0.193 * var(--p-chroma)) calc(var(--p-h-accent) - 19));
+	--cold-deep: oklch(0.64 calc(0.19 * var(--p-chroma)) calc(var(--p-h-accent) - 34)); /* the same, going down toward iris */
 	/* tints behind things lean to iris (v0.8): candy thinned over black turns burgundy. candy itself lives in lines and light */
 	--tint-1: oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 38) / 0.11);
 	--tint-2: oklch(0.622 calc(0.186 * var(--p-chroma)) calc(var(--p-h-accent) - 38) / 0.22);

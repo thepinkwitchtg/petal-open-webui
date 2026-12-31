@@ -61,6 +61,7 @@ try:
 except ImportError:  # pragma: no cover
     fcntl = None
 
+from open_webui.utils import petal_hush_stream as H
 from open_webui.utils.chat_id import is_saved_chat_id
 
 log = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ _LIVE_SLOTS = re.compile(r'[ \t]?\{\{\s*(?:states|readout|slot:[^{}]*|petal_[a-z
 _STRIP = re.compile(r'<details\b[^<>]*>(?:(?!<details\b).)*?<\/details>|!\[[^\[\]]*\]\([^()]*\)', re.S | re.I)
 _VOICE_TAG = re.compile(r'</?voice\b[^>]*>', re.I)
 _LABEL = re.compile(r'^(?:(?:chat|new|a)\s+)?(?:title|name)\s*[:：–—-]\s*', re.I)
+_INTRO = re.compile('^' + H.intro('titles?|names?').pattern, re.I)  # 🤫 A-SKIN-b · "Here's a title for this chat: …"
 _MARK = re.compile(r'^(?:#{1,6}\s+|>\s*|[-*•]\s+)')
 
 LISTEN_FREE_S = float(os.getenv('PETAL_TITLES_LISTEN_FREE_S') or 12 * 3600)  # 🎧 her listening never spends patience
@@ -508,9 +510,35 @@ def fit(messages: list, budget: int | None) -> tuple[list, int]:
 
 
 # ── her answer, as a title ──────────────────────────────────────────────────────────────────────────────────────────
+def _title_line(raw: str, done: bool = True) -> tuple[str, list, bool, str | None]:
+    """one line of her answer, read as a title: (title, marks, quote, kind) · without its markdown mark, a 'title:' label
+    (or an intro that names it: "Here's a title for this chat: …"), its wrapping quotes; emoji in porcelain tone ·
+    🤫 A-SKIN-b · kind None: it counts, by hush's own eyes (read_line), a title from two characters on (花火) · a lone
+    "Whisper" or "Line" is a name here: only a colon makes it a label"""
+    from open_webui.utils import petal_thanks as T
+
+    line = _LABEL.sub('', _MARK.sub('', raw).strip()).strip()
+    line = _INTRO.sub('', line, count=1).strip()
+    title = line
+    for _ in range(2):  # **"…"** comes off in two steps
+        title = T._unquote(title).strip()
+    title = re.sub(r'\s+', ' ', title).strip()
+    if not line:
+        kind = H.read_line(raw)[3] or 'label'  # a mark or a label, and nothing after it
+    elif _LABEL.sub('', title) == '':
+        kind = 'label'  # **Title:**
+    else:
+        kind = H.read_line(line, least=2)[3]
+        if kind == 'label' and not title.endswith(':'):
+            kind = None
+    return T.porcelain(title).strip(), [], False, kind  # 🎨🏻 A-SMALL 3 · a tone with no skin under it leaves
+
+
 def clean_title(raw) -> tuple[str | None, str | None]:
-    """(title, None) or (None, why) · her first line, without wrapping quotes, markdown marks or a 'title:' label;
-    emoji in porcelain tone; cut at a word past HARD_CHARS"""
+    """(title, None) or (None, why) · the first line of hers that counts, without wrapping quotes, markdown marks or a
+    'title:' label; emoji in porcelain tone; cut at a word past HARD_CHARS · 🤫 A-SKIN-b · a first line that looks empty (a
+    divider, a lone mark, a label, empty quotes, one emoji) is passed over as a whisper's is, by the same walker
+    (petal_hush_stream.her_line: four at most · emojis alone still a title when no words come)"""
     from open_webui.utils import petal_thanks as T
 
     if not isinstance(raw, str) or not raw.strip():
@@ -519,19 +547,12 @@ def clean_title(raw) -> tuple[str | None, str | None]:
         return None, 'still thinking when she stopped'
     text = T._DETAILS.sub('', T._THINK.sub('', raw)).split('</think>')[-1]
     text = _VOICE_TAG.sub('', text)
-    lines = [row.strip() for row in text.splitlines() if row.strip()]
-    if not lines:
+    if not text.strip():
         return None, 'no line'
-    line = _MARK.sub('', lines[0]).strip()
-    line = _LABEL.sub('', line).strip()
-    for _ in range(2):  # **"…"** comes off in two steps
-        line = T._unquote(line).strip()
-    line = re.sub(r'\s+', ' ', line).strip()
+    got = H.her_line(text, read=_title_line, least=2)
+    line = got.line
     if not line:
-        return None, 'no words'
-    line = T.porcelain(line).strip()  # 🎨🏻 A-SMALL 3 · a tone with no skin under it leaves (a space it opened with too)
-    if not line:
-        return None, 'no words'
+        return None, 'too short' if set(got.passed) == {'short'} else 'no words'
     if T.visible_len(line) > HARD_CHARS:
         words, out = line.split(' '), ''
         for w in words:

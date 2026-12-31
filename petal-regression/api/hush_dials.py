@@ -54,7 +54,7 @@ try:
          ({'asked': 'soon', 'why': 'not a number'}, {'asked': -2, 'why': 'below zero'}))
     card = A.get('/api/v1/tasks/petal_hush/dials')
     got = card.json or {}
-    S.eq('the hush card · answers, from her hush.json', (card.status, got.get('source'), got.get('block')), (200, 'petal-lenses/hush.json', 'v0.29'))
+    S.eq('the hush card · answers, from her hush.json', (card.status, got.get('source'), got.get('block')), (200, 'petal-lenses/hush.json', 'v0.30'))
     S.eq('the hush card · names what was refused or adjusted', sorted(got.get('changed') or []), ['presence_fade', 'queue'])
     S.eq('the hush card · a key the rig does not know is named (her notes to herself are hers)', got.get('unknown'), ['linger_maxx'])
     S.true('the hush card · numbers and dial names only: no line of hers', 'a planted pool line' not in json.dumps(got), got)

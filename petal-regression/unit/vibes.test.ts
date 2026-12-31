@@ -126,7 +126,7 @@ describe('her saved looks', () => {
 			{ petalVibes: { v: 1, pair: 1, on: 'prod', looks: [{ id: 'prod', name: '  production  ', font: 'Josefin Sans', normal: 50, bold: 900, pic: 99, whisper: { ink: '#FFF', strength: 0.95 }, voice: ' lantern ' }, { id: 'prod', name: 'twin' }, 'junk'] } },
 			fonts
 		);
-		expect(v.looks[0]).toEqual({ id: 'prod', name: 'production', font: 'Josefin Sans', normal: 100, bold: 700, pic: 40, whisper: { ink: '#ffffff', strength: 0.7 }, voice: 'lantern', sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS });
+		expect(v.looks[0]).toEqual({ id: 'prod', name: 'production', font: 'Josefin Sans', normal: 100, bold: 700, pic: 40, whisper: { ink: '#ffffff', strength: 0.7 }, voice: 'lantern', sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS, entry: V.ENTRY });
 		expect(v.looks.map((l) => l.id)).toEqual(['prod', 'prod-2', 'look-3']);
 		expect(V.currentLook(v).id).toBe('prod');
 		expect(V.vibesOf({ petalVibes: { on: 'gone', looks: [{ id: 'a' }] } }, fonts).on).toBe('a');
@@ -348,8 +348,8 @@ describe('ui.petalVibes v1 → v2', () => {
 		expect(v.v).toBe(2);
 		expect(v.on).toBe('prod');
 		const prod = V.currentLook(v);
-		expect(prod).toEqual({ ...v1.looks[1], sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS });
-		expect(v.looks[0]).toEqual({ ...v1.looks[0], sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS });
+		expect(prod).toEqual({ ...v1.looks[1], sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS, entry: V.ENTRY });
+		expect(v.looks[0]).toEqual({ ...v1.looks[0], sizes: V.SAVED_SIZES, inks: V.DEFAULT_INKS, entry: V.ENTRY });
 		// a change written back is v2, her v1 fields as she had them
 		const next = V.patchSizes(v, 'pc', { her: { size: 16 } }, fonts);
 		expect(next.v).toBe(2);
@@ -461,7 +461,7 @@ describe('Petal’s face and her bubbles’ face, per device', () => {
 			pc: { field: { font: 'Inter', size: 19, weight: 500 }, say: { font: null, size: 16, weight: null }, her: { font: null, size: 17, weight: 400 } },
 			phone: { field: { font: null, size: 21, weight: 400 }, say: { font: null, size: 16, weight: null }, her: { font: null, size: 16, weight: 400 } }
 		});
-		expect({ ...look, sizes: undefined }).toEqual({ ...before.looks[0], sizes: undefined });
+		expect({ ...look, sizes: undefined }).toEqual({ ...before.looks[0], sizes: undefined, entry: V.ENTRY });
 		const vars = V.lookVars(look, fonts);
 		for (const d of V.DEVICES) for (const k of ['say-face', 'her-face']) expect(vars[`--petal-look-${d}-${k}`]).toBe('');
 		expect(vars['--petal-look-font']).toBe('"Petal Josefin"');
@@ -527,7 +527,7 @@ describe('a weight for each voice, per device', () => {
 				b.say.font, b.say.size, b.her.font, b.her.size
 			]);
 		}
-		expect({ ...look, sizes: undefined }).toEqual({ ...before.looks[0], sizes: undefined });
+		expect({ ...look, sizes: undefined }).toEqual({ ...before.looks[0], sizes: undefined, entry: V.ENTRY });
 		const vars = V.lookVars(look, fonts);
 		for (const d of V.DEVICES) {
 			expect(vars[`--petal-look-${d}-say-weight`]).toBe('300'); // the look's normal, as the skin drew it before
@@ -648,8 +648,8 @@ describe('the pairing', () => {
 			pc: { ...hers.pc, say: { font: 'Inter', size: 15, weight: 400 } },
 			phone: { ...hers.phone, say: { font: 'Inter', size: 17, weight: 400 } }
 		});
-		expect({ ...a, sizes: undefined }).toEqual({ ...look('a', 'Petal Josefin'), sizes: undefined });
-		expect(v.looks[1]).toEqual({ ...look('b', 'Josefin Sans'), sizes: hers }); // a look she isn't wearing: untouched
+		expect({ ...a, sizes: undefined }).toEqual({ ...look('a', 'Petal Josefin'), sizes: undefined, entry: V.ENTRY });
+		expect(v.looks[1]).toEqual({ ...look('b', 'Josefin Sans'), sizes: hers, entry: V.ENTRY }); // a look she isn't wearing: untouched
 		expect(v.pair).toBe(V.PAIR);
 		const vars = V.lookVars(a, fonts);
 		expect([vars['--petal-look-pc-say-face'], vars['--petal-look-pc-say-weight'], vars['--petal-look-pc-say-size']]).toEqual(['"Inter"', '400', '0.9375rem']);
@@ -666,7 +666,7 @@ describe('the pairing', () => {
 		expect(a.sizes.pc.say).toEqual({ font: 'Josefin Sans', size: 16, weight: 350 });
 		expect(a.sizes.phone.say).toEqual({ font: 'Inter', size: 17, weight: 400 });
 		const other = V.currentLook(V.vibesOf({ petalVibes: { v: 2, on: 'c', looks: [look('c', 'Jost', hers)] } }, fonts));
-		expect(other).toEqual({ ...look('c', 'Jost'), sizes: hers });
+		expect(other).toEqual({ ...look('c', 'Jost'), sizes: hers, entry: V.ENTRY });
 	});
 	it('met once: a tap back to the look’s own face holds after a reload, and another look she wears later is never touched', () => {
 		let v = V.vibesOf({ petalVibes: { v: 2, on: 'a', looks: [look('a', 'Petal Josefin', hers), look('b', 'Petal Josefin', hers)] } }, fonts);
@@ -680,5 +680,51 @@ describe('the pairing', () => {
 		const a = V.currentLook(V.vibesOf({}, fonts));
 		expect([V.faceOf(a, a.sizes.pc, 'her'), V.faceOf(a, a.sizes.pc, 'field'), V.faceOf(a, a.sizes.pc, 'say')]).toEqual(['Petal Josefin', 'Petal Josefin', 'Inter']);
 		expect(V.facesOf(a).sort()).toEqual(['Inter', 'Petal Josefin']);
+	});
+});
+
+// 🧪 A-SKIN-b (dec 30) · how her entries are drawn (`entry`): the strand she has, and three to try, none chosen for her ·
+// part of a look, so each look keeps its own · a look that says nothing, or something unknown, wears the strand · the
+// shapes themselves live in the skin, one for each name here (unit/skin.test.ts)
+describe('how her entries are drawn', () => {
+	const worn = (v: ReturnType<typeof V.vibesOf>) => V.currentLook(v).entry;
+	it('four names, the strand first, and nothing is chosen for her', () => {
+		expect([...V.ENTRIES]).toEqual(['strand', 'square', 'glass', 'blush']);
+		expect([V.ENTRY, V.DEFAULT_LOOK.entry, worn(V.vibesOf({}, fonts)), worn(kept())]).toEqual(['strand', 'strand', 'strand', 'strand']);
+	});
+	it('an unknown one (a hand edit, a shape let go one day) reads as the strand', () => {
+		for (const odd of [undefined, null, '', 'neon', 3, {}, 'Square', '__proto__', 'constructor']) expect(V.entryOf(odd), String(odd)).toBe('strand');
+		for (const e of V.ENTRIES) expect(V.entryOf(e)).toBe(e);
+	});
+	it('a tap changes that and nothing else, in the look she wears alone; it survives a reload', () => {
+		let v = V.addLook(kept(), 'code');
+		v = V.patchLook(v, { entry: 'square' }, fonts);
+		expect(v.looks.map((l) => l.entry)).toEqual(['strand', 'square']);
+		expect({ ...v.looks[1], entry: 'strand', id: 'petal', name: 'Petal' }).toEqual(v.looks[0]);
+		const again = V.vibesOf({ petalVibes: JSON.parse(JSON.stringify(v)) }, fonts);
+		expect(again).toEqual(v);
+		expect([worn(again), worn(V.switchLook(again, 'petal'))]).toEqual(['square', 'strand']);
+		expect(worn(V.patchLook(again, { entry: 'strand' }, fonts))).toBe('strand'); // and back
+	});
+	it('it goes with the look: a copy keeps it, another part changed leaves it, the pairing leaves it', () => {
+		const glass = V.patchLook(kept(), { entry: 'glass' }, fonts);
+		expect(worn(V.addLook(glass))).toBe('glass');
+		expect(worn(V.patchSizes(glass, 'phone', { her: { size: 19 } }, fonts))).toBe('glass');
+		expect(worn(V.patchInk(glass, 'her', '#ffd1e8', fonts).v)).toBe('glass');
+		expect(worn(V.vibesOf({ petalVibes: { ...glass, pair: undefined } }, fonts))).toBe('glass');
+	});
+	it('no property carries it: it is one word on the page, taken off for the strand', () => {
+		const vars = V.lookVars({ ...V.DEFAULT_LOOK, entry: 'blush' }, fonts);
+		expect(vars).toEqual(V.lookVars(V.DEFAULT_LOOK, fonts));
+		const live = read('src/lib/utils/petal-vibes-live.ts');
+		expect(live).toContain("if (look.entry === ENTRY) root.removeAttribute('data-petal-entry');");
+		expect(live).toContain("else root.setAttribute('data-petal-entry', look.entry);");
+		expect(live).toContain('JSON.stringify([vars, look.entry])'); // so a tap on it alone is worn at once
+	});
+	it('the dial: four big chips inside me, each one wearing the shape it names, its words beside it', () => {
+		const heart = read('src/lib/components/chat/MessageInput/PetalVibes.svelte');
+		expect(heart).toMatch(/\{#if w\.key === 'her'\}[\s\S]*\{#each ENTRIES as shape \(shape\)\}[\s\S]*data-petal-entry-pick=\{shape\}[\s\S]*data-petal-entry-sample=\{shape\}/);
+		for (const e of V.ENTRIES) expect(heart).toMatch(new RegExp(`\\b${e}: \\$i18n\\.t\\(`));
+		expect(heart).toMatch(/\.pv-phone \.pv-entry-sample \{\s*min-height: 2\.75rem;/); // a thumb's reach
 	});
 });

@@ -1,5 +1,6 @@
-// 🌸 petal — theme registrar v0.3
+// 🌸 petal — theme registrar v0.4
 // lives in an upstream-empty file. touches no components. rebase-proof.
+// v0.4 (A-SKIN-b): the tab's icon is the app's own again, Petal's simple square (A-SKIN had put it in a ring)
 (() => {
 	if (window.__petalTheme) return;
 	window.__petalTheme = true;
@@ -10,26 +11,6 @@
 
 	const root = document.documentElement;
 	const isPetal = () => localStorage.getItem('theme') === NAME;
-
-	// her tab (A-SKIN) · her own picture in a ring of the pink to iris her claude.ai tab wears, so her tabs read as one
-	// family (at 16 px the picture alone was a dark smudge). the tab's icon only, and only under her skin: favicon.png,
-	// the sidebar's mark and the app icons are never touched · Open WebUI's licence lets a house of 50 people or fewer
-	// dress its own icon: a bigger one should take this line out
-	const TAB = '/static/petal/tab.png';
-	const KEEP = ['href', 'type', 'sizes'];
-	const tab = (link) => {
-		if (!link.relList || !link.relList.contains('icon')) return;
-		if (isPetal()) {
-			if ((link.getAttribute('href') || '').endsWith(TAB)) return; // hers already (sveltekit writes every icon's address out in full)
-			link.petalWas = KEEP.map((k) => [k, link.getAttribute(k)]);
-			link.removeAttribute('sizes');
-			link.setAttribute('type', 'image/png');
-			link.setAttribute('href', TAB);
-		} else if (link.petalWas) {
-			for (const [k, v] of link.petalWas) v === null ? link.removeAttribute(k) : link.setAttribute(k, v);
-			delete link.petalWas;
-		}
-	};
 
 	const paint = () => {
 		if (isPetal()) {
@@ -44,7 +25,6 @@
 		} else {
 			root.classList.remove(NAME); // owui won't clean up after us
 		}
-		document.querySelectorAll('link[rel~="icon"]').forEach(tab);
 	};
 
 	window.applyTheme = paint; // their hook, our hands
@@ -71,7 +51,6 @@
 			for (const n of m.addedNodes) {
 				if (n.nodeType !== 1) continue; // skip streaming text nodes
 				if (n.tagName === 'SELECT') graft(n);
-				else if (n.tagName === 'LINK') tab(n); // the app writes one of its own as it starts
 				else if (n.querySelectorAll) n.querySelectorAll('select').forEach(graft);
 			}
 	}).observe(root, { childList: true, subtree: true });

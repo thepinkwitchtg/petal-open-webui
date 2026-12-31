@@ -4,9 +4,9 @@ phone, under her 🌸 theme · every colour read from the page's own pixels or i
   the seam        the top edge is one flat colour across the whole window (rgb 9 7 15, where her browser's bar ends), her
                   wide screen too · the light rises lower, violet, under the glow behind her tabs on a wide one · it is painted in the room's own ground: no sheet laid
                   over the page, no blend, no blur
-  woven           her words without a bubble, a strand down their edge · Petal's on a thin thread: down from her picture
-                  where there's room, in the gutter where there's none, never under a word · lit while Petal writes and
-                  quiet after, always still · every word stays white
+  woven           her words without a bubble, a strand down their edge (her other shapes: page/entries.py) · nothing beside
+                  Petal's, at any width, at rest or while she writes: the thread that ran there is gone (A-SKIN-b), only
+                  her waiting cursor is candy · every word stays white · where words leave the screen: page/edges.py
   the chat bar    obsidian under a faint pink to iris tint, in a hairline that wakes when she comes near · nothing behind
                   it blurred · her words and hush's whisper keep their colours, and read at least as clearly · a temporary
                   chat's stays dashed · the box she edits in wears the same frame, her words in it their own face
@@ -17,21 +17,20 @@ phone, under her 🌸 theme · every colour read from the page's own pixels or i
   code            the deepest ground, never pure black, in a hairline frame · JetBrains Mono, brought by the page, only
                   the letters a chat draws fetched · code in a sentence stays white
   what floats     every menu and dialog on the ground her browser's menus wear, in the same hairline (the fork's own ⋯ too),
-                  the row under her hand in their violet · the open chat in the sidebar wears the strand · the settings, over the whole window, in the same room
-  the tab         her picture in the pink to iris ring, under her theme only: another theme gives Open WebUI's back
-  another theme   none of it: her words in upstream's bubble, no thread, no seam
+                  the row under her hand in their violet · the open chat in the sidebar a dark tile, the open tab's
+                  own (A-SKIN-b), the hover still upstream's · the settings, over the whole window, in the same room
+  the tab         Petal's simple square, the app's own icon, under every theme (A-SKIN-b: the ring is gone)
+  another theme   none of it: her words in upstream's bubble, no seam
 """
 
-import asyncio
 import base64
-import json
 import sys
 import time
 import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
-from check import Skip, Suite  # noqa: E402
+from check import Suite  # noqa: E402
 from looks import FIRST, kept  # noqa: E402
 from page import B, call, model_knobs, rhythm, run, settings  # noqa: E402
 
@@ -161,7 +160,7 @@ async def the_seam(p):
     return ' · '.join(out)
 
 
-# ── her words and Petal's, one thread ────────────────────────────────────────────────────────────────────────────
+# ── her words on their strand, nothing beside Petal's ───────────────────────────────────────────────────────────────
 WOVEN = r"""(id) => {
   const row = document.querySelector('#message-' + id); if (!row) return null;
   const her = row.querySelector('[data-petal-her]');
@@ -169,81 +168,79 @@ WOVEN = r"""(id) => {
     return { ground: c.backgroundColor, light: c.backgroundImage.startsWith('radial-gradient'), strand: a.content !== 'none' && a.backgroundImage.includes('linear-gradient'),
       ink: getComputedStyle(her.querySelector('p')).color, box: [r.x, r.y, r.right, r.bottom], room: Math.round((r.right - q.right) * 10) / 10, clicks: a.pointerEvents }; }
   const say = row.matches('[data-petal-say]') ? row : row.querySelector('[data-petal-say]'); const words = say.querySelector('.chat-assistant');
-  const b = getComputedStyle(words, '::before'), r = words.getBoundingClientRect(), pic = say.querySelector('.assistant-message-profile-image')?.getBoundingClientRect();
-  const left = r.x + parseFloat(b.left), wide = parseFloat(b.width);
+  const drawn = [say, words, ...words.querySelectorAll('.markdown-prose')].flatMap((e) => ['::before', '::after'].map((ps) => [e, ps]))
+    .filter(([e, ps]) => !['none', 'normal'].includes(getComputedStyle(e, ps).content)).map(([e, ps]) => e.className.slice(0, 40) + ps);
   const w = document.createTreeWalker(words.querySelector('.markdown-prose'), NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? 1 : 3) });
-  const g = document.createRange(); const n = w.nextNode(); g.selectNodeContents(n);
-  return { shown: b.content !== 'none', x: left + wide / 2, words: g.getBoundingClientRect().x, pic: pic ? pic.x + pic.width / 2 : null, picRight: pic ? pic.right : null,
-    pane: document.querySelector('#chat-pane').clientWidth, paneX: document.querySelector('#chat-pane').getBoundingClientRect().x, rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
-    lights: (b.backgroundImage.match(/linear-gradient/g) || []).length, opacity: b.opacity, clicks: b.pointerEvents, tall: parseFloat(b.height), box: r.height,
-    writing: say.hasAttribute('data-petal-writing'), ink: getComputedStyle(words.querySelector('.markdown-prose p')).color,
-    moves: b.animationName, all: document.querySelector('#messages-container').getAnimations({ subtree: true }) // her display quotes keep their own twinkle
+  const g = document.createRange(); g.selectNodeContents(w.nextNode()); const r = words.getBoundingClientRect(), pic = say.querySelector('.assistant-message-profile-image')?.getBoundingClientRect();
+  return { drawn, words: g.getBoundingClientRect().x, box: [r.x, r.y, r.right, r.bottom], pic: pic ? [pic.x, pic.bottom] : null, pane: document.querySelector('#chat-pane').getBoundingClientRect().x,
+    ink: getComputedStyle(words.querySelector('.markdown-prose p')).color,
+    all: document.querySelector('#messages-container').getAnimations({ subtree: true }) // her display quotes keep their own twinkle
       .filter((x) => x.playState === 'running' && !x.effect?.target?.closest?.('.petal-quote')).map((x) => x.animationName || x.transitionProperty || 'waapi') };
 }"""
+# how far the brightest pixel of each row of a zone stands over that row's own median: a line down it would tower in every row
+# (the room's light changes slowly along the zone, never across it)
+SPIKE = r"""async ([b64, { x, y, w, h }]) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); const k = img.width / innerWidth; const W = Math.max(3, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+  const d = g.getImageData(Math.round(x * k), Math.round(y * k), W, H).data; let most = 0;
+  for (let r = 0; r < H; r++) { const v = []; for (let i = r * W * 4; i < (r + 1) * W * 4; i += 4) v.push(d[i] + d[i + 1] + d[i + 2]); v.sort((a, b) => a - b); most = Math.max(most, v.at(-1) - v[W >> 1]); }
+  return most; }"""
+
+
+async def beside(p, id_: str, say: dict) -> float:
+    """the margin beside Petal's words, from under her picture down, as painted: the tallest spike in it"""
+    x0 = say['pane'] + 1
+    y0 = max(say['box'][1], 100 if p.device == 'phone' else 60, (say['pic'][1] + 6) if say['pic'] and say['pic'][0] < say['words'] - 20 else 0)
+    y1 = min(say['box'][3], (await p.js('innerHeight')) - 220)
+    assert say['words'] - 3 - x0 > 6 and y1 - y0 > 20, f'a margin to look at: {say}'
+    shot = base64.b64encode(await p.p.screenshot(type='png')).decode()
+    return await p.p.evaluate(SPIKE, [shot, {'x': x0, 'y': y0, 'w': say['words'] - 3 - x0, 'h': y1 - y0}])
 
 
 async def woven(p):
     settings(petalVibes=None)
-    cid, ids = planted(more=2)  # long enough that its first turns are painted inside their own boxes (upstream's content-visibility)
+    cid, ids = planted(more=2)
     out = []
-    for w in ([None] if p.device == 'phone' else [1366, 860]):
+    for w in ([None] if p.device == 'phone' else [1366, 860]):  # her picture in the margin, then above her words
         if w:
             await p.p.set_viewport_size({'width': w, 'height': 900})
         await opened(p, cid, ids[-1])
         her = await p.p.evaluate(WOVEN, ids[0])
         assert her['ground'] == 'rgba(0, 0, 0, 0)' and her['light'] and her['strand'], f'no bubble, a pooled light, a strand: {her}'
         assert her['ink'] == WHITE and her['clicks'] == 'none' and 14 <= her['room'] <= 22, f'white words, room before their strand: {her}'
-        say = await p.p.evaluate(WOVEN, ids[1])
-        assert say['shown'] and say['clicks'] == 'none' and say['ink'] == WHITE, say
-        assert say['lights'] == 1 and not say['writing'], f'quiet when Petal is not writing: {say}'
-        assert say['moves'] == 'none' and not say['all'], f'nothing moves at rest: {say}'
-        assert say['x'] + 1 <= say['words'] - 5, f'never under a word: {say}'
-        margin = say['pane'] >= 63 * say['rem']
-        if margin:
-            assert abs(say['x'] - say['pic']) <= 1, f'it falls from her picture: {say}'
-        else:
-            assert say['x'] - 1 >= say['paneX'] + 2, f'in the gutter, inside the window: {say}'
-        assert say['tall'] >= say['box'] - 12, f'all the way down her words: {say}'
-        # the strand and the thread as painted: a lit pink to iris, brighter than the ground beside them
+        # the strand as painted: a lit pink to iris, brighter than the ground beside it
         await p.js(f"document.querySelector('#message-{ids[0]}').scrollIntoView({{block: 'start'}})")
         await p.p.wait_for_timeout(300)
         her = await p.p.evaluate(WOVEN, ids[0])
-        say = await p.p.evaluate(WOVEN, ids[1])
         x1, y0, x2, y2 = her['box']
         mid = (y0 + y2) / 2
         strand, inside = await paint(p, [{'x': x2 - 1.5, 'y': mid, 'w': 1, 'h': 3}, {'x': x2 - 9, 'y': mid, 'w': 4, 'h': 3}])
         assert max(strand) > 150 and strand[2] > strand[1] and sum(strand) > sum(inside) + 150, f'her strand is lit: {strand} beside {inside}'
-        # Petal's thread as painted, on this older reply too: never cut off by its own box
-        older = await p.js(f"!!document.querySelector('#message-{ids[1]}').closest('.message-virtualized')")
-        top = await p.js(f"(() => {{ const e = document.querySelector('#message-{ids[1]} .chat-assistant'); e.scrollIntoView({{block: 'center'}}); return true; }})()")
+        # beside Petal's words: nothing drawn, nothing painted, nothing moving
+        await p.js(f"document.querySelector('#message-{ids[1]} .chat-assistant').scrollIntoView({{block: 'center'}})")
         await p.p.wait_for_timeout(300)
         say = await p.p.evaluate(WOVEN, ids[1])
-        y = await p.js(f"(() => {{ const r = document.querySelector('#message-{ids[1]} .chat-assistant').getBoundingClientRect(); return Math.max(r.y, 60) + Math.min(r.height, innerHeight - 260) / 2; }})()")
-        thread, beside = await paint(p, [{'x': say['x'] - 1, 'y': y, 'w': 2, 'h': 4}, {'x': say['x'] - 8, 'y': y, 'w': 3, 'h': 4}])
-        assert top and max(thread) > 120 and thread[2] > thread[1] and sum(thread) > sum(beside) + 120, \
-            f"Petal's thread is painted, whole: {thread} beside {beside} (an older reply: {older})"
-        out.append(f"{w or 'phone'}{' (older)' if older else ''}: thread {'from her picture' if margin else 'in the gutter'} ({say['words'] - say['x']:.0f} px from the words)")
+        assert not say['drawn'] and not say['all'] and say['ink'] == WHITE, f'no line of any kind beside her words, white, at rest: {say}'
+        spike = await beside(p, ids[1], say)
+        assert spike < 24, f'{w}: the margin beside her words is the quiet room: a spike of {spike} (a line there read over 250)'
+        out.append(f"{w or 'phone'}: her strand {strand} · beside Petal's words nothing (spike {spike})")
     return ' · '.join(out)
 
 
-async def lit_while_writing(p):
+async def while_petal_writes(p):
     settings(petalVibes=None)
     await p.new_chat()
     await p.send('[[long]] [[pace=60]] tell me slowly')
-    lit = await p.until("""(() => { const s = [...document.querySelectorAll('[data-petal-say]')].at(-1);
-        if (!s || !s.hasAttribute('data-petal-writing') || !s.querySelector('.markdown-prose p')) return null;
-        const b = getComputedStyle(s.querySelector('.chat-assistant'), '::before');
+    k = await p.until("""(() => { const s = [...document.querySelectorAll('[data-petal-say]')].at(-1); const waits = s?.querySelector('.animate-cursor-pulse');
+        if (!waits || (s.querySelector('.markdown-prose')?.textContent ?? '').length < 60) return null;
         const i = document.createElement('i'); i.style.color = 'var(--candy)'; s.append(i); const candy = getComputedStyle(i).color; i.remove();
-        const waits = s.querySelector('.animate-cursor-pulse');
-        return { lights: (b.backgroundImage.match(/linear-gradient/g) || []).length, opacity: b.opacity, moves: b.animationName, blur: b.filter, cursor: !!waits && getComputedStyle(waits).backgroundColor === candy }; })()""", 40,
-                        what='the thread, lit')
-    assert lit == {'lights': 2, 'opacity': '1', 'moves': 'none', 'blur': 'none', 'cursor': True}, f'lit and still, never a pulse, her cursor in candy: {lit}'
-    await p.until("[...document.querySelectorAll('button[aria-label=\"Good Response\"]')].length >= 1", 120, what='her reply, written whole')
-    after = await p.until("""(() => { const s = [...document.querySelectorAll('[data-petal-say]')].at(-1);
-        if (s.hasAttribute('data-petal-writing')) return null;
-        return (getComputedStyle(s.querySelector('.chat-assistant'), '::before').backgroundImage.match(/linear-gradient/g) || []).length; })()""", 10, what='quiet again')
-    assert after == 1, after
-    return 'lit while Petal writes (2 still gradients, no motion) · quiet once she is done'
+        return { id: s.id.replace('message-', ''), cursor: getComputedStyle(waits).backgroundColor === candy, mark: s.hasAttribute('data-petal-writing') }; })()""", 60, what='her words, being written')
+    assert k['cursor'] and not k['mark'], f'her waiting cursor in candy, no mark for a line that is gone: {k}'
+    say = await p.p.evaluate(WOVEN, k['id'])
+    assert not say['drawn'], f'nothing beside her words while she writes either: {say}'
+    spike = await beside(p, k['id'], say)
+    assert spike < 24, f'as painted: a spike of {spike}'
+    return f'nothing beside her words while she writes (spike {spike}) · her cursor candy'
 
 
 # ── what helps the eye through a long reply ─────────────────────────────────────────────────────────────────────
@@ -472,7 +469,11 @@ async def menus(p):
             return { tint: c.backgroundColor, own: c.color === getComputedStyle(m.parentElement).color, ground: b.backgroundColor, corners: b.borderRadius, strand: (s.backgroundImage.match(/linear-gradient/g) || []).length }; })()""", 10, what='a found word and her words in the preview')
         assert found['tint'] == 'rgba(255, 91, 247, 0.54)' and found['own'], f'a found word: her tint, its own colour: {found}'
         assert found['ground'] == 'rgba(0, 0, 0, 0)' and found['corners'].startswith('0px 0px ') and found['strand'] == 2, f'her words in the preview: no bubble, their strand: {found}'
-        rows['the search'] = await p.p.locator('.modal [role=option][aria-selected=true]').first.evaluate(UNDER)
+        for _ in range(12):  # (its colour eases in: read once it has settled)
+            rows['the search'] = await p.p.locator('.modal [role=option][aria-selected=true]').first.evaluate(UNDER)
+            if rows['the search'][0] == ROW:
+                break
+            await p.p.wait_for_timeout(100)
         said += ' · a found word in her tint, her words there on their strand'
     assert all(r[0] == ROW for r in rows.values()) and all(rows[k][1] == WHITE for k in rows if k != 'the search'), f'the row under her hand, white words on violet: {rows}'
     if rows:
@@ -486,10 +487,21 @@ async def menus(p):
     await p.p.wait_for_timeout(300)
     said += f" · {', '.join(floats)} in the same frame"
     if p.device == 'desktop':
-        row = await p.until("""(() => { const e = document.querySelector('#sidebar-chat-item.selected'); if (!e) return null; const c = getComputedStyle(e);
-            return { strand: (c.backgroundImage.match(/linear-gradient/g) || []).length, words: getComputedStyle(e.querySelector('div[dir=auto]')).color }; })()""", 10, what='the open chat in the list')
-        assert row['strand'] == 1 and row['words'] == WHITE, f'the open chat wears the strand, its title white: {row}'
-        said += ' · the open chat on its strand'
+        # the open chat in the list: the open tab's own tile, as painted, its title white · another row's hover still upstream's
+        if not await p.js("document.querySelector('#sidebar')?.dataset.state === 'true'"):
+            await p.p.locator('button[aria-label="Open Sidebar"]:visible').first.click()
+            await p.p.wait_for_timeout(700)
+        await p.p.mouse.move(900, 500)
+        await p.p.wait_for_timeout(250)
+        row = await p.until("""(() => { const e = document.querySelector('#sidebar-chat-item.selected'), t = document.querySelector('[data-panel-tab]'); if (!e || !t || e.getBoundingClientRect().x < 0) return null;
+            const r = e.getBoundingClientRect(), q = t.getBoundingClientRect(); const other = [...document.querySelectorAll('#sidebar-chat-item:not(.selected)')].find((x) => x.checkVisibility());
+            return { words: getComputedStyle(e.querySelector('div[dir=auto]')).color, row: [r.x, r.y, r.width, r.height], tab: [q.x, q.y, q.width, q.height],
+              hover: [...(other?.classList ?? [])].filter((x) => x.includes('hover:bg')) }; })()""", 10, what='the open chat in the list')
+        tile, tab = await paint(p, [{'x': row['row'][0] + 12, 'y': row['row'][1] + 3, 'w': row['row'][2] - 40, 'h': 3}, {'x': row['tab'][0] + 12, 'y': row['tab'][1] + 3, 'w': row['tab'][2] - 30, 'h': 2}])
+        assert max(abs(a - b) for a, b in zip(tile, tab)) <= 3 and row['words'] == WHITE, f'the open chat is the open tab\'s tile, its title white: {tile} · the tab {tab} · {row}'
+        assert max(tile) - min(tile) <= 10, f'dark, no violet in it: {tile}'
+        assert any('dark:hover:bg-base-900' in x for x in row['hover']), f"the hover stays upstream's: {row['hover']}"
+        said += f' · the open chat {tile}, as the open tab {tab}'
     return said
 
 
@@ -514,20 +526,26 @@ ICONS = "[...document.querySelectorAll('link[rel~=\"icon\"]')].map((l) => l.getA
 
 
 async def the_tab(p):
+    """Petal's simple square again, the app's own icon links, under her theme as under any other"""
     await p.new_chat()
     await p.p.wait_for_timeout(500)
     mine = await p.js(ICONS)
-    assert mine and all(h.endswith('/static/petal/tab.png') for h in mine), f'her tab, every icon link: {mine}'
-    ok = await p.js("fetch('/static/petal/tab.png').then(async (r) => [r.status, r.headers.get('content-type'), (await r.blob()).size])")
-    assert ok[0] == 200 and 'png' in ok[1] and 1000 < ok[2] < 40000, f'its picture is here: {ok}'
+    assert mine and all('/static/favicon' in (h or '') for h in mine), f'her tab, every icon link the app\'s own: {mine}'
+    kinds = sorted({h.rsplit('.', 1)[-1] for h in mine})
+    assert kinds == ['ico', 'png', 'svg'], f'each its own file: {mine}'
+    ok = await p.js("fetch('/static/favicon.png').then(async (r) => [r.status, r.headers.get('content-type'), (await r.blob()).size])")
+    assert ok[0] == 200 and 'png' in ok[1] and ok[2] > 1000, f'its picture is here: {ok}'
     await p.js("(() => { localStorage.setItem('theme', 'dark'); window.applyTheme(); })()")
     others = await p.js(ICONS)
-    assert len(others) == len(mine) and all('/static/favicon' in (h or '') for h in others), f"another theme: Open WebUI's own again, each its own: {others}"
-    kinds = sorted({h.rsplit('.', 1)[-1] for h in others})
-    assert kinds == ['ico', 'png', 'svg'], f'each link its own file again: {others}'
     await p.js("(() => { localStorage.setItem('theme', 'petal'); window.applyTheme(); })()")
-    assert all(h.endswith('/static/petal/tab.png') for h in await p.js(ICONS)), 'and hers when she comes back'
-    return f"{len(mine)} link(s) → her tab ({ok[2]} bytes) · dark: {others[0]}"
+    assert others == mine == await p.js(ICONS), f'no theme touches it: {mine} · {others}'
+    # and in the conversation her picture stays round
+    settings(petalVibes=None)
+    cid, ids = planted()
+    await opened(p, cid, ids[-1])
+    round_ = await p.js(f"(() => {{ const i = document.querySelector('#message-{ids[1]} .assistant-message-profile-image'); const c = getComputedStyle(i), r = i.getBoundingClientRect(); return [parseFloat(c.borderRadius) >= r.width / 2, r.width === r.height]; }})()")
+    assert round_ == [True, True], f'her picture in the chat, a circle: {round_}'
+    return f"{len(mine)} link(s), the app's own ({ok[2]} bytes) · her picture in the chat still round"
 
 
 async def another_theme(p):
@@ -536,18 +554,18 @@ async def another_theme(p):
     await opened(p, cid, ids[-1])
     k = await p.js(f"""(() => {{ const q = (s) => document.querySelector(s); const c = (e, ps) => getComputedStyle(e, ps); const her = q('#message-{ids[0]} [data-petal-her]');
         return {{ petal: document.documentElement.classList.contains('petal'), bubble: c(her).backgroundColor, light: c(her).backgroundImage, strand: c(her, '::after').content,
-          thread: c(q('#message-{ids[1]} .chat-assistant'), '::before').content, room: c(q('[data-petal-room]')).backgroundImage, bar: c(q('[data-petal-bar]')).backgroundImage,
+          room: c(q('[data-petal-room]')).backgroundImage, bar: c(q('[data-petal-bar]')).backgroundImage,
           select: c(q('#message-{ids[1]} .markdown-prose p'), '::selection').backgroundColor, icon: q('link[rel~="icon"]').getAttribute('href') }}; }})()""")
     assert not k['petal'] and k['bubble'] != 'rgba(0, 0, 0, 0)' and k['light'] == 'none', f"upstream's own bubble: {k}"
-    assert k['strand'] in ('none', 'normal') and k['thread'] in ('none', 'normal') and k['room'] == 'none' and k['bar'] == 'none', f'none of it: {k}'
-    assert k['select'] != SELECT and 'tab.png' not in k['icon'], k
-    return f"bubble {k['bubble']} · no strand, thread, seam or tint · {k['icon']}"
+    assert k['strand'] in ('none', 'normal') and k['room'] == 'none' and k['bar'] == 'none', f'none of it: {k}'
+    assert k['select'] != SELECT and '/static/favicon' in k['icon'], k
+    return f"bubble {k['bubble']} · no strand, seam or tint · {k['icon']}"
 
 
 SCENARIOS = [
     ('🌸 the seam: one flat colour edge to edge, the light lower, no sheet over the page', the_seam),
-    ('🌸 woven: her words without a bubble, Petal\'s on a thread, never under a word', woven),
-    ('🌸 the thread is lit while Petal writes, and still', lit_while_writing),
+    ('🌸 woven: her words without a bubble, nothing beside Petal\'s', woven),
+    ('🌸 nothing beside Petal\'s words while she writes either', while_petal_writes),
     ('🌸 a long reply: candy dots, headings that grow with Petal\'s size, every word white', a_long_reply),
     ('🌸 a thought, opened, stays quieter than the reply', a_thought),
     ('🌸 the chat bar: a tint, a hairline, her words and the whisper as clear', the_bar),
@@ -556,7 +574,7 @@ SCENARIOS = [
     ('🌸 code: the deepest ground, a hairline, its own face', code),
     ('🌸 menus, a dialog, the open chat in the list: one frame', menus),
     ('🌸 the settings stand in the same room', the_settings),
-    ('🌸 her tab wears her picture', the_tab),
+    ('🌸 her tab wears Petal\'s simple square', the_tab),
 ]
 OTHER = [('🌸 another theme: none of it', another_theme)]
 

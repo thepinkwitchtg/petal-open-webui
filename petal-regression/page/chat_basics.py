@@ -48,6 +48,15 @@ async def temp_chat_time_only(p):
 
 
 async def petal_names_it(p):
+    # the titles go one at a time, each after its own quiet stretch: the chats the suites before this one left in line are
+    # named first, so the clock below is this chat's own (A-SKIN-b · four were still waiting, and her turn came at 88 s)
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 180:
+        st = call('GET', '/api/v1/petal/titles/status') or {}
+        lane = st.get('lane') or {}
+        if not st.get('looking') and not lane.get('queued') and lane.get('chat') is None:
+            break
+        time.sleep(0.5)
     await p.send('[[single]] a chat to be named')
     await p.until(WORDS, 60, what='her reply')
     cid = await p.until("(location.pathname.match(/\\/c\\/([^/]+)/) || [])[1] || null", 30, what='the chat id')

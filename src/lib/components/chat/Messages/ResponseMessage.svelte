@@ -1037,7 +1037,6 @@
 		dir={$settings?.chatDirection === 'auto' ? undefined : $settings?.chatDirection}
 		style="scroll-margin-top: 3rem;"
 		data-petal-say={compactPreview ? undefined : ''}
-		data-petal-writing={!compactPreview && !message.done && !message.error ? '' : undefined}
 		use:petalSight={{ on: !message.done, seen: petalSeen }}
 	>
 		<div class={`shrink-0 ltr:mr-2 rtl:ml-2 hidden @lg:flex mt-0.5 `} data-petal-face>

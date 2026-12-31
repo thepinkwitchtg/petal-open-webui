@@ -723,6 +723,15 @@ async def get_task_chats(
 #           short: how many}} and the log line says the same: numbers and kinds, never her words
 #         · the page needs nothing new (≥ 0.28 still)
 #
+# v0.30 · a whisper that opens on "Here" keeps its start (A-SKIN-b, lily dec 30):
+#         · the label rule reached for any "here…:", so "Here, at 11:11, the garden opens for you" came out as "11, the
+#           garden opens for you". now only an intro leaves: one that says here's and names the whisper before its colon
+#           ("Here's one for you: …"), or a label alone on its line, passed over as v0.29 does ("Here you go:", then hers)
+#         · one rule in both cuts (utils/petal_hush_stream: _label · _maybe_label): a line opening on "Here" is held only
+#           while it may yet be an intro, then drawn as she writes it, and what's drawn is never cut back
+#         · a chat's title walks its lines with the same eyes (utils/petal_titles.clean_title)
+#         · the page needs nothing new (≥ 0.28 still)
+#
 ##################################
 
 # 0.14 · upstream's tasks router now holds folder tasks (the old one became system_model): what the hush block took
@@ -1935,7 +1944,7 @@ async def petal_hush_dials(request: Request, user=Depends(get_verified_user)):
     changed = [n for n, d in dials.items() if 'refused' in d or 'adjusted' in d]
     unknown = sorted(k for k in cfg if isinstance(k, str) and k not in _PETAL_HUSH_DIALS and k not in _PETAL_HUSH_WORDS_KEYS
                      and not k.startswith(('_', '#', '//')))  # her notes to herself are hers
-    return {'source': cfg_src, 'dials': dials, 'changed': changed, 'unknown': unknown[:40], 'block': 'v0.29',
+    return {'source': cfg_src, 'dials': dials, 'changed': changed, 'unknown': unknown[:40], 'block': 'v0.30',
             'hammer_s': _PETAL_HUSH_HAMMER_S}
 
 

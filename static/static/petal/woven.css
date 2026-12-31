@@ -1,28 +1,39 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · woven  ·  v0.1 (A-SKIN, lily dec 30)
+   🌸 petal · woven  ·  v0.2 (A-SKIN dec 30 · A-SKIN-b dec 30)
 
    "You're not texting. You're woven."
 
-   no two boxes facing each other: one thread down the page. it
-   runs down the edge of her words, iris to candy, curls under
-   them toward Petal's side, and Petal's words pick it up and
-   carry it down to where she speaks next. no line ever closes
-   a box.
+   no two boxes facing each other: her words wear a light of
+   their own, and Petal's stand in the room itself, nothing
+   beside them. her display quotes keep their own line.
 
    first drawn for claude.ai (her Stylus style), brought home in
    her own tokens, so the two windows read as one.
    nothing here moves: no animation, no blur, no blend layer, and
    nothing is drawn again while the page rests.
+
+   v0.2 · A-SKIN-b, her second look: the neon thread beside
+          Petal's words is gone, on every screen. her entries
+          gain three shapes to choose from in her look (vibes),
+          none of them worn until she taps it. the open chat in
+          the list is a dark tile, like an open tab.
    ═══════════════════════════════════════════════════════════ */
 
 /* ── 1 · her words ──────────────────────────────────────────
-   no bubble: a strand down their edge, its curl underneath, and
-   a light pooled in the bend between them, gone before it
-   reaches Petal's side or the top ([data-petal-her],
-   UserMessage.svelte). room between her words and their strand.
+   [data-petal-her] (UserMessage.svelte). four shapes, one worn
+   at a time: her look says which on <html data-petal-entry>
+   (vibes), and says nothing for the strand, the one she has.
+   the vibes room draws its little samples with the same rules
+   ([data-petal-entry-sample]), so a sample never lies.
    ──────────────────────────────────────────────────────────── */
-html.petal [data-petal-her] {
+
+/* the strand · no bubble: a line down the edge of her words, its curl underneath, and a light pooled in the bend between
+   them, gone before it reaches Petal's side or the top · room between her words and their line */
+html.petal :is([data-petal-her], [data-petal-entry-sample]) {
 	--her-turn: 1.125rem; /* the bend where the strand becomes the curl */
+	/* what glass and blush stand on: her dark, let through a little. without it the room's violet light came up under
+	   them and turned their pink purple */
+	--her-dark: linear-gradient(oklch(from var(--obsidian) l c h / 0.72) 0 0);
 	position: relative;
 	padding: 0.5rem 1.125rem 0.5rem 1rem;
 	border-radius: 0 0 var(--her-turn) 0;
@@ -37,7 +48,7 @@ html.petal [data-petal-her] {
 	);
 }
 /* the strand and its curl are one line: a ring, cut to its right and its foot, two gradients meeting in the bend */
-html.petal [data-petal-her]::after {
+html.petal :is([data-petal-her], [data-petal-entry-sample])::after {
 	content: '';
 	position: absolute;
 	inset: 0;
@@ -55,6 +66,72 @@ html.petal [data-petal-her]::after {
 		linear-gradient(#000 0 0) content-box exclude,
 		linear-gradient(#000 0 0);
 }
+
+/* square · a squared line and its foot, the light laid across her whole entry, strongest at the line and gone at Petal's
+   side (from her Stylus 1.4.0: the corner, the line, the foot and the light over the whole entry; the pink is new) */
+html.petal :is(html[data-petal-entry='square'] [data-petal-her], [data-petal-entry-sample='square']) {
+	--her-end: color-mix(in oklab, var(--candy) 55%, var(--cold)); /* where the line and its foot meet */
+	border-radius: 0;
+	background-image: linear-gradient(
+		270deg,
+		oklch(from var(--cold) l c h / 0.235),
+		oklch(from var(--cold) calc(l - 0.05) c calc(h - 5) / 0.16) 34%,
+		oklch(from var(--cold-deep) l c h / 0.085) 68%,
+		transparent 97%
+	);
+}
+html.petal :is(html[data-petal-entry='square'] [data-petal-her], [data-petal-entry-sample='square'])::after {
+	padding: 0;
+	background:
+		linear-gradient(180deg, var(--frost), color-mix(in oklab, var(--frost) 22%, var(--cold)) min(56%, 2.75rem), var(--her-end)) 100% 0 / 2px 100% no-repeat,
+		linear-gradient(270deg, var(--her-end), oklch(from var(--cold) l c h / 0.45) 42%, transparent 84%) 100% 100% / 100% 1px no-repeat;
+	-webkit-mask: none;
+	mask: none;
+}
+
+/* glass · a fine closed edge whose top catches the light, a cold haze falling from it, soft corners (from her Stylus:
+   the light over the whole entry, and the lit line her field wears along its top) */
+html.petal :is(html[data-petal-entry='glass'] [data-petal-her], [data-petal-entry-sample='glass']) {
+	border-radius: 0.75rem;
+	background-image:
+		linear-gradient(
+			180deg,
+			oklch(from var(--cold) calc(l + 0.02) calc(c * 0.96) h / 0.235),
+			oklch(from var(--cold) calc(l - 0.02) c calc(h - 2) / 0.13) min(38%, 3.5rem),
+			oklch(from var(--cold-deep) l c calc(h + 5) / 0.078) min(80%, 9rem),
+			oklch(from var(--cold-deep) l c calc(h + 7) / 0.09)
+		),
+		var(--her-dark);
+}
+html.petal :is(html[data-petal-entry='glass'] [data-petal-her], [data-petal-entry-sample='glass'])::after {
+	padding: 1px;
+	background: linear-gradient(
+		180deg,
+		oklch(from var(--frost) l c h / 0.86),
+		oklch(from var(--cold) calc(l + 0.04) calc(c * 0.75) calc(h + 1) / 0.37) min(32%, 3rem),
+		oklch(from var(--cold) calc(l - 0.06) c calc(h - 5) / 0.24) min(90%, 9rem),
+		oklch(from var(--cold) calc(l - 0.04) c calc(h - 2) / 0.29)
+	);
+}
+
+/* blush · no line at all: round, one corner tucked toward the next words, pink above and a deeper pink below (from her
+   Stylus: only the light over the whole entry) */
+html.petal :is(html[data-petal-entry='blush'] [data-petal-her], [data-petal-entry-sample='blush']) {
+	border-radius: 1.375rem 1.375rem 0.375rem 1.375rem;
+	background-image:
+		linear-gradient(
+			200deg,
+			oklch(from var(--cold) l c h / 0.225),
+			oklch(from var(--cold) calc(l - 0.05) c calc(h - 4) / 0.165) 50%,
+			oklch(from var(--cold-deep) l c calc(h + 6) / 0.15)
+		),
+		var(--her-dark);
+	box-shadow: inset 0 1px 0 0 oklch(from var(--frost) l c h / 0.17);
+}
+html.petal :is(html[data-petal-entry='blush'] [data-petal-her], [data-petal-entry-sample='blush'])::after {
+	content: none;
+}
+
 /* a chat seen through a small window (the search, the list's hover card) dresses every message in utilities this sheet
    can't outrank. they read these variables, so her words answer there too, and what she wrote inside gets them back */
 html.petal [id^='chat-preview-'] [data-petal-her] {
@@ -62,55 +139,27 @@ html.petal [id^='chat-preview-'] [data-petal-her] {
 	--app-base-800: transparent;
 	--radius-2xl: 0 0 var(--her-turn) 0;
 }
+html.petal[data-petal-entry='square'] [id^='chat-preview-'] [data-petal-her] {
+	--radius-2xl: 0;
+}
+html.petal[data-petal-entry='glass'] [id^='chat-preview-'] [data-petal-her] {
+	--radius-2xl: 0.625rem;
+}
+html.petal[data-petal-entry='blush'] [id^='chat-preview-'] [data-petal-her] {
+	--radius-2xl: 1rem 1rem 0.3rem 1rem;
+}
 html.petal [id^='chat-preview-'] [data-petal-her] > * {
 	--app-base-800: initial;
 	--radius-2xl: 1rem;
 }
 
 /* ── 2 · Petal's words ──────────────────────────────────────
-   the same thread, in the margin. where her picture stands left
-   of the column it falls from her picture; where there is no
-   room (her phone, a pick, a split) it runs in the gutter. it
-   takes no place and no clicks.
-   while Petal writes ([data-petal-writing]) it is lit: a light
-   around it, still, never a pulse.
+   nothing beside them, on any screen (A-SKIN-b: the thread that
+   ran down their margin is gone). the little cursor that waits
+   for her next word is candy, not grey.
    ──────────────────────────────────────────────────────────── */
-html.petal .message-listitem [data-petal-say] .chat-assistant {
-	position: relative;
-}
-html.petal .message-listitem [data-petal-say] .chat-assistant::before {
-	content: '';
-	position: absolute;
-	inset-block: 0.3rem 0.15rem;
-	inset-inline-start: calc(var(--thread-x, -0.75rem) - 7px);
-	width: 14px;
-	pointer-events: none;
-	background: linear-gradient(180deg, transparent, var(--iris) min(1.2rem, 50%), var(--candy)) 50% 0 / 2px 100% no-repeat;
-	opacity: 0.85;
-}
-html.petal .message-listitem [data-petal-say][data-petal-writing] .chat-assistant::before {
-	background:
-		linear-gradient(180deg, transparent, var(--iris) min(1.2rem, 50%), var(--candy)) 50% 0 / 2px 100% no-repeat,
-		linear-gradient(
-			90deg,
-			transparent,
-			color-mix(in oklab, var(--candy) 34%, transparent) 42%,
-			color-mix(in oklab, var(--candy) 34%, transparent) 58%,
-			transparent
-		);
-	/* its light has no hard edge: it rises out of nothing, and its foot stays open while there is more to come */
-	-webkit-mask: linear-gradient(180deg, transparent, #000 1.4rem, #000 calc(100% - 1rem), transparent);
-	mask: linear-gradient(180deg, transparent, #000 1.4rem, #000 calc(100% - 1rem), transparent);
-	opacity: 1;
-}
-/* and the little cursor that waits for her next word is candy, not grey */
 html.petal [data-petal-say] .animate-cursor-pulse {
 	background-color: var(--candy);
-}
-@container (min-width: 63rem) {
-	html.petal:not([data-petal-wide]) .message-listitem > [data-petal-say] {
-		--thread-x: calc(-1 * (var(--petal-pic-gap) + var(--petal-pic) / 2));
-	}
 }
 
 /* ── 3 · what helps the eye through a long reply ────────────
@@ -194,8 +243,13 @@ html.petal [data-petal-say] .markdown-prose tbody tr:nth-child(even) > td {
 }
 
 /* ── 4 · the open chat in the sidebar ───────────────────────
-   the same strand, on its tint: where she is, in the list too.
+   a dark tile, like the open tab above the page: the same seam
+   under the same thin white (A-SKIN-b; it wore the hover's
+   violet, so the two were easy to take for each other). its
+   edge is just enough to find it where the room's light is as
+   bright as the tile. the hover stays as it is.
    ──────────────────────────────────────────────────────────── */
 html.petal #sidebar-chat-item[class~='selected'] {
-	background: var(--grad-strand) 3px 50% / 2px 56% no-repeat, var(--tint-2);
+	background: linear-gradient(rgb(255 255 255 / 0.045) 0 0), var(--petal-seam);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
 }

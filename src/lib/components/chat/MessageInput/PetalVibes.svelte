@@ -14,6 +14,9 @@
 	// A-VIBES-d · a weight inside Petal and inside me too, the same big steppers as her field's, each with a "the look's"
 	// chip: pressed, the part follows the look's normal (one step of it moves them all) · a step gives the part its own
 	// number, inside its face's range · Petal starts as the look's, her bubbles at their old 400 · bold stays the look's
+	// A-SKIN-b · my entries, inside me: four chips, each wearing the shape it names, drawn by the skin's very rules (so a
+	// sample never lies) · the strand is the one she has; square, glass and blush are there to try, none chosen for her ·
+	// one tap, seen at once on the page behind · it belongs to the look, so a look for coding may be square
 	// 🪭 and her long messages: past N lines (8 at first, 4–40) a sent message of hers folds to its first 3, or off · for
 	// every look and both devices (ui.petalFold, apart from her looks) · a chat's ⋯ can say otherwise
 	import { getContext, onMount, tick } from 'svelte';
@@ -27,6 +30,7 @@
 		contrastOf,
 		currentLook,
 		deviceOf,
+		ENTRIES,
 		faceOf,
 		fieldFaceOf,
 		followsNormal,
@@ -55,6 +59,7 @@
 		WHISPER_INKS,
 		WORD_INKS,
 		type Device,
+		type Entry,
 		type Inks,
 		type Look
 	} from '$lib/utils/petal-vibes';
@@ -111,6 +116,15 @@
 	const followLook = (part: 'say' | 'her') => {
 		if (!followsNormal(ds, part)) sized(part === 'say' ? { say: { weight: null } } : { her: { weight: null } });
 	};
+	// how her entries are drawn, in a few words, and what each keeps of the style she wears on claude.ai
+	$: entryNote = (
+		{
+			strand: $i18n.t('the line down its edge and its curl, as it is now'),
+			square: $i18n.t("squared: a line, its foot, light across all of it · her Stylus's own shape, in cold pink"),
+			glass: $i18n.t("a fine edge lit along its top, a cold haze under it · from her Stylus, the light and that lit line"),
+			blush: $i18n.t('no line, round, one corner tucked · from her Stylus, only the light')
+		} as Record<Entry, string>
+	)[look.entry];
 	// 🪭 her long messages: a threshold, or off (a step folds again)
 	$: fold = foldRulesOf($settings);
 	// each part's face, named where she looks at it: the face itself, drawn in it (one not here falls back to Inter in
@@ -401,6 +415,31 @@
 					{inkRefused.ink} {$i18n.t('is too dark to read on her ground')} ({inkRefused.ratio}:1 · {$i18n.t('it needs')} {INK_MIN_CONTRAST})
 				</p>
 			{/if}
+			{#if w.key === 'her'}
+				<div class="pv-label">{$i18n.t('my entries')}</div>
+				<div class="pv-entries" role="radiogroup" aria-label={$i18n.t('my entries')} data-petal-entries>
+					{#each ENTRIES as shape (shape)}
+						<button
+							type="button"
+							class="pv-entry"
+							class:on={look.entry === shape}
+							role="radio"
+							aria-checked={look.entry === shape}
+							data-petal-heart-go
+							data-petal-entry-pick={shape}
+							on:click={() => {
+								patch({ entry: shape });
+								void resize();
+							}}
+						>
+							<span class="pv-entry-sample petal-look-chip-face" style={chipFace(w.missing ? 'Inter' : w.face)} data-petal-entry-sample={shape}
+								>{$i18n.t(shape)}</span
+							>
+						</button>
+					{/each}
+				</div>
+				<p class="pv-quiet" data-petal-entry-note>{entryNote}</p>
+			{/if}
 		</div>
 	{/each}
 
@@ -681,6 +720,42 @@
 	.pv-refused {
 		opacity: 0.8;
 	}
+	/* my entries: each chip a small entry in the shape it names, on the page's own dark */
+	.pv-entries {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.3rem;
+	}
+	.pv-entry {
+		min-width: 0;
+		padding: 0.35rem;
+		border-radius: 12px;
+		border: 1px solid var(--edge-soft, #2a2433);
+		background: var(--obsidian, #0a0710);
+		color: inherit;
+		touch-action: manipulation;
+		transition: border-color 120ms;
+	}
+	.pv-entry-sample {
+		display: flex;
+		align-items: center;
+		min-height: 2.25rem;
+		color: var(--mist, #cbbfd0); /* the shape at its full strength, only the word waits */
+	}
+	.pv-phone .pv-entry-sample {
+		min-height: 2.75rem;
+	}
+	.pv-entry:hover,
+	.pv-entry:focus-visible {
+		border-color: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.4);
+		outline: none;
+	}
+	.pv-entry.on {
+		border-color: oklch(0.711 0.214 var(--p-h-accent, 352) / 0.7);
+	}
+	.pv-entry.on .pv-entry-sample {
+		color: var(--petal-white, #fff);
+	}
 	.pv-step {
 		display: grid;
 		grid-template-columns: 1fr auto 3.4rem auto;
@@ -766,6 +841,7 @@
 		.pv-name,
 		.pv-small,
 		.pv-btn,
+		.pv-entry,
 		.pv-voice {
 			transition: none;
 		}

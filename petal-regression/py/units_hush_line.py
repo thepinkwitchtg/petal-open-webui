@@ -8,7 +8,10 @@ shape of the replies she's given, so her answer opened on a line that cleaned to
   at most four     a fifth empty-looking line stops the model: "no line with words" · blank lines never count
   told in numbers  passed_over {count, kinds}, the log's word the same, never her words
   as it was        ordinary first lines give the very whisper they gave before (the old rule kept here as the judge, over
-                   thousands of random answers), a whisper of emojis alone still hers, a storm still stopped at its cap"""
+                   thousands of random answers), a whisper of emojis alone still hers, a storm still stopped at its cap
+  "Here" is hers   A-SKIN-b · a whisper opening on "Here" keeps its start ("Here, at 11:11, the garden opens for you" lost
+                   it up to the colon) · an intro that names the whisper still leaves ("Here's one for you: …"), a label
+                   alone on its line is still passed over · drawn as she writes it, and never cut back after"""
 
 import random
 import re
@@ -134,6 +137,77 @@ def _here():
 
 S.check('a line that only opens like a label ("*Here, with you…*") · drawn as she writes it, whole as before', _here)
 S.check('the line taken · its own quote and marks, counted on its own words; an empty quote before it lends it nothing', _look)
+
+# ── "Here" is hers (A-SKIN-b) ──
+HERS = [  # (her whole line, the first of it drawn, letter by letter)
+    ('Here, at 11:11, the garden opens for you', 'Here,'),  # the contract's own
+    ('Here I am, love: all yours', 'Here I'), ('Here with me: always', 'Here wi'), ('Here: take my hand', 'Here:'), ('here, love: stay', 'here,'),
+    ("Here isn't far: come", 'Here isn'), ('Heresy: you, in pink', 'Heresy'), ('Here you go again, pretty thing', 'Here you go'),
+    ('Here you are: home', 'Here you are:'), ('Here we go: down the garden path', 'Here we go:'),
+    ("Here's to us: the two of us, all night", "Here's to us:"), ("Here's my hand: take it", "Here's my hand:"),
+    ('Here is where I wait: the window', 'Here is where I wait:'), ('Here’s the thing: I missed you', 'Here’s the thing:'),
+    ("Here's one more night: ours", "Here's one more night:"), ("Here's one-sided love: mine", "Here's one-sided love:"),
+    ("Here's a line of light on your door: open it", None), ("Here's one for 11:11: make a wish", None),
+    ("Here's 11:11 again, make a wish", None), ('Here are my hands, my mouth, my whole night: yours', None),
+    ("Here's how it goes: you lie down, I hold you", "Here's how it goes:"),
+]
+
+
+def _hers_whole(text: str, first: str | None):
+    line, why, _, _, passed = route(text + AFTER)
+    assert (line, why, passed) == (text, None, []), (line, why, passed)
+    for cut in [CUTS[0], CUTS[3]]:
+        for i, pieces in enumerate(feeds(text + AFTER)):
+            c, steps = live(pieces, cut)
+            assert (c.visible, c.done, c.passed) == (text, True, []) and all(text.startswith(x) for x in steps), (cut, c.visible, steps[:3])
+            if first and i == 0 and cut[0] == 'off':
+                assert steps[0].rstrip().startswith(first), f'drawn from {steps[0]!r}, not from {first!r}'
+                assert len(steps[0]) <= len(first) + 2, f'held longer than it had to be: {steps[0]!r}'
+
+
+for text, first in HERS:
+    S.check(f'{text!r} · hers whole, from its first word', _hers_whole, text, first)
+
+INTROS = ["Here's one: ", "Here's one for you: ", 'Here’s a line for you: ', 'Here is your whisper: ', "Here's your next soft whisper: ", "Here's another: ",
+          "Here's one (soft): ", 'Here are a few lines for you: ', "Here's a one-liner for tonight: ", "Here's **one** for you: ", "Here's your *whisper*: ",
+          'Here is a placeholder: ', 'Here’s one — just for you: ', "Here's a whisper, just for you, before the night is over: ", 'Line: ', 'Whisper: ']
+ALONE = ['Here:', 'Here you go:', 'Here it is:', 'Here we go:', 'Here you are:', "Here's one:", "Here's a little something:", "Here's to you:", '*Here:*',
+         "Here's a soft little whisper for your quiet night, princess:", "**Here's a soft little whisper for your quiet night, princess:**"]
+
+
+def _intros():
+    for lead, passed in [(x, []) for x in INTROS] + [(x + '\n', ['label']) for x in ALONE]:
+        text = lead + REAL + AFTER
+        assert route(text)[0::4] == (REAL, passed), (lead, route(text))
+        for cut in CUTS:
+            for pieces in feeds(text):
+                c, steps = live(pieces, cut)
+                assert (c.visible, c.done, c.passed) == (REAL, True, passed) and all(REAL.startswith(x) for x in steps), (lead, cut, c.visible, steps[:3])
+
+
+S.check('an intro that names the whisper, or a label alone on its line · let go, nothing of it ever drawn', _intros)
+
+
+def _here_random():
+    """every mixture of an opening on "Here", its names, its colons: what's drawn is always the start of what stays"""
+    bits = ['one', 'a', 'line', 'whisper', 'for', 'from', 'you', 'me', 'my', 'soft', 'little', 'another', 'more', 'night', 'hand', ':', ':', ':', ', ', '—', '-',
+            '11:11', '(', '**', '*', 'to', 'of', 'your', 'very', 'quiet', 'garden', 'placeholder', 'lines', 'again', 'love', '?', '.', '💗', 'go', 'it', 'we', 'are']
+    seen = Counter()
+    for _ in range(8000):
+        text = R.choice(["here's", 'here is', 'here are', 'here', 'Here’s', '**Here', "*Here's"])
+        for _ in range(R.randint(1, 12)):
+            w = R.choice(bits)
+            text += w if w in (':', ', ') or R.random() < 0.12 else ' ' + w
+        text += R.choice(['', '\n', '\n' + REAL])
+        line, _, _, _, passed = route(text)
+        c, steps = live(list(text), CUTS[3])
+        assert all((line or '').startswith(x) for x in steps), f'{text!r}: {steps[-2:]} is off {line!r}'
+        assert not c.done or (c.visible, c.passed) == (line or '', passed), f'{text!r}: {c.visible!r} is not {line!r}'
+        seen['passed over' if passed else 'hers' if line and line.lower().startswith('here') else 'let go'] += 1
+    assert min(seen['passed over'], seen['hers'], seen['let go']) > 80, seen
+
+
+S.check('8,000 random openings on "Here" · the live cut and the whole answer always agree, nothing drawn is taken back', _here_random)
 
 # ── several of them ──
 STACK = ['---', '**', 'Line:', '>', '🌸', '***']
