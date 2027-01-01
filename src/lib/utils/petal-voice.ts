@@ -51,6 +51,7 @@ import {
 	revoice,
 	speakVoice,
 	stopVoice,
+	letVoiceGo, // 🌀 A-LOOP · at a word's edge
 	takeResume, // 🧵 A54 · where a reply picks up when every try failed
 	voiceResumes,
 	toggleVoice,
@@ -65,7 +66,7 @@ import {
 } from '$lib/utils/petalStream';
 import { fxMode, voiceReveal } from '$lib/utils/petal-quote-fx';
 import { batteryLow } from '$lib/utils/petal-battery';
-import { Trail } from '$lib/utils/petal-trail';
+import { textsIn, Trail } from '$lib/utils/petal-trail';
 import {
 	onTrailMove,
 	trailCounts,
@@ -183,6 +184,14 @@ export const replyOf = (id: string): VoiceReply | undefined => replies.get(id);
  *  browser's own voice all live there) */
 export function stopAllVoice(cause: string) {
 	stopVoice(cause);
+	try {
+		if (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking) speechSynthesis.cancel();
+	} catch {}
+}
+/** 🌀 A-LOOP · her voice lets go at a word's edge (her new message): her stream at the next gap between two words, a
+ *  short fade, any other voice at once */
+export function letAllVoiceGo(cause: string) {
+	letVoiceGo(cause);
 	try {
 		if (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking) speechSynthesis.cancel();
 	} catch {}
@@ -664,13 +673,12 @@ function lettersIn(r: Range, host: HTMLElement): string {
 	let out = '';
 	const root = r.commonAncestorContainer;
 	if (!host.contains(root)) return out;
-	const one = root.nodeType === Node.TEXT_NODE;
-	const walker = one ? null : wordWalker(host, root);
-	const texts: Text[] = [];
-	if (one) {
-		const skip = (root as Text).parentElement?.closest(SKIP);
-		if (!(skip && host.contains(skip))) texts.push(root as Text);
-	} else for (let n = walker!.nextNode(); n; n = walker!.nextNode()) if (r.intersectsNode(n)) texts.push(n as Text);
+	// 🐌 A-PERF · only the pieces inside the range, found from its own start (textsIn): a loop's one paragraph was
+	// walked whole for every look, many times a second while her voice read along
+	const texts = textsIn(r, (t) => {
+		const skip = t.parentElement?.closest(SKIP);
+		return !(skip && host.contains(skip));
+	});
 	for (const t of texts) {
 		const from = t === r.startContainer ? r.startOffset : 0;
 		const to = t === r.endContainer ? r.endOffset : t.data.length;
@@ -891,6 +899,7 @@ function observeHost(host: HTMLElement) {
 		const s = shown;
 		if (!s?.range || !s.host) return;
 		if (!s.host.isConnected || !alive(s.range)) return relocateSoon();
+		if (trail.fits(s.range, s.host)) return; // 🐌 A-PERF · her reply grew below her sentence: its road lies as it was
 		keepPrior(); // 🛰️ A50 · where the lead was on the road laid again
 		pend.add('remount');
 		trail.lay(s.range, s.host, s.row.duration * 1000, keptFor(s.seq, s.row)); // 🛰️ A50 · it stays where it was

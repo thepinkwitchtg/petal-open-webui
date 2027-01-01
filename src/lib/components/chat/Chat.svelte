@@ -83,7 +83,7 @@
 	import { playReply, speakingNow } from '$lib/utils/petal-voice'; // 🔈 auto-playback in speaker mode (A23)
 	import { askedHere, askedLater, autoAfter, bornHere, picked, installAutoplay, newSend, writingNow } from '$lib/utils/petal-autoplay'; // 🔈 A37
 	import { autoMendPlan, mendCopy, mendRulesOf } from '$lib/utils/petal-mend-auto'; // ✂️ A-ECHO · auto-✂️
-	import { runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · a reply that ran away is never copied
+	import { runaway, runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · a reply that ran away is never copied · A-LOOP: her send ends one
 	import { voiceThread } from '$lib/utils/petalStream';
 	import { watchLounge } from '$lib/utils/petal-lounge'; // 🌊 A41 · Petal Stream: she speaks on her own
 	import { setContext as petalSetContext } from 'svelte';
@@ -2001,6 +2001,74 @@
 		return stream;
 	};
 
+	// 🐌 A-PERF · a delta of her reply, applied in one step (no wait inside), so a frame's worth can land in one update
+	const applyResponseCompletion = (event: any, message: any, allowRefresh = true): 'applied' | 'skipped' | 'gap' => {
+		const data = event?.data?.data ?? null;
+		const messageId = event.message_id;
+		const sequence = typeof data?.sequence === 'number' ? data.sequence : null;
+		const lastSequence = messageStreams[messageId]?.sequence;
+		if (message.done) {
+			delete messageStreams[messageId]?.sequence;
+			return 'skipped';
+		}
+		if (sequence !== null) {
+			if (lastSequence !== undefined && sequence <= lastSequence) return 'skipped';
+			if (
+				sequence > (lastSequence ?? 0) + 1 &&
+				allowRefresh &&
+				!$temporaryChat &&
+				!isTemporaryChatId(event.chat_id)
+			) {
+				void refreshChat();
+				return 'gap';
+			}
+			getMessageStream(event.chat_id, messageId).sequence = sequence;
+		}
+		responseCompletionEventHandler(data, message);
+		return 'applied';
+	};
+
+	// 🐌 A-PERF (dec 31, her phone: ten frames a second while Petal wrote in a long chat) · each piece of her words used
+	// to be one whole update of the chat, every message checked again, a hundred times a second under a busy page ·
+	// now the plain word pieces of a reply on this screen wait for the next frame and land together, in their order, as
+	// one update · anything else about that reply (its end, a stop, a tool, a status) lands the pieces first, then itself
+	const petalFrame: { events: any[]; ids: Set<string>; raf: number } = { events: [], ids: new Set(), raf: 0 };
+	const petalGather = (event: any): boolean => {
+		const d = event?.data;
+		if (d?.type !== 'response:completion' || d?.data?.type !== 'response.output_text.delta') return false;
+		if (event.shared || event.chat_id !== $chatId || !event.message_id) return false;
+		const m = history.messages[event.message_id];
+		if (!m || m.done || messageStreams[event.message_id]?.queue.length) return false; // upstream's own order
+		petalFrame.events.push(event);
+		petalFrame.ids.add(event.message_id);
+		if (!petalFrame.raf) petalFrame.raf = requestAnimationFrame(petalFrameFlush);
+		return true;
+	};
+	const petalFrameFlush = () => {
+		if (petalFrame.raf) cancelAnimationFrame(petalFrame.raf);
+		petalFrame.raf = 0;
+		const batch = petalFrame.events.splice(0);
+		petalFrame.ids.clear();
+		let applied = false;
+		const copies = new Map<string, any>();
+		for (const event of batch) {
+			if (event.chat_id !== $chatId) continue; // she left: that chat is read whole where she went
+			const id = event.message_id;
+			if (!history.messages[id]) continue;
+			const message = copies.get(id) ?? { ...history.messages[id] };
+			copies.set(id, message);
+			const r = applyResponseCompletion(event, message);
+			if (r === 'gap') {
+				getMessageStream(event.chat_id, id).queue.push(event);
+				continue;
+			}
+			if (r === 'applied') applied = true;
+		}
+		if (!applied) return;
+		queueMicrotask(() => bridge?.update()); // as each piece told it, once for the frame
+		autoScrollToBottom();
+	};
+
 	const applySequencedCompletionEvent = async (
 		event: any,
 		message: any,
@@ -2012,27 +2080,7 @@
 		const sequence = typeof data?.sequence === 'number' ? data.sequence : null;
 		const lastSequence = messageStreams[messageId]?.sequence;
 
-		if (type === 'response:completion') {
-			if (message.done) {
-				delete messageStreams[messageId]?.sequence;
-				return 'skipped';
-			}
-			if (sequence !== null) {
-				if (lastSequence !== undefined && sequence <= lastSequence) return 'skipped';
-				if (
-					sequence > (lastSequence ?? 0) + 1 &&
-					allowRefresh &&
-					!$temporaryChat &&
-					!isTemporaryChatId(event.chat_id)
-				) {
-					void refreshChat();
-					return 'gap';
-				}
-				getMessageStream(event.chat_id, messageId).sequence = sequence;
-			}
-			responseCompletionEventHandler(data, message);
-			return 'applied';
-		}
+		if (type === 'response:completion') return applyResponseCompletion(event, message, allowRefresh);
 
 		if (data?.done) {
 			delete messageStreams[messageId];
@@ -2294,6 +2342,8 @@
 
 	const chatEventHandler = async (event, cb) => {
 		if (isTemporaryChatId(event.chat_id) && event.chat_id !== $chatId) return;
+		if (petalGather(event)) return; // 🐌 A-PERF · her words while Petal writes: one update a frame
+		if (petalFrame.events.length && event?.message_id && petalFrame.ids.has(event.message_id)) petalFrameFlush(); // …in their order
 		if (event?.data?.type === 'chat:presence') {
 			if (!$socket?.connected || event.chat_id !== $chatId || event.chat_id !== joinedChatId)
 				return;
@@ -4306,6 +4356,20 @@
 		return false;
 	};
 
+	// 🐌 A-PERF · the two frames of re-scroll below, one chain at a time: a reply streaming asks for the bottom every
+	// frame, and each ask used to start two more (three scrolls a frame, each making the chat lay itself out again)
+	const rescroll: { left: number; raf: number | null; behavior: ScrollBehavior } = { left: 0, raf: null, behavior: 'auto' };
+	const rescrollStep = () => {
+		rescroll.raf = null;
+		if (!messagesContainerElement || !autoScroll || rescroll.left <= 0) return void (rescroll.left = 0);
+		messagesContainerElement.scrollTo({
+			top: messagesContainerElement.scrollHeight,
+			behavior: rescroll.behavior
+		});
+		lastScrollTop = messagesContainerElement.scrollTop;
+		if (--rescroll.left > 0) rescroll.raf = requestAnimationFrame(rescrollStep);
+	};
+
 	const scrollToBottom = async (behavior = 'auto') => {
 		await tick();
 		if (messagesContainerElement) {
@@ -4316,24 +4380,9 @@
 			lastScrollTop = messagesContainerElement.scrollTop;
 
 			// Re-scroll over two frames as content-visibility resolves estimated message heights.
-			requestAnimationFrame(() => {
-				if (messagesContainerElement && autoScroll) {
-					messagesContainerElement.scrollTo({
-						top: messagesContainerElement.scrollHeight,
-						behavior
-					});
-					lastScrollTop = messagesContainerElement.scrollTop;
-					requestAnimationFrame(() => {
-						if (messagesContainerElement && autoScroll) {
-							messagesContainerElement.scrollTo({
-								top: messagesContainerElement.scrollHeight,
-								behavior
-							});
-							lastScrollTop = messagesContainerElement.scrollTop;
-						}
-					});
-				}
-			});
+			rescroll.left = 2;
+			rescroll.behavior = behavior as ScrollBehavior;
+			if (rescroll.raf === null) rescroll.raf = requestAnimationFrame(rescrollStep);
 		}
 	};
 
@@ -4565,6 +4614,22 @@
 		const t = get(voiceThread);
 		return (w?.id === id && !w.done) || (t.message_id === id && ['loading', 'playing', 'paused'].includes(t.state));
 	};
+	// 🌀 A-LOOP (lily, dec 31 20:26: "those could like interrupt if I send a new msg~ … her instance stays alive and then
+	// handsoff to another one without much delay") · the reply being written, or a side of the pick being written, read
+	// now the collapse guard's way (its tail, numbers only): a loop is ended by her next message instead of waiting ahead
+	// of it · an ordinary reply still lets her message wait its turn, as before
+	const loopingNow = (): { why: string; chars: number } | null => {
+		const last = history.currentId ? history.messages[history.currentId] : null;
+		if (!last || last.role !== 'assistant' || last.done) return null;
+		const ids = (last.parentId && history.messages[last.parentId]?.childrenIds) || [last.id];
+		for (const id of ids) {
+			const m = history.messages[id];
+			if (!m || m.role !== 'assistant' || m.done) continue;
+			const r = runaway(getOutputText(m.output) || removeAllDetails(m.content ?? ''));
+			if (r) return { why: r.why, chars: r.chars };
+		}
+		return null;
+	};
 	const autoMendHere = async (_chatId: string | null | undefined, messageId: string | null | undefined, when: string) => {
 		if (!_chatId || !messageId || isShared || $temporaryChat || isTemporaryChatId(_chatId) || $chatId !== _chatId)
 			return null;
@@ -4614,12 +4679,11 @@
 		}
 
 		// 🔈 A37 · Settings → 🌸 Petal → Voice decides (per device): after she finishes, or as she writes when that
-		// voice couldn't take this one (a pick plays only the chosen reply, once she picks) · 🌀 A-ECHO: a reply that
-		// ran away is never read aloud
+		// voice couldn't take this one (a pick plays only the chosen reply, once she picks) · 🌀 A-LOOP (lily, dec 31:
+		// "when she loops like that its a feature"): a reply that runs away is read aloud like any other
 		if (
 			!$voiceCall &&
 			!bridge?.connected &&
-			!(message?.id && runawayOf(message.id, visibleContent, true)) &&
 			autoAfter(message.id, message.parentId, history.messages[message.parentId]?.content)
 		) {
 			await tick();
@@ -5946,7 +6010,22 @@
 				)
 			: lastMessage && lastMessage.role === 'assistant' && !lastMessage.done;
 
-		if (isGenerating && (bridgeRequest || !usesBackendQueue(files))) {
+		// 🌀 A-LOOP · her new message ends a loop still streaming (lily, dec 31), whoever would have queued it: the page, or
+		// the rig (0.14: a saved chat's queue lives on the rig, under the reply being written, and it would have held her
+		// message until the loop had run its course)
+		const looping = isGenerating && !bridgeRequest ? loopingNow() : null;
+		if (looping) {
+			console.info('🌀 petal runaway: her new message ends it', looping);
+			// what she sent before it was seen as a loop goes first, in this one message (the queue's own way)
+			const waiting = ($chatRequestQueues[$chatId] ?? []).filter((m) => !m.error);
+			if (waiting.length) {
+				userPrompt = [...waiting.map((m) => m.prompt), userPrompt].filter((x) => x?.trim()).join('\n\n');
+				files = [...waiting.flatMap((m) => m.files ?? []), ...files];
+				chatRequestQueues.update((q) => ({ ...q, [$chatId]: (q[$chatId] ?? []).filter((m) => m.error) }));
+			}
+			await stopResponse(false); // the loop kept as written (the rig saves what was written), her voice lets go
+			await tick();
+		} else if (isGenerating && (bridgeRequest || !usesBackendQueue(files))) {
 			if (bridgeRequest) return { status: 'deferred' };
 			if ($settings?.enableMessageQueue ?? true) {
 				// Enqueue the request

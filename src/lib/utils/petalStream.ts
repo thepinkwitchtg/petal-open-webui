@@ -1,3 +1,4 @@
+import { speakable, wordEdgeAt } from '$lib/utils/petal-pieces'; // 🌀 A-LOOP
 import { cloudVoiceHeader } from '$lib/utils/petal-cloud';
 import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; // 🌸 0.14 · cookie sessions
 // 🌸📻🧵 her voice, one thread (A46 · grown from A19's petal stream, B7's events, A37–A45's autoplay and follow)
@@ -993,8 +994,67 @@ const wayIn = (o: VoiceAsk): string =>
 export function stopVoice(cause: string) {
 	const a = active;
 	if (!a) return;
+	if (letting?.a === a) letting.cancel();
 	if (a.attached) pageEvent(a, 'stop');
 	end(a, 'stopped', cause);
+}
+
+// ── 🌀 A-LOOP · her voice lets go at a word's edge (lily, dec 31: her new message ends a loop) ───────────────────────
+// the sentence playing is laid over its own length, letter by letter (its row: its text, where it starts on the player's
+// clock and how long it lasts), and her voice stops at the next gap between two words, at most LET_GO_MAX_MS away, in a
+// fade of LET_GO_FADE_MS · anything else that stops her meanwhile (her ⏹, a new reply's voice taking over) stops her at
+// once · numbers only in the console
+export const LET_GO_MAX_MS = 700; // at most this long to the next word's edge
+export const LET_GO_FADE_MS = 90;
+let letting: { a: Ask; timer: ReturnType<typeof setTimeout> | null; fade: ReturnType<typeof setInterval> | null; volume: number; cancel: () => void } | null = null;
+
+export function letVoiceGo(cause: string, maxMs = LET_GO_MAX_MS): void {
+	const a = active;
+	if (!a) return;
+	if (letting?.a === a) return; // already letting go
+	const player = el;
+	if (a.kind !== 'stream' || !a.attached || !player || player.paused || player.ended) return stopVoice(cause);
+	const t = player.currentTime;
+	const rate = player.playbackRate || 1;
+	const edge = wordEdgeAt(a.rows.values(), t);
+	const waitMs = edge === null ? 0 : Math.min(maxMs, Math.max(0, ((edge - t) / rate) * 1000 - LET_GO_FADE_MS));
+	const volume = player.volume;
+	const mine: NonNullable<typeof letting> = {
+		a,
+		timer: null,
+		fade: null,
+		volume,
+		cancel: () => {
+			if (mine.timer) clearTimeout(mine.timer);
+			if (mine.fade) clearInterval(mine.fade);
+			mine.timer = mine.fade = null;
+			try {
+				player.volume = volume;
+			} catch {}
+			if (letting === mine) letting = null;
+		}
+	};
+	letting = mine;
+	console.info('🌀 petal voice: lets go at a word edge', { wait_ms: Math.round(waitMs), found: edge !== null });
+	mine.timer = setTimeout(() => {
+		mine.timer = null;
+		if (active !== a) return mine.cancel();
+		const t0 = performance.now();
+		mine.fade = setInterval(() => {
+			const k = Math.min(1, (performance.now() - t0) / LET_GO_FADE_MS);
+			try {
+				player.volume = volume * (1 - k);
+			} catch {}
+			if (k < 1) return;
+			if (mine.fade) clearInterval(mine.fade);
+			mine.fade = null;
+			if (letting === mine) letting = null;
+			if (active === a) stopVoice(cause); // silent by now: it stops, then its volume comes back for the next stream
+			try {
+				player.volume = volume;
+			} catch {}
+		}, 15);
+	}, waitMs);
 }
 export const pauseVoice = () => {
 	const a = active;
@@ -2229,8 +2289,13 @@ export const petalStreamParts = (
 		run = withoutPictures(run);
 		const paras = split(run, 'paragraphs');
 		for (const para of paras.length ? paras : [run]) {
-			const sentences = split(para, 'punctuation').filter((s) => s.trim());
-			sentences.forEach((text, i) => parts.push({ text: text.trim(), para_end: i === sentences.length - 1 }));
+			const sentences = split(para, 'punctuation')
+				.filter((s) => s.trim())
+				.map((s) => s.trim());
+			sentences.forEach((text, i) => {
+				const pieces = speakable(text); // 🌀 A-LOOP · a run that never ends a sentence, in pieces her voice can say
+				pieces.forEach((piece, k) => parts.push({ text: piece, para_end: i === sentences.length - 1 && k === pieces.length - 1 }));
+			});
 		}
 		return parts;
 	});

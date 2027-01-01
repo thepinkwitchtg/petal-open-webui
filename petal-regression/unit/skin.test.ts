@@ -130,13 +130,25 @@ describe('where words leave the screen (A-SKIN-b)', () => {
 		const step = (i: number) => (stops[i - 1][1] - stops[i][1]) / (stops[i][0] - stops[i - 1][0]);
 		expect(Math.max(step(1), step(stops.length - 1))).toBeLessThan(0.4 * Math.max(...stops.slice(1).map((_, i) => step(i + 1)))); // soft at both ends
 		// over a picture of hers the words thin out themselves: the same ramp turned over, stop for stop
-		const turned = of(/\[style\*='background-image'\]/, '--dusk-in')[0];
+		const turned = of(/\.pointer-events-none\.bg-cover\.bg-no-repeat ~ \*/, '--dusk-in')[0];
 		for (const k of [1, 0.6, 0]) expect(read(turned, k).map(([at, a]) => [at, Math.round((1 - a) * 10000) / 10000]), `at ${k}`).toEqual(read(ramp, k));
 	});
 	it('a picture behind the chat: no sheet over it, and the page still draws it where the skin looks', () => {
-		const gone = all.filter(([s, p, v]) => s.includes("[style*='background-image'] ~ *") && p === 'content' && v === 'none');
+		const gone = all.filter(([s, p, v]) => s.includes('.pointer-events-none.bg-cover.bg-no-repeat ~ *') && p === 'content' && v === 'none');
 		expect(gone.length).toBe(1);
 		expect(read('src/lib/components/chat/Chat.svelte')).toMatch(/\{#if backgroundImage\}\s*<div\s+class="pointer-events-none absolute top-0 start-0 w-full h-full bg-cover bg-center bg-no-repeat"\s+style="background-image: url\(\{backgroundImage\}\)"/);
+	});
+	it('🐌 A-PERF · no rule asks an inline style and then looks further: every style change anywhere would re-style the page', () => {
+		// (a tooltip following its button, her voice's sparkles: an inline style changes every frame) · asked of the element
+		// itself it's fine (its own style changed anyway), never followed by a combinator (~ + > or a descendant)
+		const fans: string[] = [];
+		for (const [f, root] of Object.entries(sheets)) // every sheet her skin wears
+			root.walkRules((r: Rule) => {
+				for (const one of r.selectors) if (/\[style[^\]]*\][^,]*?[\s>+~]\s*\S/.test(one.trim())) fans.push(`${f}: ${one}`);
+			});
+		expect(Object.keys(sheets).length).toBeGreaterThan(5);
+		expect(fans).toEqual([]);
+		expect(block).not.toContain("[style*='background-image']");
 	});
 	it('code thins out under its header only while the header is stuck: at rest its first line keeps every letter', () => {
 		const at: string[] = [];

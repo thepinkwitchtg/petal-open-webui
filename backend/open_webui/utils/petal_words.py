@@ -13,6 +13,10 @@ a faithful port of the page's own chain, step for step:
                              sentences, each through cleanText; a tagged passage's parts carry its voice)
   whole(text, finished)      petal-autoplay.ts wholeParts: every sentence once she's done, all but the
                              last while she still writes
+  speakable(sentence)        🌀 A-LOOP · petal-pieces.ts speakable: a run that never ends a sentence (a loop going
+                             round, a purr, a storm with no full stop) cut into pieces her voice can say as they come,
+                             decided from the sentence's start so nothing given moves as the reply grows · every
+                             other sentence stays whole (fixtures/words-cases.json holds both sides to it)
 
 JavaScript's regex habits are kept where they change an answer: `\\d` is ASCII, lengths count UTF-16
 code units, an unmatched group replaces with '', `\\p{RGI_Emoji}` matches whole emoji sequences only
@@ -276,14 +280,99 @@ def without_pictures(content: str) -> str:
     return re.sub(r"[ \t]*\u0000[ \t]*", " ", content)
 
 
+# ── 🌀 A-LOOP · petal-pieces.ts: what her voice can say of a run that never ends a sentence ────────────────────────
+PIECES_V = 1
+PIECE = {"repeat_words": 12, "repeat_distinct": 4, "repeat_min": 40, "long": 300, "long_min": 150, "word_long": 160,
+         "word_cut": 80}
+_WORD = re.compile("[^" + re.escape(_JS_SPACE) + "]+")
+_EDGE = re.compile(r"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$")
+_CLAUSE = re.compile(r"[,;:—–][\"'”’)\]]*$")
+
+
+def _norm(w: str) -> str:
+    return _EDGE.sub("", w) or w
+
+
+def _cut_word(w: str) -> list[str]:
+    out, cur, n = [], [], 0
+    for ch in w:
+        cur.append(ch)
+        n += 2 if ord(ch) > 0xFFFF else 1
+        if n >= PIECE["word_cut"]:
+            out.append("".join(cur))
+            cur, n = [], 0
+    if cur:
+        out.append("".join(cur))
+    return out
+
+
+def speakable(s: str) -> list[str]:
+    """a sentence (already trimmed) as the pieces her voice says · one piece, itself, for every ordinary sentence"""
+    u = [0]
+    for ch in s:  # UTF-16 units up to each index, as the page counts
+        u.append(u[-1] + (2 if ord(ch) > 0xFFFF else 1))
+    if u[-1] <= PIECE["repeat_min"]:
+        return [s]
+    words = [(m.start(), m.end(), m.group(0)) for m in _WORD.finditer(s)]
+    if (len(words) < PIECE["repeat_words"] and u[-1] <= PIECE["long"]
+            and not any(u[b] - u[a] > PIECE["word_long"] for a, b, _ in words)):
+        return [s]
+    out: list[str] = []
+    start, first, last_clause = -1, 0, -1
+
+    def close(end: int) -> None:
+        nonlocal start, last_clause
+        if start >= 0 and end > start:
+            out.append(s[start:end])
+        start, last_clause = -1, -1
+
+    for i, (a, b, w) in enumerate(words):
+        if u[b] - u[a] > PIECE["word_long"]:
+            if start >= 0:
+                close(words[i - 1][1])
+            chunks = _cut_word(w)
+            at = a
+            for c in chunks[:-1]:
+                out.append(c)
+                at += len(c)
+            start, first = at, i
+            continue
+        if start < 0:
+            start, first = a, i
+        n = i - first + 1
+        length = u[b] - u[start]
+        if n >= PIECE["repeat_words"] and length >= PIECE["repeat_min"]:
+            last = {_norm(y[2]) for y in words[i - PIECE["repeat_words"] + 1:i + 1]}
+            if len(last) <= PIECE["repeat_distinct"]:
+                close(b)
+                continue
+        if length >= PIECE["long"]:
+            if last_clause >= first and u[words[last_clause][1]] - u[start] >= PIECE["long_min"]:
+                j = last_clause
+                close(words[j][1])
+                start, first = words[j + 1][0], j + 1
+                if _CLAUSE.search(w) and i > j:
+                    last_clause = i
+                continue
+            close(b)
+            continue
+        if _CLAUSE.search(w):
+            last_clause = i
+    if start >= 0:
+        close(len(s))
+    return out or [s]
+
+
 def _cut(content: str) -> list[dict]:
     out: list[dict] = []
     content = without_pictures(content)
     paras = message_content_parts(content, "paragraphs")
     for para in paras or [content]:
-        sentences = [s for s in message_content_parts(para, "punctuation") if js_trim(s)]
+        sentences = [js_trim(s) for s in message_content_parts(para, "punctuation") if js_trim(s)]
         for i, text in enumerate(sentences):
-            out.append({"text": js_trim(text), "para_end": i == len(sentences) - 1})
+            pieces = speakable(text)  # 🌀 A-LOOP
+            for k, piece in enumerate(pieces):
+                out.append({"text": piece, "para_end": i == len(sentences) - 1 and k == len(pieces) - 1})
     return out
 
 

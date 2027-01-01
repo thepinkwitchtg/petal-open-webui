@@ -35,7 +35,7 @@ FORK = Path(__file__).resolve().parents[2]
 STAGE = FORK / 'petal-regression' / 'lib' / 'hush_stage.js'
 HUSH = FORK / 'static' / 'static' / 'petal' / 'hush.js'
 HOME = """<!doctype html><html class="petal" style="--abyss:#05030a"><head><meta charset="utf-8"></head><body>
-<div data-petal-screen><div><div id="chat-input" contenteditable="true"><p class="is-editor-empty"></p></div></div></div>
+<div data-petal-screen><div><div id="chat-input" contenteditable="true"><p class="is-editor-empty"></p></div></div><button id="send-message-button" type="button"></button></div>
 <script src="/stage.js"></script></body></html>"""
 ARGS = ['--no-sandbox', '--disable-dev-shm-usage']
 DESKTOP = {'viewport': {'width': 1366, 'height': 900}}

@@ -392,17 +392,20 @@ html.petal #sidebar .sidebar-bg-gradient-to-t {
 	}
 }
 /* a picture of hers behind the chat (her own, or a folder's): the room isn't there to dissolve into, so the words thin out
-   themselves, by the same ramp turned over, and the picture stays whole (a still mask, only in such a chat) */
-html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
+   themselves, by the same ramp turned over, and the picture stays whole (a still mask, only in such a chat) · 🐌 A-PERF:
+   the picture's layer is found by its own classes (the chat draws it only when there is a picture): asked by its inline
+   style, every element's style change anywhere (a tooltip following, her voice's sparkles) made the page work out the
+   style of everything after it again, a thousand elements a frame on her phone */
+html.petal .pointer-events-none.bg-cover.bg-no-repeat ~ * #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
 	--dusk-in: rgb(0 0 0 / calc(1 - var(--dusk-k))) 0, rgb(0 0 0 / calc(1 - 0.985 * var(--dusk-k))) 10%, rgb(0 0 0 / calc(1 - 0.9 * var(--dusk-k))) 24%,
 		rgb(0 0 0 / calc(1 - 0.7 * var(--dusk-k))) 42%, rgb(0 0 0 / calc(1 - 0.42 * var(--dusk-k))) 60%, rgb(0 0 0 / calc(1 - 0.18 * var(--dusk-k))) 77%,
 		rgb(0 0 0 / calc(1 - 0.05 * var(--dusk-k))) 91%, #000 100%;
 }
-html.petal .bg-cover[style*='background-image'] ~ * #chat-pane:has(> [id])::before,
-html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > [id]:not(.hidden) + div:not(.absolute)::before {
+html.petal .pointer-events-none.bg-cover.bg-no-repeat ~ * #chat-pane:has(> [id])::before,
+html.petal .pointer-events-none.bg-cover.bg-no-repeat ~ * #chat-pane > [id]:not(.hidden) + div:not(.absolute)::before {
 	content: none;
 }
-html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
+html.petal .pointer-events-none.bg-cover.bg-no-repeat ~ * #chat-pane > :is([id='messages-container'], [id^='note-messages-']) {
 	--dusk-over: var(--dusk-top);
 	-webkit-mask:
 		linear-gradient(180deg, var(--dusk-in)) 0 0 / 100% var(--dusk-over) no-repeat,
@@ -413,7 +416,7 @@ html.petal .bg-cover[style*='background-image'] ~ * #chat-pane > :is([id='messag
 		linear-gradient(#000 0 0) 0 var(--dusk-over) / 100% calc(100% - var(--dusk-over) - var(--dusk-foot) + 1px) no-repeat,
 		linear-gradient(0deg, var(--dusk-in)) 0 100% / 100% var(--dusk-foot) no-repeat;
 }
-html.petal .bg-cover[style*='background-image'] ~ * nav:not(:has(> .hidden)) + #chat-pane > #messages-container {
+html.petal .pointer-events-none.bg-cover.bg-no-repeat ~ * nav:not(:has(> .hidden)) + #chat-pane > #messages-container {
 	--dusk-over: 0px; /* her phone's header holds the top there */
 }
 /* a jump to a message lands in clear air, not in the dusk (upstream writes a margin of its own on each message, meant

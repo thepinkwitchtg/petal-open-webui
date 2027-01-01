@@ -1,11 +1,22 @@
 /* ═══════════════════════════════════════════════════════════
-   🌸 petal · hush  ·  v0.34 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
+   🌸 petal · hush  ·  v0.35 · open + reply + linger + pin + pulse + reflex + thumb · she writes it in
    the empty chat field whispers — and Petal writes the words.
    needs the server's hush block ≥ 0.28 (routers/tasks.py: her words from Petal Hush, the guard (off first),
    the quote flag, her markdown as marks, the facts by slot, her thumb answered live, her voice's pace, the
    size her dials were fitted at, and her dials honoured as she set them; the server's startup check reads this
    line and names an older block)
 
+   v0.35 · her thumb answered at once again (A-FLUID, lily dec 31: "the thumbs hush not responding … a regression from our
+          improvement of queuing and instant user feedback"):
+          · the tap itself is answered in its own frame, in the field's own place: a small soft line over her field ("heard
+            · …", data-petal-hush-sign), whatever holds the whisper back: "she writes it now", "… once the field is empty",
+            "… once her voice has finished" · it leaves when the whisper's first letters land, or after a few seconds ·
+            never a toast · the keep of v0.33/v0.34 still decides when and where the whisper lands, never whether her tap
+            was heard (petalHush.heard({chatId, messageId}): the page calls it on the tap, before anything else)
+          · only her message leaving counts as leaving: her Enter in the field (where Enter sends: never on a touch field,
+            whose Enter writes a new line), the send arrow, and nothing else: her thumbs, the ✧, the 💗 or a scroll with
+            her words in the field used to hold a reply's whisper up to 5 s · a key of hers after it says she stayed, as
+            before (the app may take a while to empty her field, so no clock decides it)
    v0.34 · a few letters typed and erased never cost a reply its whisper (A-VIBES-e): it was let go at her first letter,
           and again as Petal finished, because her writing session outlives the letters she erases
           · her words in the field when the whisper is due (Petal done, her reply read): it waits, and is asked live once
@@ -947,6 +958,10 @@
 		st.left = `${pr.left - hr.left - g.host.clientLeft}px`;
 		st.top = `${pr.top - hr.top - g.host.clientTop}px`;
 		st.width = `${p.clientWidth}px`;
+		/* v0.35 · never past the host's right edge: a scrollbar that narrows the field can't push the glass out sideways
+		   (and the host clips it below: chat.css), so the glass never makes her field scroll */
+		const left = pr.left - hr.left - g.host.clientLeft;
+		st.maxWidth = left > 0 ? `calc(100% - ${left}px)` : '100%';
 		st.font = pc.font || `${pc.fontStyle} ${pc.fontWeight} ${pc.fontSize} / ${pc.lineHeight} ${pc.fontFamily}`;
 		st.lineHeight = pc.lineHeight;
 		st.letterSpacing = pc.letterSpacing;
@@ -1211,6 +1226,7 @@
 			f.drawn++;
 			f.firstAt ??= now;
 			f.lastAt = now;
+			if (f.drawn === 1 && shown.mode === 'thumb') signHide(); // v0.35 · her whisper's first letters: the sign has said its part
 			field()?.style.setProperty('--p-hush', toCss(text)); // the field she can see: the line so far
 			// v0.20 · her marks, her quote or a second row: the glass draws it (its newest letters fade in); else the
 			// placeholder does and the light follows (A48)
@@ -3069,13 +3085,36 @@
 	const LEAVES_MS = 5000;
 	let goesAt = 0;
 	const goesMs = () => Math.max(0, goesAt + LEAVES_MS - Date.now());
+	/* v0.35 · A-FLUID · leaving is her send, nothing else: the send arrow (its pointer, or its click), or her Enter where
+	   Enter sends (a touch field's Enter writes a new line, the app never sends on it) · her next key says she stayed
+	   (never a clock: the app may take a while to empty her field, and a whisper asked meanwhile would land as her
+	   message leaves) */
+	const SEND = '#send-message-button, [id^="send-message-button"]';
+	const touchField = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+	const goes = () => {
+		if (field() && !fieldIsEmpty()) goesAt = Date.now();
+	};
 	const hand = (e) => {
 		const mine = !!fieldOf(e.target);
-		if (mine ? e.key === 'Enter' && !e.shiftKey && !e.isComposing : e.type === 'pointerdown') {
-			if (field() && !fieldIsEmpty()) goesAt = Date.now();
-		} else if (mine) goesAt = 0;
+		if (!mine) {
+			if ((e.type === 'pointerdown' || e.type === 'click') && e.target?.closest?.(SEND)) goes();
+			return;
+		}
+		if (e.type === 'keydown') {
+			const enter = (e.key === 'Enter' || e.keyCode === 13) && !e.shiftKey && !e.isComposing;
+			if (enter && !touchField()) return void goes();
+			if (e.key !== 'Enter') goesAt = 0;
+			return;
+		}
+		if (e.type === 'beforeinput') {
+			// a keyboard whose Enter says nothing in its keydown (an IME's "Unidentified"): its new line says it, where
+			// Enter sends
+			if ((e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') && !touchField()) return void goes();
+			return;
+		}
+		goesAt = 0; // she writes on, cuts, or touches her field: she stayed
 	};
-	for (const ev of ['keydown', 'input', 'cut', 'pointerdown']) document.addEventListener(ev, hand, true);
+	for (const ev of ['keydown', 'beforeinput', 'input', 'cut', 'pointerdown', 'click']) document.addEventListener(ev, hand, true);
 	let watched = null; // { el, mo }
 	const fieldUnwatch = () => {
 		watched?.mo.disconnect();
@@ -3124,7 +3163,64 @@
 			);
 		else quietDrop('thumb');
 		if (news) note('thumb whisper waits', { for: [typing && 'field not empty', reading && 'her voice speaking'].filter(Boolean).join(' · ') });
+		if (news && sign?.el.classList.contains('on') && sign.messageId === t.messageId) signShow(t.messageId, typing, reading); // v0.35 · it says why
 	};
+	/* ── v0.35 · A-FLUID · her tap heard, in its own frame, in the field's own place ─────
+	   a small soft line over her field, drawn the moment she taps (the page calls heard() first thing), saying what
+	   happens to her whisper: written now, or kept until the field is empty, or until her voice has finished · it leaves
+	   when the whisper's first letters land, or after SIGN_MS · no toast, nothing moves at rest (one opacity fade) */
+	const SIGN_MS = 2600;
+	let sign = null; // { el, host, timer, messageId }
+	const signFor = () => {
+		const f = field();
+		/* on the field's frame, over its top edge: inside, the box her words scroll in would cut it off */
+		const host = f?.closest('#message-input-container') ?? f?.closest('form') ?? f?.parentElement;
+		if (!host) return null;
+		if (sign?.host === host && sign.el.isConnected) return sign;
+		sign?.el.remove();
+		if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+		const el = document.createElement('div');
+		el.className = 'petal-hush-sign';
+		el.dataset.petalHushSign = '';
+		el.setAttribute('role', 'status');
+		el.setAttribute('aria-live', 'polite');
+		host.appendChild(el);
+		sign = { el, host, timer: 0, messageId: null };
+		return sign;
+	};
+	const signSays = (typing, reading) =>
+		typing && reading
+			? 'heard · her whisper waits for the field to empty and her voice to finish'
+			: typing
+				? 'heard · her whisper waits for the field to empty'
+				: reading
+					? 'heard · her whisper waits until her voice has finished'
+					: 'heard · she writes it now';
+	const signShow = (messageId, typing, reading) => {
+		const sg = signFor();
+		if (!sg) return false;
+		clearTimeout(sg.timer);
+		sg.el.textContent = signSays(typing, reading);
+		sg.el.dataset.why = typing && reading ? 'both' : typing ? 'field' : reading ? 'voice' : 'now';
+		sg.el.classList.add('on');
+		sg.messageId = messageId ?? null;
+		sg.timer = setTimeout(signHide, SIGN_MS);
+		return true;
+	};
+	const signHide = () => {
+		if (!sign) return;
+		clearTimeout(sign.timer);
+		sign.timer = 0;
+		sign.el.classList.remove('on');
+	};
+	/* the page's tap, first thing (before the verdict leaves): true when the sign shows */
+	const heard = ({ chatId = null, messageId = null } = {}) => {
+		if (!chatId || !messageId || canWhisper()) return false;
+		const shown_ = signShow(messageId, !fieldIsEmpty(), !quietNow());
+		if (shown_) note('thumb heard', { why: sign?.el.dataset.why });
+		return shown_;
+	};
+
 	/* what holds a whisper right now, in words (petalHush.status()) · nothing when none waits */
 	const waitsNow = () => {
 		const hers = tw && !tw.ctrl;
@@ -3365,6 +3461,12 @@
 		thumb,
 		/** v0.28 · her thumb taken back: {chatId, messageId} · the whisper still on its way for it lets go · true when one did */
 		unthumb,
+		/** v0.35 · A-FLUID · her tap heard, in its own frame: {chatId, messageId} · the sign over her field says what happens
+		 *  to her whisper (now · once the field is empty · once her voice has finished) · true when it shows */
+		heard,
+		/** v0.35 · A-FLUID · is her message leaving (her send: the arrow, or Enter where Enter sends)? ms left of its wait for
+		 *  the app, 0 when it isn't (her thumb, her ✧, her 💗 or a scroll never are) · numbers only */
+		leaving: () => ({ ms: goesMs() }),
 		/** what the thumb whisper is doing: waiting for her model, asking, or nothing · v0.33: waiting for her field to empty
 		 *  (typing), the seconds since her tap · numbers only */
 		thumbNow: () =>

@@ -4,6 +4,12 @@ import { petalAuth, petalSignedIn, petalToken } from '$lib/utils/petal-auth'; //
 // notices a boundary); between reads the page only re-derives the phase from the
 // timestamps it was given. no polling: a read happens on mount, when the page comes
 // back into view, after every action, and when a boundary passes while she's looking.
+// ✧ A-FLUID (lily, dec 31: "the orbits/climax reporting slowly … this needs to be restored for fluidity") · a mark she
+// taps is drawn first and saved after: the reply's ✧, the menu's choices, the diary's quick marks and the chip's
+// outcome change in the tap's own frame, the write leaves behind it, and a write that fails takes the change back with
+// one quiet line (marksFailed) · a status the chip ends or a window it closes leaves the chip at once too · what the
+// marks path cost before (her phone, the replica, the CPU at 4×): the ✧ tap 323 ms to its mark (its write, then the
+// menu), a climax two writes in a row, the chip's line a write and then one or two fresh reads of /now
 import { writable, type Writable } from 'svelte/store';
 import { toast } from 'svelte-sonner';
 import {
@@ -37,12 +43,16 @@ export const markersNow = writable<MarkersNow | null>(null);
 export const markersError = writable<string | null>(null);
 
 let inflight: Promise<void> | null = null;
-/** `fresh`: a read already on its way may have left before what was just written, so another follows it */
+let wrote = 0; // ✧ A-FLUID · the chip's writes begun: a read that left before one never draws its picture
+/** `fresh`: a read already on its way may have left before what was just written, so another follows it (and the
+ *  one that left before never draws: what the chip let go of at once stays gone until the read after it) */
 export const refreshMarkers = (fresh = false): Promise<void> => {
 	if (inflight) return fresh ? inflight.then(() => refreshMarkers()) : inflight;
+	const at = wrote;
 	inflight = (async () => {
 		try {
-			markersNow.set(await getMarkersNow(petalToken()));
+			const n = await getMarkersNow(petalToken());
+			if (at === wrote) markersNow.set(n);
 			markersError.set(null);
 		} catch (e) {
 			markersError.set(`${e}`);
@@ -56,9 +66,40 @@ export const refreshMarkers = (fresh = false): Promise<void> => {
 export const markerVia = (): MarkerVia =>
 	typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'phone' : 'owui';
 
+// ✧ A-FLUID · what the chip lets go of leaves its view at once: a window closed, a status or mark voided (the rig's
+// read follows) · a status she ends stays until that read, which brings the window its end opens (gone first, the chip
+// would say nothing in between) · a write that fails puts it back
+const letGoNow = (body: Record<string, unknown>): (() => void) | null => {
+	const ref = typeof body.ref === 'string' ? body.ref : null;
+	if (!ref || !['integration.end', 'void'].includes(String(body.kind))) return null;
+	let was: MarkersNow | null = null;
+	markersNow.update((n) => {
+		if (!n) return n;
+		was = n;
+		const keepT = (x: MarkerTimeline | null) => (x && x.id === ref && body.kind === 'void' ? null : x);
+		const keepW = <W extends { id: string }>(w: W | null | undefined) => (w && w.id === ref ? null : (w ?? null));
+		return {
+			...n,
+			status: keepT(n.status),
+			also: n.also.filter((x) => keepT(x)),
+			integration: keepW(n.integration),
+			...(n.integrations ? { integrations: n.integrations.filter((w) => keepW(w)) } : {})
+		};
+	});
+	return () => was && markersNow.update((n) => (n === null ? n : was));
+};
+
 export const writeMarker = async (body: Record<string, unknown>) => {
-	const r = await postMarker(petalToken(), { via: markerVia(), ...body });
-	await refreshMarkers(true);
+	wrote += 1;
+	const back = letGoNow(body);
+	let r;
+	try {
+		r = await post(body); // in her order, with the ✧ marks
+	} catch (e) {
+		back?.();
+		throw e;
+	}
+	await refreshMarkers(true); // A-DIARY · the chip never shows the picture from before it: the read after it says the rest
 	return r;
 };
 
@@ -237,8 +278,73 @@ const patchById = (id: string, fn: (v: ReplyMarks) => ReplyMarks) => {
 		});
 };
 
-const post = (body: Record<string, unknown>) =>
-	postMarker(petalToken(), { via: markerVia(), ...body });
+// ✧ A-FLUID · her writes leave one after another, in the order she tapped (the page already shows them all): a quick
+// held-then-leaked reaches the rig as held, then leaked · a write that fails never holds up the next
+let writes: Promise<unknown> = Promise.resolve();
+const post = (body: Record<string, unknown>) => {
+	const p = writes.then(() => postMarker(petalToken(), { via: markerVia(), ...body }));
+	writes = p.catch(() => {});
+	return p;
+};
+
+// ✧ A-FLUID · a mark drawn before the rig has named it wears a pending id until it does; anything that acts on it by id
+// (her next tap) waits for the real one · a write that fails says so in one quiet line, and the mark goes back
+const pending = new Map<string, Promise<string>>();
+const named = new Map<string, string>(); // a pending id → the rig's, once it named it (a later tap may still hold the first)
+let pendingN = 0;
+const pendingId = (kind: string) => `pending-${kind}-${Date.now().toString(36)}-${++pendingN}`;
+const realId = async (id: string) => named.get(id) ?? (pending.has(id) ? await pending.get(id)! : id);
+export const marksFailed = writable<{ at: number; line: string } | null>(null);
+const quietly = (what: string, e: unknown): Error => {
+	const line = `${what} · not kept: ${String(e).slice(0, 120)}`;
+	marksFailed.set({ at: Date.now(), line });
+	toast.message(line, { duration: 4000 });
+	return Object.assign(new Error(String(e)), { told: true }); // said once: a caller says nothing more
+};
+/** a failure the marks already said in their one quiet line */
+export const toldAlready = (e: unknown) => !!(e && typeof e === 'object' && (e as { told?: boolean }).told);
+/** a new mark's write, behind its drawing: the pending id becomes the rig's, or the drawing goes back */
+const keepBehind = (tmp: string, write: () => Promise<{ id: string }>, undo: () => void, what: string) => {
+	const p = write().then(
+		(r) => {
+			named.set(tmp, r.id);
+			swapId(tmp, r.id);
+			pending.delete(tmp);
+			return r.id;
+		},
+		(e) => {
+			pending.delete(tmp);
+			undo();
+			throw quietly(what, e);
+		}
+	);
+	pending.set(tmp, p);
+	p.catch(() => {});
+	return p;
+};
+/** every open chat's view of a mark drawn under a pending id, given its real one */
+const swapId = (tmp: string, id: string) => {
+	for (const st of markStores.values())
+		st.update((m) => {
+			let hit = false;
+			const out: Marks = {};
+			for (const [k, v] of Object.entries(m)) {
+				const o = v.orbit?.id === tmp ? { ...v.orbit, id } : v.orbit;
+				const c = v.climax?.id === tmp ? { ...v.climax, id } : v.climax;
+				if (o !== v.orbit || c !== v.climax) hit = true;
+				out[k] = { ...(o ? { orbit: o } : {}), ...(c ? { climax: c } : {}) };
+			}
+			return hit ? out : m;
+		});
+};
+/** the chip's view of an orbit's window, changed in place */
+const patchNowWindow = (id: string, outcome: Outcome) =>
+	markersNow.update((n) => {
+		if (!n) return n;
+		const fix = <W extends { id: string; outcome?: Outcome }>(w: W | null | undefined) =>
+			w && w.id === id ? { ...w, outcome } : (w ?? null);
+		return { ...n, integration: fix(n.integration), ...(n.integrations ? { integrations: n.integrations.map((w) => fix(w)!) } : {}) };
+	});
 
 const anchor = (chatId: string, messageId: string) =>
 	isSavedChatId(chatId) ? { chat_id: chatId, message_id: messageId, temp: false } : { temp: true };
@@ -277,8 +383,14 @@ export const releaseVow = async (id: string, reason: string) => {
 /** ✧ one tap on a reply: an orbit with its outcome open (it opens its own integration window) ·
  * `at` = markMoment(the reply's time): only a past day's reply carries its own moment */
 export const castOrbit = async (chatId: string, messageId: string, at?: number) => {
-	const { id } = await post({ kind: 'orbit', outcome: null, ...(at ? { at } : {}), ...anchor(chatId, messageId) });
-	patchMarks(chatId, messageId, { orbit: { id, at: at ?? nowS(), outcome: null } });
+	const tmp = pendingId('orbit');
+	patchMarks(chatId, messageId, { orbit: { id: tmp, at: at ?? nowS(), outcome: null } }); // ✧ A-FLUID · drawn first
+	const id = await keepBehind(
+		tmp,
+		() => post({ kind: 'orbit', outcome: null, ...(at ? { at } : {}), ...anchor(chatId, messageId) }),
+		() => patchMarks(chatId, messageId, null, 'orbit'),
+		'✧ orbit'
+	);
 	refreshMarkers();
 	return id;
 };
@@ -299,15 +411,41 @@ export const castFreeClimax = async () => {
 
 /** held · leaked · or back to open (null), from the ✧ menu, the chip or the diary */
 export const setOutcome = async (orbitId: string, outcome: Outcome) => {
-	await post({ kind: 'amend', ref: orbitId, fields: { outcome } });
-	patchById(orbitId, (v) => (v.orbit ? { ...v, orbit: { ...v.orbit, outcome } } : v));
+	// ✧ A-FLUID · drawn first (the reply's ✧, the chip's window), saved after, put back if the write fails
+	let was: Outcome | undefined;
+	patchById(orbitId, (v) => {
+		if (v.orbit) was = v.orbit.outcome;
+		return v.orbit ? { ...v, orbit: { ...v.orbit, outcome } } : v;
+	});
+	let wasNow: Outcome | undefined;
+	markersNow.subscribe((n) => {
+		const w = [n?.integration, ...(n?.integrations ?? [])].find((x) => x?.id === orbitId);
+		if (w) wasNow = w.outcome ?? null;
+	})();
+	patchNowWindow(orbitId, outcome);
+	try {
+		await post({ kind: 'amend', ref: await realId(orbitId), fields: { outcome } });
+	} catch (e) {
+		if (was !== undefined) patchById(orbitId, (v) => (v.orbit ? { ...v, orbit: { ...v.orbit, outcome: was ?? null } } : v));
+		if (wasNow !== undefined) patchNowWindow(orbitId, wasNow ?? null);
+		throw toldAlready(e) ? e : quietly('✧ orbit', e);
+	}
 	refreshMarkers();
 };
 
 /** a climax's quality and/or after-feel (null clears one), from the ✧ menu or the diary */
 export const setClimax = async (climaxId: string, fields: { quality?: Quality; after?: After }) => {
-	await post({ kind: 'amend', ref: climaxId, fields });
-	patchById(climaxId, (v) => (v.climax ? { ...v, climax: { ...v.climax, ...fields } } : v));
+	let was: { quality: Quality; after: After } | undefined;
+	patchById(climaxId, (v) => {
+		if (v.climax) was = { quality: v.climax.quality, after: v.climax.after };
+		return v.climax ? { ...v, climax: { ...v.climax, ...fields } } : v;
+	});
+	try {
+		await post({ kind: 'amend', ref: await realId(climaxId), fields });
+	} catch (e) {
+		if (was) patchById(climaxId, (v) => (v.climax && was ? { ...v, climax: { ...v.climax, ...was } } : v));
+		throw toldAlready(e) ? e : quietly(MARKS.climax + ' climax', e);
+	}
 	refreshMarkers();
 };
 
@@ -318,8 +456,15 @@ export const unflagMark = async (
 	which: keyof ReplyMarks,
 	id: string
 ) => {
-	await post({ kind: 'void', ref: id, reason: 'unflagged' });
-	patchMarks(chatId, messageId, null, which);
+	let was: ReplyMarks[keyof ReplyMarks] | undefined;
+	marksFor(chatId).subscribe((m) => (was = m[messageId]?.[which]))();
+	patchMarks(chatId, messageId, null, which); // ✧ A-FLUID · gone from the view at once
+	try {
+		await post({ kind: 'void', ref: await realId(id), reason: 'unflagged' });
+	} catch (e) {
+		if (was) patchMarks(chatId, messageId, { [which]: was } as Partial<ReplyMarks>);
+		throw toldAlready(e) ? e : quietly(which === 'climax' ? MARKS.climax + ' climax' : '✧ orbit', e);
+	}
 	refreshMarkers();
 };
 
@@ -333,29 +478,57 @@ export const markAs = async (
 	target: 'held' | 'leaked' | 'climax',
 	moment?: number // a reply without a mark yet: markMoment(its time)
 ) => {
+	// ✧ A-FLUID · every choice is drawn in the tap's own frame: the writes leave behind it, in order, and a write that
+	// fails puts the mark back as it was, with one quiet line
 	if (!cur?.orbit && !cur?.climax) {
 		const kind = target === 'climax' ? 'climax' : 'orbit';
 		const extra = target === 'climax' ? { quality: null, after: null } : { outcome: target };
-		const { id } = await post({ kind, ...extra, ...(moment ? { at: moment } : {}), ...anchor(chatId, messageId) });
 		const at = moment ?? nowS();
+		const tmp = pendingId(kind);
 		patchMarks(
 			chatId,
 			messageId,
-			target === 'climax' ? { climax: { id, at, quality: null, after: null } } : { orbit: { id, at, outcome: target } }
+			target === 'climax' ? { climax: { id: tmp, at, quality: null, after: null } } : { orbit: { id: tmp, at, outcome: target } }
+		);
+		await keepBehind(
+			tmp,
+			() => post({ kind, ...extra, ...(moment ? { at: moment } : {}), ...anchor(chatId, messageId) }),
+			() => patchMarks(chatId, messageId, null, kind),
+			kind === 'climax' ? MARKS.climax + ' climax' : '✧ orbit'
 		);
 	} else if (target === 'climax') {
 		if (cur?.climax || !cur?.orbit) return;
-		const at = cur.orbit.at;
-		const { id } = await post({ kind: 'climax', quality: null, after: null, at, ...anchor(chatId, messageId) });
-		await post({ kind: 'void', ref: cur.orbit.id, reason: 'it was a climax' });
-		patchMarks(chatId, messageId, { climax: { id, at, quality: null, after: null } }, 'orbit');
+		const orbit = cur.orbit;
+		const at = orbit.at;
+		const tmp = pendingId('climax');
+		patchMarks(chatId, messageId, { climax: { id: tmp, at, quality: null, after: null } }, 'orbit');
+		await keepBehind(
+			tmp,
+			async () => {
+				const r = await post({ kind: 'climax', quality: null, after: null, at, ...anchor(chatId, messageId) });
+				await post({ kind: 'void', ref: await realId(orbit.id), reason: 'it was a climax' });
+				return r;
+			},
+			() => patchMarks(chatId, messageId, { orbit }, 'climax'),
+			MARKS.climax + ' climax'
+		);
 	} else if (cur?.orbit) {
 		return setOutcome(cur.orbit.id, cur.orbit.outcome === target ? null : target);
 	} else if (cur?.climax) {
-		const at = cur.climax.at;
-		const { id } = await post({ kind: 'orbit', outcome: target, at, ...anchor(chatId, messageId) });
-		await post({ kind: 'void', ref: cur.climax.id, reason: 'it was an orbit' });
-		patchMarks(chatId, messageId, { orbit: { id, at, outcome: target } }, 'climax');
+		const climax = cur.climax;
+		const at = climax.at;
+		const tmp = pendingId('orbit');
+		patchMarks(chatId, messageId, { orbit: { id: tmp, at, outcome: target } }, 'climax');
+		await keepBehind(
+			tmp,
+			async () => {
+				const r = await post({ kind: 'orbit', outcome: target, at, ...anchor(chatId, messageId) });
+				await post({ kind: 'void', ref: await realId(climax.id), reason: 'it was an orbit' });
+				return r;
+			},
+			() => patchMarks(chatId, messageId, { climax }, 'orbit'),
+			'✧ orbit'
+		);
 	} else return;
 	refreshMarkers();
 };

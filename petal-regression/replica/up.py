@@ -165,6 +165,7 @@ def up(py: str | None = None, root: str | None = None) -> dict:
           'password': cred['password'], 'base': base, 'python': py, 'version': version,
           'model_log': env['STUB_MODEL_LOG'], 'voice_log': env['FAKE_VOICE_LOG'], 'voice_knobs': env['FAKE_VOICE_KNOBS'],
           'model_knobs': env['STUB_MODEL_KNOBS'],
+          'model_clock': str(Path(env['STUB_MODEL_LOG']).with_name('model-clock.jsonl')),  # 🌀 A-LOOP · [[clock]]
           'decide_knobs': env['STAND_DECIDE_KNOBS'], 'decide_log': env['STAND_DECIDE_LOG'],
           'sleep_knobs': env['STAND_SLEEP_KNOBS'], 'sleep_log': env['STAND_SLEEP_LOG'],
           'ledger_knobs': env['STAND_LEDGER_KNOBS'], 'ledger_log': env['STAND_LEDGER_LOG'],

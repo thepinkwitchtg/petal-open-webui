@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
+	import { readable, type Readable } from 'svelte/store';
 	import { settings } from '$lib/stores';
 	import { dress, quoteSegs } from '$lib/utils/petal-quote';
 
@@ -11,11 +12,14 @@
 	// its words skip the per-word fade: the quote's gradient ink is cut from the whole line at once,
 	// so a fade can't show there (and an arriving emoji would flash as a silhouette)
 	const dressed = getContext('petal-quote') === true;
+	// 🐌 A-PERF · a reply that runs away (ResponseMessage says so): its words land as plain text, no per-word fade (each
+	// animated span re-styled the whole paragraph as it landed)
+	const plainWords = getContext<Readable<boolean> | undefined>('petal-plain-words') ?? readable(false);
 
 	$: raw = token?.raw ?? '';
 </script>
 
-{#if done || dressed || !($settings?.chatFadeStreamingText ?? true)}
+{#if done || dressed || $plainWords || !($settings?.chatFadeStreamingText ?? true)}
 	{#if dressed}
 		{#each quoteSegs(dress(raw)) as seg}{#if seg.kind === 'mark'}<span class="pq-mark"
 					>{seg.text}</span

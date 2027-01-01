@@ -6,6 +6,10 @@ her message picks a script by a marker: [[single]] [[long]] [[rich]] [[tags]] [[
 collapse's shape, written fast) · [[stormy]] (A-ECHO: a few prose sentences, then the storm, as a reply that collapses)
 [[brokenlong]] (A-ECHO: her marks left open in a reply of a few paragraphs, for the auto-✂️) · [[brokentags]]
 (A-MEND-b: the dec 24 shapes, a ** beside a voice tag and lone ** in the middle)
+[[loop=N]] (A-LOOP: her dec 31 loop, a lead sentence then one token × N, a token a piece) · [[clock]] (A-LOOP: the
+stream's clock kept in $STUB_MODEL_CLOCK, one JSON line a reply: when each piece left and how much was written by then,
+numbers only, so a suite can tell how far behind her words her voice was asked) · [[prose=N]] (A-PERF: about N
+characters of her prose, bold, italics and an emoji in each sentence, three sentences a paragraph, a word a piece) ·
 [[slowright=N]] (a pick's second side written N times slower) · [[pickrich]] (a pick's sides in her prose, as [[rich]]
 writes it) · [[pace=N]] ms between chunks. a pick's turn is asked
 twice: the first ask gets the left words, the second the right. a task (any X-Petal-Kind, or a non-streamed ask of
@@ -64,6 +68,7 @@ from aiohttp import web
 
 LOG = Path(os.environ.get('STUB_MODEL_LOG', '/tmp/petal-regression-model.jsonl'))
 KNOBS = Path(os.environ.get('STUB_MODEL_KNOBS', '/tmp/petal-regression-model-knobs.json'))
+CLOCK = Path(os.environ.get('STUB_MODEL_CLOCK', str(LOG.with_name('model-clock.jsonl'))))  # 🌀 A-LOOP · [[clock]]
 
 
 _BLOCKS: set = set()  # A58 · the stand-in prefix cache: every full block it has computed, by its chained hash
@@ -307,6 +312,18 @@ def script(last: str, body: dict) -> tuple[list[str], float]:
         lead = [] if m else ['She begins softly, and the lantern sways over the river.',
                              'Then the words start to go round and round.']
         return lead + [storm(n)], (pace if re.search(r'\[\[pace=', last) else 2.0)
+    m = re.search(r'\[\[loop=(\d+)\]\]', last)
+    if m:  # 🌀 A-LOOP · her loop (dec 31): a sentence, then one token going round, as a model writes it
+        return ['She hums it once, softly, and then it goes round.'] + ['yours~'] * min(int(m.group(1)), 20000), pace
+    m = re.search(r'\[\[prose=(\d+)\]\]', last)
+    if m:  # 🐌 A-PERF · a long reply in her prose, for the frames a stream costs
+        out, size, i = [], 0, 0
+        while size < min(int(m.group(1)), 200000):
+            line = prose(RICH[i % len(RICH)]) + ('\n\n' if i % 3 == 2 else '')
+            out.append(line)
+            size += len(line) + 1
+            i += 1
+        return out, pace
     if '[[pick]]' in last:
         n = turns.get(last, 0)
         turns[last] = n + 1
@@ -521,6 +538,7 @@ async def _answer(req: web.Request, raw: bytes, body: dict):
             await asyncio.sleep(0.002)
 
     seeded, crowded = '[[seeded]]' in last, False
+    clock = [] if '[[clock]]' in last else None  # 🌀 A-LOOP · [t, characters written by then], a piece at a time
     try:
         await send({**base, 'choices': [{'index': 0, 'delta': {'role': 'assistant', 'content': ''}, 'finish_reason': None}]})
         pieces = re.findall(r'\S+\s*', text)
@@ -533,12 +551,18 @@ async def _answer(req: web.Request, raw: bytes, body: dict):
             if crowded:
                 piece = f'crowded{i}' + piece[len(piece.rstrip()):]
             await send({**base, 'choices': [{'index': 0, 'delta': {'content': piece}, 'finish_reason': None}]})
+            if clock is not None:
+                clock.append([round(time.time(), 4), (clock[-1][1] if clock else 0) + len(piece)])
         await send({**base, 'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'stop'}]})
         if (body.get('stream_options') or {}).get('include_usage'):
             await send({**base, 'choices': [], 'usage': usage})
         await resp.write(b'data: [DONE]\n\n')
     except (ConnectionResetError, RuntimeError):
         pass
+    finally:
+        if clock is not None:
+            with CLOCK.open('a') as f:
+                f.write(json.dumps({'id': cid, 'at': clock[0][0] if clock else time.time(), 'n': len(clock), 'clock': clock}) + '\n')
     return resp
 
 

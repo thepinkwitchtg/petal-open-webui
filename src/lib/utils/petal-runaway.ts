@@ -1,4 +1,10 @@
 // 🌀 A-ECHO · the collapse guard — a reply that ran away renders folded, the chat always opens
+// 🌀 A-LOOP (lily, dec 31: "when she loops like that its a feature~ we need the audio to keep up as well") · the guard
+// still reads every reply and says its numbers, but nothing is hidden by default: a reply that runs away streams as
+// written, her voice reading along · the fold is her choice, in 💗 vibes ("fold a reply that runs away", this device's,
+// kept in this browser: foldRunaways) · a storm still never holds the page: past RUNAWAY_PLAIN characters it is drawn as
+// plain text in pieces of about PLAIN_PIECE characters (plainPieces · ResponseMessage): as it grows only its last piece
+// changes, the ones before keep their layout, so a 120k storm costs a frame what its last piece costs
 //
 // dec 21: during a pick both replies collapsed into a synonym + emoji storm, and the page hung opening the chat.
 // a reply that runs away shows a small folded card instead ("this reply ran away · open"), while it grows and after:
@@ -10,7 +16,74 @@
 // read in linear time over its tail (TAIL characters), fenced code never counted (a long log or a table of numbers
 // is not a storm) · numbers only leave this file, never her words or Petal's
 
+import { writable } from 'svelte/store';
+
 export const RUNAWAY_V = 1;
+/** past this many characters a reply that runs away is drawn as plain text (never thousands of markdown pieces) */
+export const RUNAWAY_PLAIN = 30000;
+/** the plain text's pieces: about this many characters each, cut after a space or a line's end */
+export const PLAIN_PIECE = 2048;
+
+/** would a cut here split what she sees as one character? inside a surrogate pair, right after a join, or before a
+ *  join, a variation, a combining mark, a skin tone, a tag or a keycap */
+const tied = (text: string, at: number) => {
+	const c = text.charCodeAt(at);
+	if (c >= 0xdc00 && c <= 0xdfff) return true;
+	if (text.charCodeAt(at - 1) === 0x200d) return true;
+	const cp = text.codePointAt(at) ?? 0;
+	return (
+		cp === 0x200d ||
+		(cp >= 0xfe00 && cp <= 0xfe0f) ||
+		(cp >= 0x300 && cp <= 0x36f) ||
+		(cp >= 0x1f3fb && cp <= 0x1f3ff) ||
+		(cp >= 0xe0020 && cp <= 0xe007f) ||
+		cp === 0x20e3
+	);
+};
+/** 🌀 A-LOOP · a long text in pieces, each piece fixed once the text has grown past it (only the last one grows): cut
+ *  after the last space or line end in the second half of each stretch, else at its end (never inside a character or
+ *  an emoji's join) · the pieces put together are the text, exactly */
+export function plainPieces(text: string, size = PLAIN_PIECE): string[] {
+	const out: string[] = [];
+	const half = Math.max(1, size >> 1);
+	let b = 0;
+	while (text.length - b > size) {
+		let cut = -1;
+		for (let i = b + size - 1; i >= b + half; i--) {
+			const c = text.charCodeAt(i);
+			if (c === 32 || c === 10 || c === 9) {
+				cut = i + 1;
+				break;
+			}
+		}
+		if (cut < 0) {
+			cut = b + size;
+			while (cut > b + 1 && tied(text, cut)) cut--;
+		}
+		out.push(text.slice(b, cut));
+		b = cut;
+	}
+	out.push(text.slice(b));
+	return out;
+}
+
+// ── 🌀 A-LOOP · her fold, this device's (off unless she turns it on) ──
+const FOLD_KEY = 'petal-runaway-fold';
+const foldRead = () => {
+	try {
+		return typeof localStorage !== 'undefined' && localStorage.getItem(FOLD_KEY) === 'on';
+	} catch {
+		return false;
+	}
+};
+export const foldRunaways = writable<boolean>(foldRead());
+export const setFoldRunaways = (on: boolean) => {
+	try {
+		if (on) localStorage.setItem(FOLD_KEY, 'on');
+		else localStorage.removeItem(FOLD_KEY);
+	} catch {}
+	foldRunaways.set(on);
+};
 export const RUN = {
 	repeat: 32,
 	repeatChars: 240,

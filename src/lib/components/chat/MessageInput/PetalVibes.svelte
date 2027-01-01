@@ -71,6 +71,7 @@
 	} from '$lib/utils/petal-vibes';
 	import { carryVoice, ensureFont, fontState, loadManifest, manifestDropped, setVibes, vibeFonts, wearLook } from '$lib/utils/petal-vibes-live';
 	import { FOLD_SHOW, foldRulesOf, LINES_MAX, LINES_MIN, setFold, stepLines, withFoldLines, withFoldOn } from '$lib/utils/petal-fold';
+	import { foldRunaways, setFoldRunaways } from '$lib/utils/petal-runaway'; // 🌀 A-LOOP · her fold of a loop, this device's
 	import {
 		DIAL_MAX,
 		DIAL_STEP,
@@ -564,6 +565,21 @@
 			? `${$i18n.t('past')} ${fold.lines} ${$i18n.t('lines, a message of hers shows its first')} ${FOLD_SHOW} · ${$i18n.t('one tap opens it')}`
 			: $i18n.t('her messages show whole')}
 		· {$i18n.t("every look, both devices · a chat's ⋯ can say otherwise")}
+	</p>
+
+	<!-- 🌀 A-LOOP · her loops stream as written: folding one is her choice, on this device -->
+	<div class="pv-label" data-petal-runaway-head>{$i18n.t("Petal's loops")}</div>
+	<div class="pv-step pv-step-weight" data-petal-look-step="runaway">
+		<span class="pv-step-name">{$i18n.t('fold a reply that runs away')}</span>
+		<button type="button" class="pv-font pv-follow" class:on={$foldRunaways} aria-pressed={$foldRunaways} data-petal-heart-go
+			data-petal-runaway-switch aria-label={`${$i18n.t('fold a reply that runs away')}: ${$foldRunaways ? $i18n.t('on') : $i18n.t('off')}`}
+			on:click={() => setFoldRunaways(!$foldRunaways)}>{$foldRunaways ? $i18n.t('on') : $i18n.t('off')}</button>
+	</div>
+	<p class="pv-quiet" data-petal-runaway-note>
+		{$foldRunaways
+			? $i18n.t('a reply that runs away shows folded · one tap opens it · her voice reads it all the same')
+			: $i18n.t('a reply that runs away streams as written, her voice reading along')}
+		· {$i18n.t('only on this device')}
 	</p>
 
 	<div class="pv-label" data-petal-look-face-label>{$i18n.t("the look's face")}</div>

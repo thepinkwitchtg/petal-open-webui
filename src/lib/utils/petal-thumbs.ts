@@ -121,6 +121,20 @@ export function whisperFor(v: Verdict): boolean {
 	}
 }
 
+type Heard = { heard?: (o: { chatId: string; messageId: string }) => unknown };
+
+/** 🤫 A-FLUID · her tap heard in its own frame: hush's sign over her field says what happens to her whisper (now, once
+ *  the field is empty, once her voice has finished) before anything else happens · → whether it showed */
+export function heardTap(chatId: string | null | undefined, messageId: string | null | undefined): boolean {
+	if (!chatId || !messageId || typeof window === 'undefined') return false;
+	try {
+		const hush = (window as unknown as { petalHush?: Heard }).petalHush;
+		return typeof hush?.heard === 'function' && hush.heard({ chatId, messageId }) === true;
+	} catch {
+		return false;
+	}
+}
+
 type Unhush = { unthumb?: (o: { chatId: string; messageId: string }) => unknown };
 
 /** 👍🏻 A-BLOOM · her thumb taken back: a whisper still on its way for it lets go · → whether one did */

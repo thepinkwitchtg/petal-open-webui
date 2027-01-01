@@ -620,10 +620,9 @@
 
 	// A11 · ✧ an orbit's window: its outcome is one tap here too (tap the lit one again → open)
 	const OUTCOMES = ['held', 'leaked'] as const;
-	const pickOutcome = (id: string, outcome: 'held' | 'leaked' | null) =>
-		act(async () => {
-			await setOutcome(id, outcome);
-		});
+	// ✧ A-FLUID · the window's outcome changes in the tap's own frame (setOutcome draws it first, and says a failure in
+	// its own quiet line, the outcome going back)
+	const pickOutcome = (id: string, outcome: 'held' | 'leaked' | null) => void setOutcome(id, outcome).catch(() => {});
 
 	const openIntegration = () =>
 		act(async () => {

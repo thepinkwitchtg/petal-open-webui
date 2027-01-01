@@ -99,17 +99,33 @@ const flow = () => 18 + Math.random() * 30;
 const reduced = () =>
 	typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+/** 🐌 A-PERF · the text a range covers, in order, found from its own start and left at its end: never a walk over the
+ *  words around it (a loop's one paragraph holds hundreds of pieces, and her sentence was looked for among all of
+ *  them many times a second while her voice read along) · `accept`: which pieces count */
+export function textsIn(range: Range, accept: (t: Text) => boolean = () => true): Text[] {
+	const root = range.commonAncestorContainer;
+	if (root.nodeType === Node.TEXT_NODE) return accept(root as Text) ? [root as Text] : [];
+	const out: Text[] = [];
+	const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	const sc = range.startContainer;
+	const first = sc.nodeType === Node.TEXT_NODE ? sc : (sc.childNodes[range.startOffset] ?? null);
+	if (!first) {
+		// it starts past its container's last child (seldom): every piece, asked whether it's in the range
+		for (let n = w.nextNode(); n; n = w.nextNode()) if (range.intersectsNode(n) && accept(n as Text)) out.push(n as Text);
+		return out;
+	}
+	w.currentNode = first;
+	for (let n: Node | null = first.nodeType === Node.TEXT_NODE ? first : w.nextNode(); n; n = w.nextNode()) {
+		if (range.comparePoint(n, 0) > 0) break; // past its end
+		if (accept(n as Text)) out.push(n as Text);
+	}
+	return out;
+}
+
 /** the lines a range covers, as boxes (text only: each text node measured on its own) */
 export function lineBoxes(range: Range) {
 	const out: { left: number; right: number; top: number; bottom: number }[] = [];
-	const root = range.commonAncestorContainer;
-	const texts: Text[] = [];
-	if (root.nodeType === Node.TEXT_NODE) texts.push(root as Text);
-	else {
-		const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-		for (let n = w.nextNode(); n; n = w.nextNode()) if (range.intersectsNode(n)) texts.push(n as Text);
-	}
-	for (const t of texts) {
+	for (const t of textsIn(range)) {
 		const r = document.createRange();
 		r.setStart(t, t === range.startContainer ? range.startOffset : 0);
 		r.setEnd(t, t === range.endContainer ? range.endOffset : t.length);
@@ -145,7 +161,10 @@ export class Trail {
 	private host: HTMLElement | null = null;
 	private lead: HTMLElement | null = null; // the leading sparkle (a still dot with reduced motion)
 	private leadAnim: Animation | null = null;
-	private dust = new Set<HTMLElement>(); // marks alive: each leaves the page when its own fall ends (A35)
+	// marks alive, each with its own fall: each leaves the page when its fall ends (A35) · 🐌 A-PERF: the trail keeps each
+	// mark's fall itself, never asking the page for it (getAnimations() made the whole page work out its style again, for
+	// every mark, about thirty times a second while a reply grew: the phone's style per frame twice what it was)
+	private dust = new Map<HTMLElement, Animation>();
 	private held = new Set<Animation>(); // marks holding off her screen or in a hidden tab (only these play on)
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private io: IntersectionObserver | null = null;
@@ -163,11 +182,27 @@ export class Trail {
 		};
 	}
 
+	// 🐌 A-PERF · each reply's marks live in one layer of their own, laid over its words at their size and closed to the
+	// page's layout (contain: size layout): a mark landing in the reply itself made the page lay out the reply's whole
+	// text again to place it, thirty times a second while her voice read (on her phone, most of a frame when she
+	// scrolled as Petal wrote) · the layer stands where the marks stood, after the reply's own blocks
+	private layers = new WeakMap<HTMLElement, HTMLElement>();
+	private layerOf(host: HTMLElement): HTMLElement {
+		let l = this.layers.get(host);
+		if (l && l.parentElement === host) return l;
+		l = host.querySelector<HTMLElement>(':scope > .pv-layer') ?? document.createElement('div');
+		l.className = 'pv-layer';
+		l.setAttribute('aria-hidden', 'true');
+		if (l.parentElement !== host) host.appendChild(l);
+		this.layers.set(host, l);
+		return l;
+	}
+
 	private mark(cls: string, host: HTMLElement) {
 		const i = document.createElement('i');
 		i.className = `pv-mark ${cls}`;
 		i.setAttribute('aria-hidden', 'true');
-		host.appendChild(i);
+		this.layerOf(host).appendChild(i);
 		return i;
 	}
 
@@ -188,6 +223,24 @@ export class Trail {
 	 *  the same sentence laid again (her reply drawn again, the page moved under it): the lead stays where it was on
 	 *  it (a share of its road), shown at once, never put back to her clock behind it (the next pin meets her from
 	 *  there: it waits, never steps back) */
+	/** 🐌 A-PERF · does the road laid still lie under these words? (her reply growing below her sentence moves none of
+	 *  its lines: nothing to lay again) */
+	fits(range: Range, host: HTMLElement): boolean {
+		const road = this.road;
+		if (!road || this.host !== host) return false;
+		const box = host.getBoundingClientRect();
+		const lines = lineBoxes(range);
+		if (lines.length !== road.lines.length) return false;
+		return lines.every((l, i) => {
+			const r = road.lines[i];
+			return (
+				Math.abs(l.left - box.left - r.x0) < 0.5 &&
+				Math.abs(l.right - box.left - r.x1) < 0.5 &&
+				Math.abs(l.bottom - box.top - (l.bottom - l.top) * 0.08 - r.y) < 0.5
+			);
+		});
+	}
+
 	lay(range: Range, host: HTMLElement, ms: number, keep: number | null = null) {
 		style();
 		this.stopDrops();
@@ -204,7 +257,7 @@ export class Trail {
 		}));
 		this.road = lines.length ? { lines, total: lines.reduce((n, l) => n + (l.x1 - l.x0), 0) || 1 } : null;
 		if (!this.road) return this.lead?.classList.remove('pv-on');
-		if (!this.lead || this.lead.parentElement !== host) {
+		if (!this.lead || this.lead.parentElement !== this.layerOf(host)) {
 			this.lead?.remove();
 			this.lead = this.mark('pv-lead', host);
 		}
@@ -275,10 +328,10 @@ export class Trail {
 		if (!this.host || !this.leadAnim || this.hooks.simple()) return;
 		const at = this.roadAt(Number(this.leadAnim.currentTime ?? 0) / this.ms);
 		if (!at) return;
-		if (this.dust.size >= CAP) this.away(this.dust.values().next().value as HTMLElement);
+		if (this.dust.size >= CAP) this.away(this.dust.keys().next().value as HTMLElement);
 		const s = this.mark('', this.host);
-		this.dust.add(s);
 		const a = (Math.random() < PETAL_SHARE ? petal : sparkle)(s, at);
+		this.dust.set(s, a);
 		const gone = () => this.vanish(s);
 		a.addEventListener('finish', gone);
 		a.addEventListener('cancel', gone);
@@ -286,16 +339,18 @@ export class Trail {
 
 	/** a mark leaves the page (its fall ended) */
 	private vanish(s: HTMLElement) {
-		if (!this.dust.delete(s)) return;
-		for (const a of s.getAnimations()) this.held.delete(a);
+		const a = this.dust.get(s);
+		if (!a) return;
+		this.dust.delete(s);
+		this.held.delete(a);
 		s.remove();
 	}
 
 	/** a mark leaves at once, mid-fall (held where she can't see it, or past the cap) */
 	private away(s: HTMLElement) {
-		const anims = s.getAnimations();
+		const a = this.dust.get(s);
 		this.vanish(s);
-		for (const a of anims) a.cancel();
+		a?.cancel();
 	}
 
 	private stopDrops() {
@@ -419,12 +474,11 @@ export class Trail {
 		this.stopDrops();
 		try {
 			this.leadAnim?.pause();
-			for (const s of this.dust)
-				for (const a of s.getAnimations())
-					if (a.playState === 'running') {
-						a.pause();
-						this.held.add(a);
-					}
+			for (const a of this.dust.values())
+				if (a.playState === 'running') {
+					a.pause();
+					this.held.add(a);
+				}
 		} catch {}
 	}
 
@@ -455,8 +509,8 @@ export class Trail {
 			}, 320);
 		}
 		const seen = !!this.host?.isConnected && this.seen();
-		for (const s of [...this.dust]) {
-			const falling = s.isConnected && s.getAnimations().some((a) => a.playState === 'running');
+		for (const [s, a] of [...this.dust]) {
+			const falling = s.isConnected && a.playState === 'running';
 			if (seen && falling) continue; // it finishes its fall, then leaves by itself
 			this.away(s);
 		}
@@ -494,7 +548,7 @@ export class Trail {
 	/** for the eyes and the tests, numbers only: how its parts are doing */
 	get state() {
 		let alive = 0;
-		for (const s of this.dust) if (s.getAnimations().some((a) => a.playState === 'running')) alive += 1;
+		for (const a of this.dust.values()) if (a.playState === 'running') alive += 1;
 		return {
 			lead: this.leadAnim?.playState ?? null,
 			alive, // marks falling right now
@@ -511,6 +565,7 @@ export class Trail {
 // Lily's pink, in gradients only: candy on the night skins, a deeper candy on light ones (a petal's tint
 // is its own, picked for the skin when it falls)
 const STYLE = `
+.pv-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; contain: size layout style; }
 .pv-mark { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
 .pv-lead {
 	--pv-core: 255 91 176; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;

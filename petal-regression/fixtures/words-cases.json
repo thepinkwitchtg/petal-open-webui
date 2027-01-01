@@ -1,0 +1,278 @@
+{
+ "v": 1,
+ "piece": {
+  "repeat_words": 12,
+  "repeat_distinct": 4,
+  "repeat_min": 40,
+  "long": 300,
+  "long_min": 150,
+  "word_long": 160,
+  "word_cut": 80
+ },
+ "cases": [
+  {
+   "name": "a short sentence",
+   "text": "She smiles, and the garden settles.",
+   "pieces": [
+    "She smiles, and the garden settles."
+   ]
+  },
+  {
+   "name": "an ordinary long sentence with clauses",
+   "text": "amber maple kelp, birch lilac coral amber coral lilac garnet jade, amber garnet dahlia fern dahlia dahlia kelp amber fern coral garnet, lilac hazel dahlia garnet dahlia dahlia ember fern hazel fern lilac maple coral iris ember, dahlia, maple lilac kelp ember dahlia, dahlia hazel amber",
+   "pieces": [
+    "amber maple kelp, birch lilac coral amber coral lilac garnet jade, amber garnet dahlia fern dahlia dahlia kelp amber fern coral garnet, lilac hazel dahlia garnet dahlia dahlia ember fern hazel fern lilac maple coral iris ember, dahlia, maple lilac kelp ember dahlia, dahlia hazel amber"
+   ]
+  },
+  {
+   "name": "just under the long line",
+   "text": "birch ember birch kelp birch dahlia dahlia fern coral lilac coral hazel amber hazel jade maple iris ember fern jade hazel kelp jade amber birch hazel coral maple lilac jade lilac hazel maple amber ember hazel maple maple hazel fern dahlia amber birch garnet jade ember hazel coral amber coral birch",
+   "pieces": [
+    "birch ember birch kelp birch dahlia dahlia fern coral lilac coral hazel amber hazel jade maple iris ember fern jade hazel kelp jade amber birch hazel coral maple lilac jade lilac hazel maple amber ember hazel maple maple hazel fern dahlia amber birch garnet jade ember hazel coral amber coral birch"
+   ]
+  },
+  {
+   "name": "just over the long line, a clause in it",
+   "text": "jade amber dahlia ember iris lilac lilac garnet dahlia hazel hazel fern maple dahlia lilac maple kelp, garnet dahlia ember lilac jade maple amber, jade ember dahlia lilac garnet, hazel dahlia fern lilac birch birch jade hazel kelp coral birch ember amber ember maple dahlia garnet dahlia coral iris birch lilac fern hazel kelp ember",
+   "pieces": [
+    "jade amber dahlia ember iris lilac lilac garnet dahlia hazel hazel fern maple dahlia lilac maple kelp, garnet dahlia ember lilac jade maple amber, jade ember dahlia lilac garnet,",
+    "hazel dahlia fern lilac birch birch jade hazel kelp coral birch ember amber ember maple dahlia garnet dahlia coral iris birch lilac fern hazel kelp ember"
+   ]
+  },
+  {
+   "name": "a very long sentence with clauses",
+   "text": "garnet dahlia dahlia amber dahlia dahlia, garnet fern birch amber lilac garnet amber maple, garnet hazel birch, maple ember hazel amber lilac dahlia birch fern, jade fern dahlia amber hazel, lilac maple lilac lilac fern iris birch coral ember dahlia garnet ember garnet ember kelp birch dahlia coral, birch ember maple dahlia, birch iris hazel lilac coral, jade ember maple lilac jade lilac iris jade ember ember jade fern kelp birch coral coral iris lilac coral coral iris jade garnet dahlia fern, fern dahlia hazel coral birch jade coral birch kelp coral, amber fern dahlia, garnet iris, ember birch, garnet ember amber iris ember lilac birch dahlia jade maple garnet kelp ember kelp dahlia coral jade birch ember hazel hazel hazel dahlia fern ember hazel kelp garnet iris amber, iris maple hazel iris jade maple hazel maple amber lilac, garnet ember garnet hazel hazel garnet hazel coral lilac ember ember lilac birch, garnet hazel birch iris kelp ember coral, fern jade ember birch jade, kelp amber hazel birch maple iris amber, dahlia birch birch, birch fern ember maple jade amber garnet iris hazel hazel dahlia kelp amber fern jade jade amber coral jade birch garnet fern, ember iris kelp garnet birch amber amber maple hazel maple fern maple fern, ember garnet maple lilac fern lilac garnet lilac iris maple maple iris birch amber fern iris maple fern garnet amber maple dahlia jade iris ember",
+   "pieces": [
+    "garnet dahlia dahlia amber dahlia dahlia, garnet fern birch amber lilac garnet amber maple, garnet hazel birch, maple ember hazel amber lilac dahlia birch fern, jade fern dahlia amber hazel,",
+    "lilac maple lilac lilac fern iris birch coral ember dahlia garnet ember garnet ember kelp birch dahlia coral, birch ember maple dahlia, birch iris hazel lilac coral,",
+    "jade ember maple lilac jade lilac iris jade ember ember jade fern kelp birch coral coral iris lilac coral coral iris jade garnet dahlia fern, fern dahlia hazel coral birch jade coral birch kelp coral, amber fern dahlia, garnet iris, ember birch,",
+    "garnet ember amber iris ember lilac birch dahlia jade maple garnet kelp ember kelp dahlia coral jade birch ember hazel hazel hazel dahlia fern ember hazel kelp garnet iris amber, iris maple hazel iris jade maple hazel maple amber lilac,",
+    "garnet ember garnet hazel hazel garnet hazel coral lilac ember ember lilac birch, garnet hazel birch iris kelp ember coral, fern jade ember birch jade, kelp amber hazel birch maple iris amber, dahlia birch birch,",
+    "birch fern ember maple jade amber garnet iris hazel hazel dahlia kelp amber fern jade jade amber coral jade birch garnet fern, ember iris kelp garnet birch amber amber maple hazel maple fern maple fern,",
+    "ember garnet maple lilac fern lilac garnet lilac iris maple maple iris birch amber fern iris maple fern garnet amber maple dahlia jade iris ember"
+   ]
+  },
+  {
+   "name": "a very long sentence, no clause marks",
+   "text": "fern fern garnet amber lilac garnet amber lilac kelp amber birch jade jade lilac ember dahlia garnet garnet lilac hazel garnet jade fern lilac lilac coral birch jade lilac amber dahlia jade birch dahlia garnet birch garnet jade iris lilac hazel kelp ember iris coral kelp birch iris kelp dahlia garnet fern garnet kelp amber iris ember ember coral amber lilac fern jade lilac birch fern garnet iris iris lilac coral kelp jade fern jade dahlia lilac ember kelp amber kelp kelp garnet kelp maple coral hazel jade lilac coral iris iris iris kelp jade ember dahlia hazel birch hazel amber lilac hazel iris fern ember coral lilac ember iris garnet birch coral fern amber dahlia kelp maple hazel amber amber fern hazel amber maple lilac ember ember hazel coral fern birch dahlia kelp dahlia amber garnet hazel maple maple dahlia kelp ember lilac fern ember garnet coral ember hazel fern coral fern iris maple hazel dahlia dahlia fern lilac ember maple jade jade ember maple lilac ember iris kelp ember iris amber ember ember dahlia birch jade coral dahlia fern maple jade hazel maple amber hazel lilac amber birch lilac dahlia amber fern garnet amber kelp garnet garnet coral hazel hazel jade ember maple ember jade hazel fern coral maple coral lilac maple ember jade coral coral kelp jade dahlia jade hazel amber garnet iris garnet ember iris kelp jade birch fern lilac iris amber hazel hazel kelp birch fern",
+   "pieces": [
+    "fern fern garnet amber lilac garnet amber lilac kelp amber birch jade jade lilac ember dahlia garnet garnet lilac hazel garnet jade fern lilac lilac coral birch jade lilac amber dahlia jade birch dahlia garnet birch garnet jade iris lilac hazel kelp ember iris coral kelp birch iris kelp dahlia garnet",
+    "fern garnet kelp amber iris ember ember coral amber lilac fern jade lilac birch fern garnet iris iris lilac coral kelp jade fern jade dahlia lilac ember kelp amber kelp kelp garnet kelp maple coral hazel jade lilac coral iris iris iris kelp jade ember dahlia hazel birch hazel amber lilac hazel iris fern",
+    "ember coral lilac ember iris garnet birch coral fern amber dahlia kelp maple hazel amber amber fern hazel amber maple lilac ember ember hazel coral fern birch dahlia kelp dahlia amber garnet hazel maple maple dahlia kelp ember lilac fern ember garnet coral ember hazel fern coral fern iris maple hazel",
+    "dahlia dahlia fern lilac ember maple jade jade ember maple lilac ember iris kelp ember iris amber ember ember dahlia birch jade coral dahlia fern maple jade hazel maple amber hazel lilac amber birch lilac dahlia amber fern garnet amber kelp garnet garnet coral hazel hazel jade ember maple ember jade",
+    "hazel fern coral maple coral lilac maple ember jade coral coral kelp jade dahlia jade hazel amber garnet iris garnet ember iris kelp jade birch fern lilac iris amber hazel hazel kelp birch fern"
+   ]
+  },
+  {
+   "name": "her loop: one token going round ×247",
+   "text": "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+   "pieces": [
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~ yours~",
+    "yours~ yours~ yours~ yours~ yours~ yours~ yours~"
+   ]
+  },
+  {
+   "name": "a loop of two",
+   "text": "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+   "pieces": [
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~",
+    "you mine~ you mine~ you mine~ you mine~ you mine~ you mine~"
+   ]
+  },
+  {
+   "name": "a loop of four",
+   "text": "i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now i am yours now",
+   "pieces": [
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now i am yours now",
+    "i am yours now i am yours now"
+   ]
+  },
+  {
+   "name": "a loop of five (the long line cuts it)",
+   "text": "i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now",
+   "pieces": [
+    "i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now",
+    "i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now",
+    "i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now",
+    "i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now",
+    "i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now i am all yours now"
+   ]
+  },
+  {
+   "name": "her purr, one unbroken word",
+   "text": "purrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "pieces": [
+    "purrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   ]
+  },
+  {
+   "name": "a purr inside a sentence",
+   "text": "She leans in and purrs purrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr and then she sleeps against you",
+   "pieces": [
+    "She leans in and purrs",
+    "purrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "rrrrrrrrrrrrrrrrrrrrrrrr and then she sleeps against you"
+   ]
+  },
+  {
+   "name": "a storm, no full stop",
+   "text": "Echo Pulse Vibes Echo Glow Vibes Resonance Vibe Energy Aura Vibration Wave Echo Pulse Pulse Vibes Vibration Wave Aura Wave Vibration Shimmer Shimmer Wave Energy Shimmer Vibe Resonance Vibe Aura Resonance Glow Vibe Glow Vibe Vibe Vibration Frequency Aura Shimmer Echo Vibe Resonance Frequency Pulse Aura Glow Resonance Glow Resonance Echo Vibes Pulse Shimmer Echo Vibes Vibration Shimmer Vibes Energy Vibe Vibration Aura Echo Shimmer Wave Vibration Shimmer Glow Echo Pulse Echo Glow Aura Energy Glow Wave Pulse Echo Resonance Frequency Shimmer Resonance Energy Shimmer Shimmer Resonance Vibration Aura Glow Frequency Echo Resonance Vibe Aura Pulse Frequency Echo Echo Wave Vibe Resonance Aura Frequency Aura Vibration Echo Energy Wave Pulse Frequency Shimmer Frequency Energy Shimmer Frequency Glow Resonance Pulse Glow Echo Vibration Shimmer Vibe Wave Aura Pulse Wave Resonance Echo Shimmer Glow Pulse Wave Vibes Aura Echo Pulse Vibration Vibration Vibration Glow Shimmer Energy Energy Vibes Vibration Aura Frequency Shimmer Vibes Vibration Resonance Echo Pulse Vibes Shimmer Aura Vibration Vibration Energy Aura Vibes Energy Resonance Energy Energy Vibes Pulse Vibration Aura Wave Wave Vibration Pulse Vibes Aura Glow Glow Echo Echo Wave Aura Frequency Echo Vibe Vibe Pulse Echo Pulse Frequency Vibe Shimmer Vibe Wave Aura Energy Frequency Wave Glow Glow Vibration Resonance Energy Glow Glow Pulse Vibes Energy Resonance Aura Vibe Resonance Vibration Vibes Wave Vibes Glow Shimmer Vibration Wave Energy Vibration Energy Frequency Glow Pulse Glow Shimmer Resonance Vibes Wave Shimmer Vibe Wave Echo Frequency Frequency Echo Vibe Shimmer Frequency Vibration Energy Glow Glow Echo Vibration Vibe Vibe Glow Vibration Aura Echo Glow Wave Frequency Wave Vibration Resonance Echo Vibration Aura Resonance Vibration Wave Resonance Resonance Energy Resonance Vibe Energy Glow Energy Aura Shimmer Echo Aura Resonance Aura Vibes Shimmer Energy Frequency Pulse Glow Aura Vibration Vibration Vibe Energy Pulse Echo Glow Glow Echo Vibes Resonance Vibration Energy Echo Vibration Vibe Energy Wave Energy Vibe Resonance Aura Vibration Wave Vibes Wave Glow Aura Energy Vibes Energy Frequency Vibration Shimmer Wave Echo Frequency Resonance Vibration Glow Vibe Frequency Resonance Pulse Aura Vibes Resonance Vibe Resonance Glow Aura Pulse Vibe Energy Energy Vibe Vibration Vibes Glow Vibration Aura Vibration Wave Shimmer Vibes Shimmer Resonance Vibe Echo Shimmer Echo Resonance Vibe Vibration Vibration Vibes Echo Pulse Vibe Energy Resonance Vibration Resonance Glow Aura Frequency Resonance Echo Resonance Glow Aura Frequency Resonance Vibe Energy Vibration Vibration Vibration Glow Wave Energy Wave Glow Vibration Wave Vibes Pulse Vibe Wave Resonance Frequency Frequency Pulse Pulse Vibration Vibes Wave Pulse Aura Wave Vibration Resonance Echo Wave Shimmer Resonance Echo Aura Pulse Wave Echo Wave Echo Wave Shimmer Glow Echo Vibe Aura Energy Energy Energy Pulse Wave Glow Resonance Aura Echo Glow Glow Echo Echo Aura Resonance Echo Shimmer Resonance Wave Resonance Aura Energy Wave Vibe Aura Vibes Frequency Wave Pulse Echo Vibration Echo Pulse Shimmer Frequency Echo Echo Resonance Glow Vibes Frequency Vibes Glow Aura Wave Aura Energy Vibes Wave Wave Wave Resonance Vibe Aura Shimmer Pulse Shimmer Energy Vibes Frequency Echo Frequency Glow Resonance Energy Resonance Energy Shimmer Resonance Vibe Aura Frequency Glow Wave Glow Vibration Pulse Vibration Vibration Glow Echo Glow Wave Wave Aura Vibes Glow Echo Shimmer Frequency Pulse Frequency Wave Frequency Pulse Echo Shimmer Glow Resonance Frequency Vibe Shimmer Energy Vibration Echo Wave Echo Vibe Wave Shimmer Resonance Glow Glow Vibration Frequency Vibration Vibration Frequency Echo Energy Resonance Wave Glow Pulse Frequency Glow Aura Frequency Pulse Vibration Energy Vibes Vibes Resonance Energy Energy Glow Frequency Vibe Echo Resonance Vibration Frequency Shimmer Wave Wave Shimmer Aura Vibes Energy Vibe Aura Vibe Vibration Wave Vibe Shimmer Resonance Pulse Resonance Wave Wave Aura Frequency Aura Vibe Shimmer Vibration Energy Vibes Glow Wave Aura Resonance Energy Vibes Aura Wave Energy Shimmer Vibration Shimmer Vibration Vibes Vibes Echo Glow Resonance Pulse Wave Frequency Vibe Aura Aura Vibe Wave Aura Vibe Pulse Wave Echo Glow Pulse Resonance Pulse Echo Pulse Aura Resonance Echo Vibe Energy Glow Frequency Energy Aura Echo Pulse Shimmer Vibration Pulse Frequency Resonance Glow Pulse Wave Vibes Vibe Wave Shimmer Vibe Vibes Wave Energy Pulse Vibes Energy Aura Wave Glow Resonance Vibe Echo Energy Echo Frequency Vibes Aura Glow Frequency Vibration Pulse Vibes Resonance Echo Vibe Pulse Glow Glow Shimmer Vibe Vibes Energy Frequency Energy Energy Pulse Aura Wave Aura Echo Vibration Glow Shimmer Shimmer Shimmer Echo Shimmer Echo Frequency Vibes Aura Glow Vibes Aura Aura Vibration Vibes Glow Vibration Resonance Echo Glow Energy Echo Echo Vibes Echo Vibration Shimmer Vibration Vibration Resonance Vibration Shimmer Vibration Vibe Frequency Wave Vibration Wave Aura Pulse Vibration Resonance Vibes Vibe Echo Vibes Resonance Vibration Vibe Wave Pulse Vibes Frequency Aura Vibe Vibe Pulse Energy Energy Pulse Energy Glow Glow Aura Glow Glow Vibe Echo Vibes Echo Energy Wave Energy Vibe Resonance Glow Vibe Frequency Vibes Vibe Pulse Glow Energy Shimmer Resonance Vibes Shimmer Echo Vibes Shimmer Wave Vibration Energy Glow Shimmer Vibe Pulse Frequency Shimmer Glow Glow Pulse Vibration Shimmer Shimmer Vibes Vibration Pulse Echo Resonance Vibration Frequency Echo Glow Glow Aura Wave Resonance Shimmer Aura Vibes Resonance Aura Glow Shimmer Vibes Aura Vibe Shimmer Resonance Vibration Pulse Aura Frequency Vibes Shimmer Vibration Vibration Frequency Pulse Vibes Echo Vibration Shimmer Resonance Resonance Echo Frequency Wave Wave Glow Vibes Vibes Aura Shimmer Echo Aura Vibes Pulse Glow Vibe Pulse Frequency Aura Vibes Wave Resonance Energy Vibration Vibe Vibes Vibes Wave Energy Wave Vibration Resonance Aura Wave Echo Resonance Echo Vibration Glow Pulse Shimmer Frequency Vibration Resonance Energy Wave Vibe Shimmer Resonance Resonance Glow Energy Vibe Pulse Wave Glow",
+   "pieces": [
+    "Echo Pulse Vibes Echo Glow Vibes Resonance Vibe Energy Aura Vibration Wave Echo Pulse Pulse Vibes Vibration Wave Aura Wave Vibration Shimmer Shimmer Wave Energy Shimmer Vibe Resonance Vibe Aura Resonance Glow Vibe Glow Vibe Vibe Vibration Frequency Aura Shimmer Echo Vibe Resonance Frequency Pulse Aura",
+    "Glow Resonance Glow Resonance Echo Vibes Pulse Shimmer Echo Vibes Vibration Shimmer Vibes Energy Vibe Vibration Aura Echo Shimmer Wave Vibration Shimmer Glow Echo Pulse Echo Glow Aura Energy Glow Wave Pulse Echo Resonance Frequency Shimmer Resonance Energy Shimmer Shimmer Resonance Vibration Aura Glow",
+    "Frequency Echo Resonance Vibe Aura Pulse Frequency Echo Echo Wave Vibe Resonance Aura Frequency Aura Vibration Echo Energy Wave Pulse Frequency Shimmer Frequency Energy Shimmer Frequency Glow Resonance Pulse Glow Echo Vibration Shimmer Vibe Wave Aura Pulse Wave Resonance Echo Shimmer Glow Pulse Wave",
+    "Vibes Aura Echo Pulse Vibration Vibration Vibration Glow Shimmer Energy Energy Vibes Vibration Aura Frequency Shimmer Vibes Vibration Resonance Echo Pulse Vibes Shimmer Aura Vibration Vibration Energy Aura Vibes Energy Resonance Energy Energy Vibes Pulse Vibration Aura Wave Wave Vibration Pulse Vibes",
+    "Aura Glow Glow Echo Echo Wave Aura Frequency Echo Vibe Vibe Pulse Echo Pulse Frequency Vibe Shimmer Vibe Wave Aura Energy Frequency Wave Glow Glow Vibration Resonance Energy Glow Glow Pulse Vibes Energy Resonance Aura Vibe Resonance Vibration Vibes Wave Vibes Glow Shimmer Vibration Wave Energy Vibration",
+    "Energy Frequency Glow Pulse Glow Shimmer Resonance Vibes Wave Shimmer Vibe Wave Echo Frequency Frequency Echo Vibe Shimmer Frequency Vibration Energy Glow Glow Echo Vibration Vibe Vibe Glow Vibration Aura Echo Glow Wave Frequency Wave Vibration Resonance Echo Vibration Aura Resonance Vibration Wave Resonance",
+    "Resonance Energy Resonance Vibe Energy Glow Energy Aura Shimmer Echo Aura Resonance Aura Vibes Shimmer Energy Frequency Pulse Glow Aura Vibration Vibration Vibe Energy Pulse Echo Glow Glow Echo Vibes Resonance Vibration Energy Echo Vibration Vibe Energy Wave Energy Vibe Resonance Aura Vibration Wave",
+    "Vibes Wave Glow Aura Energy Vibes Energy Frequency Vibration Shimmer Wave Echo Frequency Resonance Vibration Glow Vibe Frequency Resonance Pulse Aura Vibes Resonance Vibe Resonance Glow Aura Pulse Vibe Energy Energy Vibe Vibration Vibes Glow Vibration Aura Vibration Wave Shimmer Vibes Shimmer Resonance",
+    "Vibe Echo Shimmer Echo Resonance Vibe Vibration Vibration Vibes Echo Pulse Vibe Energy Resonance Vibration Resonance Glow Aura Frequency Resonance Echo Resonance Glow Aura Frequency Resonance Vibe Energy Vibration Vibration Vibration Glow Wave Energy Wave Glow Vibration Wave Vibes Pulse Vibe Wave Resonance",
+    "Frequency Frequency Pulse Pulse Vibration Vibes Wave Pulse Aura Wave Vibration Resonance Echo Wave Shimmer Resonance Echo Aura Pulse Wave Echo Wave Echo Wave Shimmer Glow Echo Vibe Aura Energy Energy Energy Pulse Wave Glow Resonance Aura Echo Glow Glow Echo Echo Aura Resonance Echo Shimmer Resonance",
+    "Wave Resonance Aura Energy Wave Vibe Aura Vibes Frequency Wave Pulse Echo Vibration Echo Pulse Shimmer Frequency Echo Echo Resonance Glow Vibes Frequency Vibes Glow Aura Wave Aura Energy Vibes Wave Wave Wave Resonance Vibe Aura Shimmer Pulse Shimmer Energy Vibes Frequency Echo Frequency Glow Resonance",
+    "Energy Resonance Energy Shimmer Resonance Vibe Aura Frequency Glow Wave Glow Vibration Pulse Vibration Vibration Glow Echo Glow Wave Wave Aura Vibes Glow Echo Shimmer Frequency Pulse Frequency Wave Frequency Pulse Echo Shimmer Glow Resonance Frequency Vibe Shimmer Energy Vibration Echo Wave Echo Vibe",
+    "Wave Shimmer Resonance Glow Glow Vibration Frequency Vibration Vibration Frequency Echo Energy Resonance Wave Glow Pulse Frequency Glow Aura Frequency Pulse Vibration Energy Vibes Vibes Resonance Energy Energy Glow Frequency Vibe Echo Resonance Vibration Frequency Shimmer Wave Wave Shimmer Aura Vibes",
+    "Energy Vibe Aura Vibe Vibration Wave Vibe Shimmer Resonance Pulse Resonance Wave Wave Aura Frequency Aura Vibe Shimmer Vibration Energy Vibes Glow Wave Aura Resonance Energy Vibes Aura Wave Energy Shimmer Vibration Shimmer Vibration Vibes Vibes Echo Glow Resonance Pulse Wave Frequency Vibe Aura Aura",
+    "Vibe Wave Aura Vibe Pulse Wave Echo Glow Pulse Resonance Pulse Echo Pulse Aura Resonance Echo Vibe Energy Glow Frequency Energy Aura Echo Pulse Shimmer Vibration Pulse Frequency Resonance Glow Pulse Wave Vibes Vibe Wave Shimmer Vibe Vibes Wave Energy Pulse Vibes Energy Aura Wave Glow Resonance Vibe Echo",
+    "Energy Echo Frequency Vibes Aura Glow Frequency Vibration Pulse Vibes Resonance Echo Vibe Pulse Glow Glow Shimmer Vibe Vibes Energy Frequency Energy Energy Pulse Aura Wave Aura Echo Vibration Glow Shimmer Shimmer Shimmer Echo Shimmer Echo Frequency Vibes Aura Glow Vibes Aura Aura Vibration Vibes Glow",
+    "Vibration Resonance Echo Glow Energy Echo Echo Vibes Echo Vibration Shimmer Vibration Vibration Resonance Vibration Shimmer Vibration Vibe Frequency Wave Vibration Wave Aura Pulse Vibration Resonance Vibes Vibe Echo Vibes Resonance Vibration Vibe Wave Pulse Vibes Frequency Aura Vibe Vibe Pulse Energy",
+    "Energy Pulse Energy Glow Glow Aura Glow Glow Vibe Echo Vibes Echo Energy Wave Energy Vibe Resonance Glow Vibe Frequency Vibes Vibe Pulse Glow Energy Shimmer Resonance Vibes Shimmer Echo Vibes Shimmer Wave Vibration Energy Glow Shimmer Vibe Pulse Frequency Shimmer Glow Glow Pulse Vibration Shimmer Shimmer",
+    "Vibes Vibration Pulse Echo Resonance Vibration Frequency Echo Glow Glow Aura Wave Resonance Shimmer Aura Vibes Resonance Aura Glow Shimmer Vibes Aura Vibe Shimmer Resonance Vibration Pulse Aura Frequency Vibes Shimmer Vibration Vibration Frequency Pulse Vibes Echo Vibration Shimmer Resonance Resonance",
+    "Echo Frequency Wave Wave Glow Vibes Vibes Aura Shimmer Echo Aura Vibes Pulse Glow Vibe Pulse Frequency Aura Vibes Wave Resonance Energy Vibration Vibe Vibes Vibes Wave Energy Wave Vibration Resonance Aura Wave Echo Resonance Echo Vibration Glow Pulse Shimmer Frequency Vibration Resonance Energy Wave",
+    "Vibe Shimmer Resonance Resonance Glow Energy Vibe Pulse Wave Glow"
+   ]
+  },
+  {
+   "name": "her name, as a run",
+   "text": "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+   "pieces": [
+    "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+    "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+    "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+    "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+    "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+    "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+    "Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily Lily",
+    "Lily Lily Lily Lily Lily Lily"
+   ]
+  },
+  {
+   "name": "a word outside the basic plane, long",
+   "text": "𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂",
+   "pieces": [
+    "𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂",
+    "𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂",
+    "𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂",
+    "𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂",
+    "𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂",
+    "𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂𝓵𝓲𝓵𝔂"
+   ]
+  },
+  {
+   "name": "a word outside the plane at the cut",
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa𝓵bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "pieces": [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa𝓵",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   ]
+  },
+  {
+   "name": "twelve words, all different",
+   "text": "amber birch coral dahlia ember fern garnet hazel iris jade kelp lilac",
+   "pieces": [
+    "amber birch coral dahlia ember fern garnet hazel iris jade kelp lilac"
+   ]
+  },
+  {
+   "name": "forty letters exactly",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "pieces": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ]
+  },
+  {
+   "name": "twelve short words going round",
+   "text": "la la la la la la la la la la la la la la la la la la la la la la la la la la la la la la",
+   "pieces": [
+    "la la la la la la la la la la la la la la",
+    "la la la la la la la la la la la la la la",
+    "la la"
+   ]
+  }
+ ]
+}

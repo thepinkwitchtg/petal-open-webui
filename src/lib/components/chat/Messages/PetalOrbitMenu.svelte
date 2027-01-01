@@ -9,7 +9,7 @@
 	import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import type { MarkerVow } from '$lib/apis/petal-markers';
-	import { clock, markAs, markMoment, nowS, unflagMark, vowBrakes, type ReplyMarks } from '$lib/utils/petal-markers';
+	import { clock, markAs, markMoment, nowS, toldAlready, unflagMark, vowBrakes, type ReplyMarks } from '$lib/utils/petal-markers';
 	import PetalMark from '$lib/components/petal/PetalMark.svelte'; // 🎀 A-DIARY · her marks, hers again
 	import { MARKS, qualityText } from '$lib/utils/petal-marks';
 
@@ -31,7 +31,6 @@
 
 	let el: HTMLDivElement;
 	let pos = { left: 8, top: 8 };
-	let busy = false;
 
 	const place = () => {
 		if (!anchor || !el) return;
@@ -70,19 +69,16 @@
 		window.removeEventListener('scroll', close, true);
 	});
 
-	const act = async (fn: () => Promise<unknown>, done = false) => {
-		if (busy) return;
-		busy = true;
-		try {
-			await fn();
-			if (done) close();
-		} catch (e) {
-			toast.error(`✧ ${e}`);
-		} finally {
-			busy = false;
-			await tick();
-			place(); // a new mark changes the header: stay on screen
-		}
+	// ✧ A-FLUID · a choice changes the page in the tap's own frame (the marks draw first, their writes leave behind,
+	// in order): nothing here waits on the rig, and nothing is held back from her next tap · a write that fails puts the
+	// mark back with its own quiet line
+	const act = (fn: () => Promise<unknown>, done = false) => {
+		const p = fn();
+		if (done) close();
+		void tick().then(place); // a new mark changes the header: stay on screen
+		p.catch((e) => {
+			if (!toldAlready(e)) toast.error(`✧ ${e}`);
+		}).finally(() => void tick().then(() => el && place()));
 	};
 
 	$: orbit = marks?.orbit ?? null;
@@ -96,10 +92,15 @@
 
 	const choose = (target: 'held' | 'leaked' | 'climax') =>
 		act(() => markAs(chatId, messageId, marks, target, orbit || climax ? undefined : markMoment(msgAt)));
+	// both leave in the same frame (their writes go out in order behind them)
 	const unflag = () =>
-		act(async () => {
-			if (climax) await unflagMark(chatId, messageId, 'climax', climax.id);
-			if (orbit) await unflagMark(chatId, messageId, 'orbit', orbit.id);
+		act(() => {
+			const c = climax;
+			const o = orbit;
+			return Promise.all([
+				c ? unflagMark(chatId, messageId, 'climax', c.id) : null,
+				o ? unflagMark(chatId, messageId, 'orbit', o.id) : null
+			]);
 		}, true);
 </script>
 
@@ -131,21 +132,21 @@
 		<button
 			class="pom-choice"
 			class:on={orbit?.outcome === 'held'}
-			disabled={busy || (brake && !orbit)}
+			disabled={brake && !orbit}
 			title={brake && !orbit ? held : ''}
 			on:click={() => choose('held')}><span class="pom-glyph">✧</span> orbit · held</button
 		>
 		<button
 			class="pom-choice"
 			class:on={orbit?.outcome === 'leaked'}
-			disabled={busy || (brake && !orbit)}
+			disabled={brake && !orbit}
 			title={brake && !orbit ? held : ''}
 			on:click={() => choose('leaked')}><span class="pom-glyph">✧</span> orbit · leaked</button
 		>
 		<button
 			class="pom-choice"
 			class:on={!!climax}
-			disabled={busy || !!climax || brake}
+			disabled={!!climax || brake}
 			title={brake ? held : ''}
 			on:click={() => choose('climax')}><PetalMark name="climax" /> climax</button
 		>
@@ -159,7 +160,7 @@
 	{/if}
 
 	{#if orbit || climax}
-		<button class="pom-line pom-quiet" disabled={busy} on:click={unflag}>unflag</button>
+		<button class="pom-line pom-quiet" on:click={unflag}>unflag</button>
 	{/if}
 </div>
 

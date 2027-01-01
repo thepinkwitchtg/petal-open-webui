@@ -249,8 +249,16 @@
 	const send = async () => {
 		if (!words()) await write(1 + Math.floor(upTo(4)));
 		const text = words();
-		if (R() < 0.5) field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-		else document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); // her send button
+		// hush v0.35 · her send as her page makes it: Enter where Enter sends (never a touch screen's field: there it writes a
+		// new line), else her thumb on the send arrow (its pointer, then its click) · the die is cast either way, so each
+		// evening stays the same from its seed
+		const byKey = R() < 0.5 && !matchMedia('(pointer: coarse)').matches;
+		if (byKey) field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		else {
+			const arrow = document.getElementById('send-message-button');
+			arrow.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			arrow.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		}
 		await settle();
 		leaving = true;
 		put(''); // the app clears the field itself: no input event says so

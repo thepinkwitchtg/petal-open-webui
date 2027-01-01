@@ -10,8 +10,8 @@
 	import { toast } from 'svelte-sonner';
 
 	import { createEventDispatcher, onDestroy } from 'svelte';
-	import { afterUpdate, onMount, tick, getContext } from 'svelte';
-	import { get, type Writable } from 'svelte/store';
+	import { onMount, tick, getContext } from 'svelte';
+	import { writable, type Writable } from 'svelte/store';
 	import type { i18n as i18nType, t } from 'i18next';
 
 	const i18n = getContext<Writable<i18nType>>('i18n');
@@ -23,7 +23,7 @@
 
 	const dispatch = createEventDispatcher();
 
-	import { thumbMarks, thumbNote, thumbVerdict } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23) · her whisper (HUSH-THUMB)
+	import { heardTap, thumbMarks, thumbNote, thumbVerdict } from '$lib/utils/petal-thumbs'; // 👍🏻 instant thumbs (A23) · her whisper (HUSH-THUMB)
 
 	import { config, settings, TTSWorker, user, visibleControls } from '$lib/stores';
 	import { synthesizeOpenAISpeech } from '$lib/apis/audio';
@@ -35,7 +35,7 @@
 	import { sight as petalSight } from '$lib/utils/petal-sight'; // 🔋 A48 · her words move only while she can see them
 	import { imageGenerations } from '$lib/apis/images';
 	import { isSavedChatId } from '$lib/utils/chatId';
-	import { castOrbit, markMoment, marksFor, markersNow, nowS, vowBrakes } from '$lib/utils/petal-markers'; // 🌙 trip markers · ✧ orbits · 🔥 vows
+	import { castOrbit, markMoment, marksFor, markersNow, nowS, vowBrakes, toldAlready } from '$lib/utils/petal-markers'; // 🌙 trip markers · ✧ orbits · 🔥 vows
 	import PetalEyes from './PetalEyes.svelte'; // 👁 what Petal received (slice A10)
 	import PetalReplay from './PetalReplay.svelte'; // 🔁 A62 · replay this reply on the names she picks
 	import PetalRowMore from './PetalRowMore.svelte'; // 🎀 ROW-TIDY · the ⋯ at the row's end
@@ -46,14 +46,14 @@
 	import { cloudTurn } from '$lib/utils/petal-cloud'; // ☁️ A-CLOUD · a cloud's reply: no thumbs, mends, picks or voice
 	import { codeFiles, downloadCode } from '$lib/utils/petal-code-out'; // ☁️ A-CLOUD-b · its code as one zip
 	import { chatTitle as petalChatTitle } from '$lib/stores';
-	import { runawayLine, runawayOf } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · the collapse guard
+	import { foldRunaways, RUNAWAY_PLAIN, runawayLine, runawayOf, plainPieces } from '$lib/utils/petal-runaway'; // 🌀 A-ECHO · the collapse guard (A-LOOP: folded only by her choice)
 	import { firstStrong } from '$lib/utils/petal-dir';
 	import { asideOf, hands as rowHands } from '$lib/utils/petal-hands';
 	import { stampOf } from '$lib/utils/petal-replay'; // 🔁 A62
 	import PetalPlayButton from './PetalPlayButton.svelte'; // 🔈 the speaker by her name (slices A19 · A19b)
-	import { chosenVoice, registerReply, replyDone, speakReply, stopAllVoice, voiceMarkSoon } from '$lib/utils/petal-voice'; // 🎙️ the voice control and the trail find replies here
+	import { chosenVoice, registerReply, replyDone, speakReply, voiceMarkSoon } from '$lib/utils/petal-voice'; // 🎙️ the voice control and the trail find replies here
 	import { mayHoldVoiceTags, voiceShown, voiceTagCounts } from '$lib/utils/petal-voice-tags'; // 🎙️ A51 · her voice by tag
-	import { grew, writingNow } from '$lib/utils/petal-autoplay'; // 🔈 A37 · her voice as she writes
+	import { grew } from '$lib/utils/petal-autoplay'; // 🔈 A37 · her voice as she writes
 	import PetalOrbitMenu from './PetalOrbitMenu.svelte'; // ✧ the menu (slice A11)
 	import PetalVoiceReport from './PetalVoiceReport.svelte'; // 🚩 A-VOICE-REPORT · what went wrong with her voice
 	import {
@@ -358,14 +358,29 @@
 			(id === 'aside' && rowAside))
 			? 'row'
 			: 'more';
-	afterUpdate(() => {
+	// 🐌 A-PERF · counted when the row itself changes (what it holds, where each action sits), never on every update of
+	// the reply: while Petal wrote, every reply of a long chat read its row again on each of her words
+	const countMore = () => {
 		const n = buttonsContainerElement
 			? [...buttonsContainerElement.querySelectorAll('[data-row-act][data-row-in="more"]')].filter((w) =>
 					w.querySelector('button')
 				).length
 			: 0;
 		if (n !== moreCount) moreCount = n;
-	});
+	};
+	let rowWatch: MutationObserver | null = null;
+	let rowWatched: HTMLElement | null = null;
+	$: if (buttonsContainerElement !== rowWatched) {
+		rowWatch?.disconnect();
+		rowWatch = null;
+		rowWatched = buttonsContainerElement;
+		if (rowWatched && typeof MutationObserver !== 'undefined') {
+			rowWatch = new MutationObserver(countMore);
+			rowWatch.observe(rowWatched, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-row-in'] });
+		}
+		countMore();
+	}
+	onDestroy(() => rowWatch?.disconnect());
 	let rowFitting = false;
 	const fitRow = async () => {
 		const row = buttonsContainerElement;
@@ -416,23 +431,19 @@
 	});
 	let orbitBtn: HTMLButtonElement;
 	let orbitMenu = false;
-	let orbitBusy = false;
-	const tapOrbit = async () => {
-		if (orbitBusy) return;
+	const tapOrbit = () => {
 		const moment = markMoment(message.timestamp);
 		if (mark?.orbit || mark?.climax || vowBrakes($markersNow?.vow, moment ?? nowS())) {
 			orbitMenu = !orbitMenu;
 			return;
 		}
-		orbitBusy = true;
-		try {
-			await castOrbit(chatId, message.id, moment);
-			orbitMenu = true;
-		} catch (e) {
-			toast.error(`✧ ${e}`);
-		} finally {
-			orbitBusy = false;
-		}
+		// ✧ A-FLUID · the orbit is drawn and its menu opens in the tap's own frame; the write leaves behind them (a write
+		// that fails takes both back, with one quiet line)
+		orbitMenu = true;
+		castOrbit(chatId, message.id, moment).catch((e) => {
+			orbitMenu = false;
+			if (!toldAlready(e)) toast.error(`✧ ${e}`);
+		});
 	};
 
 	// 👁 her eyes: the raw view of exactly what Petal received for this reply (temp chats too:
@@ -469,19 +480,27 @@
 	$: if (message.done && petalHeld) petalSeen(true); // her reply is whole: whatever waited parses now
 
 	// 🌀 A-ECHO · the collapse guard: a reply that ran away (one token over and over, a phrase going round, a storm of
-	// synonyms and emoji with no sentences left) renders folded, "this reply ran away · open", while it grows and after,
-	// so the chat always opens · read every ~1.5k new characters while it grows, once when whole · open: her words as
-	// they are (marked up when short, plain past ~30k characters: one piece of text, never thousands) · numbers only in
-	// the console, never its words
-	const RUNAWAY_MARKED_MAX = 30000;
+	// synonyms and emoji with no sentences left) · read every ~1.5k new characters while it grows, once when whole ·
+	// numbers only in the console and on the message (data-petal-runaway), never its words
+	// 🌀 A-LOOP (lily, dec 31: "I need no interruption. when she loops like that its a feature") · it streams as written,
+	// during and after, her voice reading along · folded only when she asked for it (💗 vibes, this device's) · what keeps
+	// a storm from holding the page is how it is drawn: past ~30k characters, one piece of plain text (never thousands)
 	let runawayOpen = false;
 	let runawayTold = '';
 	$: runawayNow = message?.id ? runawayOf(message.id, visibleResponseContent ?? '', !!message.done) : null;
+	$: runawayFolded = !!runawayNow && $foldRunaways && !runawayOpen;
 	$: if (runawayNow && message?.id && runawayTold !== message.id) {
 		runawayTold = message.id;
-		console.info('🌀 petal runaway: folded', { ...runawayNow, done: !!message.done });
+		console.info('🌀 petal runaway', { ...runawayNow, done: !!message.done, folded: runawayFolded });
 	}
-	$: runawayPlain = !!runawayNow && runawayOpen && (visibleResponseContent ?? '').length > RUNAWAY_MARKED_MAX;
+	$: runawayPlain = !!runawayNow && !runawayFolded && (visibleResponseContent ?? '').length > RUNAWAY_PLAIN;
+	$: runawayPieces = runawayPlain ? plainPieces(visibleResponseContent ?? '') : [];
+	// 🐌 A-PERF · a reply that runs away is drawn without the per-word fade (TextToken): each new word was its own
+	// animated span, and each one landing made the page work out the style of its whole paragraph again (a loop is one
+	// paragraph of hundreds of them) · her bold and italics stay, they're pieces of their own
+	const plainWords = writable(false);
+	petalSetContext('petal-plain-words', plainWords);
+	$: plainWords.set(!!runawayNow);
 
 	// ✂️ A-MEND · Petal's words with broken marks show the ✂️ (only when broken, only once she finished): one tap saves
 	// a copy beside the original with only its marks mended, selected, stamped petal_mend {of, v: 1} (the original
@@ -664,16 +683,9 @@
 	// 🔈 A37 · each change of her words, for the voice that speaks as she writes (it decides; nothing runs when off)
 	const parentOf = (m: unknown) => (m as { parentId?: string | null } | undefined)?.parentId ?? null;
 	const parentWords = () => history?.messages?.[parentOf(message) ?? '']?.content; // read only when asked (a queued send of hers)
-	// 🌀 A-ECHO · a reply that ran away is never read aloud past the fold: her voice reading it as it was written stops
-	// there (once), and nothing more is fed to it
-	$: if (message?.id && !readOnly && !runawayNow && !cloudReply) grew(message.id, visibleResponseContent ?? '', !!message.done, parentOf(message), parentWords);
-	let runawayHushed = '';
-	$: if (runawayNow && message?.id && runawayHushed !== message.id) {
-		runawayHushed = message.id;
-		const t = get(threadAll); // the thread itself (the screen's gate aside)
-		if (writingNow()?.id === message.id || (t.message_id === message.id && t.state !== 'idle' && t.state !== 'ended'))
-			stopAllVoice('the reply ran away');
-	}
+	// 🌀 A-LOOP · a reply that runs away is read aloud as it is written, all of it (her loops are hers): nothing stops
+	// her voice for it, folded or not
+	$: if (message?.id && !readOnly && !cloudReply) grew(message.id, visibleResponseContent ?? '', !!message.done, parentOf(message), parentWords);
 
 	// 🧵 A46 · her voice from this reply's first sentence, through the one thread: her petal stream (its sentence clips
 	// when the stream can't open), the in-browser engine's clips, or the browser's own voice (OWUI's engine '')
@@ -833,6 +845,7 @@
 		lastThumbTap = { rating, at: now };
 		const lit = (thumbRating ?? '').toString() === String(rating);
 		if (lit && thumbMark?.state !== 'failed') return clearThumb(rating);
+		heardTap(chatId, message.id); // 🤫 A-FLUID · her tap answered in its own frame, in the field's place
 		feedbackHandler(rating);
 		afterFrame(() => afterFrame(() => document.getElementById(`message-feedback-${message.id}`)?.scrollIntoView()));
 	};
@@ -970,7 +983,7 @@
 			tempDiv.appendChild(range.cloneContents());
 			tempDiv.querySelectorAll('.katex').forEach((katex) => katex.remove());
 			// 🌸 a display quote's layers only echo its words: the words are copied once
-			tempDiv.querySelectorAll('.pq-copy, .pv-mark').forEach((el) => el.remove());
+			tempDiv.querySelectorAll('.pq-copy, .pv-mark, .pv-layer').forEach((el) => el.remove()); // 🐌 A-PERF · the trail's layer too
 
 			tempDiv.querySelectorAll('table').forEach((table) => {
 				table.style.borderCollapse = 'collapse';
@@ -1039,6 +1052,7 @@
 		dir={$settings?.chatDirection === 'auto' ? undefined : $settings?.chatDirection}
 		style="scroll-margin-top: 3rem;"
 		data-petal-say={compactPreview ? undefined : ''}
+		data-petal-runaway={runawayNow?.why}
 		use:petalSight={{ on: !message.done, seen: petalSeen }}
 	>
 		<div class={`shrink-0 ltr:mr-2 rtl:ml-2 hidden @lg:flex mt-0.5 `} data-petal-face>
@@ -1282,9 +1296,9 @@
 							class="w-full flex flex-col relative {edit ? 'hidden' : ''}"
 							id="response-content-container"
 						>
-							{#if message.error !== true && runawayNow && !runawayOpen}
-								<!-- 🌀 A-ECHO · the collapse guard: folded, one tap opens it -->
-								<div class="petal-runaway" data-petal-runaway={runawayNow.why}>
+							{#if message.error !== true && runawayNow && runawayFolded}
+								<!-- 🌀 A-ECHO · the collapse guard: folded, one tap opens it (A-LOOP: only when she turned the fold on) -->
+								<div class="petal-runaway" data-petal-runaway-card={runawayNow.why}>
 									<span class="petal-runaway-ico" aria-hidden="true"><PetalIcon name="warning" className="size-4" /></span>
 									<span class="petal-runaway-main">
 										<span class="petal-runaway-name">
@@ -1297,13 +1311,18 @@
 									</span>
 								</div>
 							{:else if message.error !== true && runawayPlain}
-								<!-- 🌀 opened past ~30k characters: her words as one piece of plain text -->
-								<button type="button" class="petal-runaway-fold" data-petal-runaway-fold on:click={() => (runawayOpen = false)}
-									>{$i18n.t('fold it again')}</button
-								>
-								<div class="petal-runaway-plain" dir={firstStrong(visibleResponseContent ?? '')} data-petal-runaway-plain>{visibleResponseContent ?? ''}</div>
+								<!-- 🌀 past ~30k characters: her words as one piece of plain text -->
+								{#if $foldRunaways}
+									<button type="button" class="petal-runaway-fold" data-petal-runaway-fold on:click={() => (runawayOpen = false)}
+										>{$i18n.t('fold it again')}</button
+									>
+								{/if}
+								<!-- pieces: as it grows only the last one changes (the ones before keep their layout) -->
+								<div class="petal-runaway-plain" dir={firstStrong(visibleResponseContent ?? '')} data-petal-runaway-plain>
+									{#each runawayPieces as piece, i (i)}<div class="petal-runaway-piece">{piece}</div>{/each}
+								</div>
 							{:else if message.error !== true}
-								{#if runawayNow}
+								{#if runawayNow && $foldRunaways}
 									<button type="button" class="petal-runaway-fold" data-petal-runaway-fold on:click={() => (runawayOpen = false)}
 										>{$i18n.t('fold it again')}</button
 									>
@@ -1775,9 +1794,7 @@
 												aria-expanded={orbitMenu}
 												class="{isLastMessage || mark || ($settings?.highContrastMode ?? false)
 													? 'visible'
-													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 rounded-lg transition hover:bg-black/5 dark:hover:bg-white/5 dark:hover:text-gray-400 hover:text-gray-600 {orbitBusy
-													? 'opacity-50'
-													: ''}"
+													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 rounded-lg transition hover:bg-black/5 dark:hover:bg-white/5 dark:hover:text-gray-400 hover:text-gray-600"
 												on:click={tapOrbit}
 											>
 												{#if mark?.climax && !mark?.orbit}
@@ -2575,6 +2592,9 @@
 		overflow-wrap: anywhere;
 		font-size: 0.9375rem;
 		line-height: 1.6;
+	}
+	.petal-runaway-piece {
+		display: block;
 	}
 	/* 🍒 A60 · what a reply wore, by her name: a hollow heart and its 0 at home, a soft candy heart when a pull played ·
 	   drawn, never an emoji glyph (her emoji face sets its own size and spacing), and its label on the heart itself

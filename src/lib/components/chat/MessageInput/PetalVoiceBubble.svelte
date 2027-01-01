@@ -141,6 +141,11 @@
 	// ── while she speaks it gives way to words: how clear of them it is, 1 (none within 24 px) to 0 ──
 	let near = 1;
 	let nearFrame = 0;
+	// 🐌 A-PERF · looked at a few times a second at most (and once after the last change): her phone, while Petal wrote
+	// and she spoke, spent more time here than on any other part of the bar (thirty probes of the words on every frame)
+	const NEAR_EVERY_MS = 200;
+	let nearTimer: ReturnType<typeof setTimeout> | null = null;
+	let nearAt = 0;
 	let nearRO: ResizeObserver | null = null;
 
 	/** only the chat's own words count (never the bar's): a grid of probes around the ring finds what's
@@ -176,10 +181,18 @@
 	}
 	const measure = () => {
 		nearFrame = 0;
+		nearAt = performance.now();
 		near = speaking && btn ? clearance(btn.getBoundingClientRect()) : 1;
 	};
 	const measureSoon = () => {
-		if (speaking && !nearFrame) nearFrame = requestAnimationFrame(measure);
+		if (!speaking || nearFrame || nearTimer) return;
+		const wait = NEAR_EVERY_MS - (performance.now() - nearAt);
+		if (wait <= 0) nearFrame = requestAnimationFrame(measure);
+		else
+			nearTimer = setTimeout(() => {
+				nearTimer = null;
+				if (speaking && !nearFrame) nearFrame = requestAnimationFrame(measure);
+			}, wait);
 	};
 	/** while she speaks: new lines, a growing bar, a resize or the chat scrolling may bring words close (the
 	 *  chat's scroll is listened to only now, while her voice plays) */
@@ -204,6 +217,8 @@
 		nearRO = null;
 		if (nearFrame) cancelAnimationFrame(nearFrame);
 		nearFrame = 0;
+		if (nearTimer) clearTimeout(nearTimer);
+		nearTimer = null;
 		near = 1;
 	}
 

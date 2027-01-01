@@ -6,14 +6,17 @@
   ✂️ a chat she turns off  the 💗's ✂️ row turns this chat off: its replies stay as they came
   ✂️ opened later          a chat that opens on a broken reply (it finished while the page was away) mends it
   ✂️ her voice first       a broken reply her voice reads as it is written stays until her voice lets go of it
-  🌀 a storm folds         a reply that runs away renders folded while it grows ("still growing"), the page answering all
-                           along (its own longest task, as the browser counts it) · once whole, "open" shows its words as one piece of plain text, "fold it again" folds
-                           it · the console says numbers only · no ✂️ on it
-  🌀 two storms open       a chat whose pick holds two collapsed replies (120k characters each) opens at once, folded
+  🌀 a storm folds         with her fold on (A-LOOP: 💗 vibes, off by default), a reply that runs away renders folded
+                           while it grows ("still growing"), the page answering all along (its own longest task, as the
+                           browser counts it) · once whole, "open" shows its words as plain text in pieces, "fold it
+                           again" folds it · the console says numbers only · no ✂️ on it
+  🌀 two storms open       a chat whose pick holds two collapsed replies (120k characters each) opens at once: folded with
+                           her fold on, drawn plain with it off (A-LOOP), the page answering either way
   🌀 a long poem lands     a long reply that is words (thousands of lines, bold and italics) renders whole, its big
                            block's direction read once
-  🌀 never in her ears     a reply that collapses mid-song is never read aloud past its fold (the page's guard and, since
-                           A-SKIN, the rig's own: py/units_follow.py holds that one, storm by storm)
+  🌀 her voice reads it    A-LOOP (lily, dec 31: "when she loops like that its a feature"): a reply that collapses mid-song
+                           is read aloud past its first sentences, into the storm, in speakable pieces (the rig's follower
+                           reads on: py/units_follow.py holds it, storm by storm; page/loop.py, every piece in order)
   🤍 a bare pick           with picks without heartstrings on (her default), a pick under her 💗 slider and her arms
                            sends no pull on either side, records bare: true and what it set down, wears 0 · the 🤍 row
                            flips it · the 💗 row says "picks bare"
@@ -32,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 import standins  # noqa: E402
 from api import Api  # noqa: E402
 from check import Suite  # noqa: E402
-from page import B, STATE, THREAD, call, knobs, rhythm, run, settings  # noqa: E402
+from page import B, STATE, call, knobs, rhythm, run, settings  # noqa: E402
 
 
 # the stand-in model's storm (replica/stub_model.py storm(), the same draw): synonyms and emoji, bold and italics between
@@ -61,7 +64,7 @@ HEART = '[data-petal-heart]'
 NEWEST = """(() => { const b = [...document.querySelectorAll('button[aria-label="Good Response"]')];
     const m = b.length && b[b.length - 1].closest('[id^=message-]'); return m ? m.id.slice(8) : null; })()"""
 CID = "(location.pathname.match(/\\/c\\/([^/]+)/) || [])[1] || null"
-FOLD = '[data-petal-runaway]'
+FOLD = '[data-petal-runaway-card]'  # 🌀 A-LOOP · the card (the message itself wears data-petal-runaway: its numbers)
 
 
 async def tap(p, sel: str) -> None:
@@ -276,14 +279,15 @@ async def storm_folds(p):
     n = await p.until(f"document.querySelector('#message-{rid} [data-petal-runaway-plain]')?.textContent.length ?? 0", 10,
                       what='her words, plain')
     assert 30000 < n <= 100000, n  # UTF-16 units: an emoji counts two
-    pieces = await p.js(f"document.querySelectorAll('#message-{rid} [data-petal-runaway-plain] *').length")
-    assert pieces == 0, f'one piece of text ({pieces} elements inside)'
+    # 🌀 A-LOOP · plain text in pieces that stay put as it grows: nothing else inside, the pieces put together her words
+    inside = await p.js(f"[...document.querySelectorAll('#message-{rid} [data-petal-runaway-plain] *')].map((e) => e.classList.contains('petal-runaway-piece'))")
+    assert inside and all(inside), f'plain pieces only ({inside.count(False)} other elements inside)'
     await tap(p, f'#message-{rid} [data-petal-runaway-fold]')
     await p.until(f"!!document.querySelector('#message-{rid} {FOLD}')", 10, what='folded again')
     await asyncio.sleep(0.3)
     mine = [t for t in told if isinstance(t, dict)]
     assert len(mine) == 1, f'said once ({len(mine)})'
-    assert set(mine[0]) <= {'v', 'why', 'chars', 'times', 'period', 'variety', 'small', 'punct', 'done'}, mine[0]
+    assert set(mine[0]) <= {'v', 'why', 'chars', 'times', 'period', 'variety', 'small', 'punct', 'done', 'folded'}, mine[0]  # A-LOOP: folded
     assert all(isinstance(v, (int, float, bool)) or k == 'why' for k, v in mine[0].items()), mine[0]
     return f"{mine[0].get('why')} · still growing ×{growing} · longest task {slow:.2f} s · open {n} characters"
 
@@ -317,6 +321,24 @@ async def two_storms(p):
     assert took < 25, f'it opened in {took:.1f} s'
     assert folds >= (2 if p.device == 'desktop' else 1), folds
     return f'opened in {took:.1f} s · {folds} folded'
+
+
+async def two_storms_plain(p):
+    """🌀 A-LOOP · her fold off (her default): the same chat opens at once, both storms drawn plain, in pieces"""
+    cid, pair = storm_pick_chat(120000)
+    t0 = time.monotonic()
+    await p.p.goto(f'{B}/c/{cid}', wait_until='domcontentloaded')
+    await p.until("!!document.querySelector('[data-petal-pick] [data-petal-runaway-plain]')", 30, what='the pick, drawn plain')
+    took = time.monotonic() - t0
+    plain = await p.js("document.querySelectorAll('[data-petal-pick] [data-petal-runaway-plain]').length")
+    folds = await p.js(f"document.querySelectorAll('[data-petal-pick] {FOLD}').length")
+    a = time.monotonic()
+    await p.js('1')
+    assert time.monotonic() - a < 1.0, 'the page answers'
+    assert took < 25, f'it opened in {took:.1f} s'
+    assert folds == 0, f'{folds} folded (her fold is off)'
+    assert plain >= (2 if p.device == 'desktop' else 1), plain
+    return f'opened in {took:.1f} s · {plain} drawn plain'
 
 
 # ── 🌀 a long poem lands ────────────────────────────────────────────────────────────────────────────────────────────
@@ -365,17 +387,23 @@ def voice_rows(since: float) -> list:
     return [r for r in rows if r.get('at', 0) >= since]
 
 
-async def storm_quiet(p):
-    knobs(pace={'petal': 30}, rtf={'petal': 0.2})
+async def storm_read(p):
+    """🌀 A-LOOP · her voice is never stopped for a runaway: it reads past the first sentences, into the storm"""
+    knobs(pace={'petal': 120}, rtf={'petal': 0.05})
     since = time.time()
     await p.new_chat()
     await p.send('[[stormy]] [[pace=30]] sing to me')
-    await p.until(f"!!document.querySelector('{FOLD}')", 90, what='the fold')
-    await p.until(f"({THREAD}).state !== 'playing' && ({THREAD}).state !== 'loading'", 60, what='her voice at rest')
-    await asyncio.sleep(1.0)
-    letters = sum(int(r.get('letters') or 0) for r in voice_rows(since))
-    assert letters < 600, f'{letters} letters spoken (the storm reached her ears)'
-    return f'{letters} letters spoken (its two sentences at most)'
+    await p.until("[...document.querySelectorAll('[data-petal-say]')].some((m) => m.dataset.petalRunaway)", 90, what='the guard, its numbers')
+    assert not await p.js(f"!!document.querySelector('{FOLD}')"), 'never folded (her fold is off)'
+    t0 = time.monotonic()
+    letters = 0
+    while time.monotonic() - t0 < 90:
+        letters = sum(int(r.get('letters') or 0) for r in voice_rows(since))
+        if letters > 2000:
+            break
+        await asyncio.sleep(0.5)
+    assert letters > 2000, f'{letters} letters spoken (her voice stopped at the storm)'
+    return f'{letters} letters spoken, into the storm'
 
 
 # ── 🤍 a bare pick ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -508,17 +536,20 @@ SCENARIOS = [
     ('✂️ a broken reply is mended at once', mended_at_once),
     ('✂️ a chat she turns off keeps its replies', chat_off),
     ('✂️ a chat that opens on a broken reply mends it', opened_later),
-    ('🌀 a storm folds while it grows, opens plain', storm_folds),
-    ('🌀 a chat holding two storms opens at once', two_storms),
+    ('🌀 a chat holding two storms opens at once, drawn plain', two_storms_plain),
     ('🌀 a long poem lands whole', long_poem),
     ('🤍 a bare pick wears nothing', bare_pick),
     ('🤍 her 💗 says picks bare', heart_says_bare),
     ('🪪 a card\'s persona on its replies', whose_voice),
     ('🪪 the model editor names a persona', persona_field),
 ]
+FOLDED = [  # 🌀 A-LOOP · her fold on (💗 vibes, this device's)
+    ('🌀 a storm folds while it grows, opens plain', storm_folds),
+    ('🌀 a chat holding two storms opens at once, folded', two_storms),
+]
 VOICE = [
     ('✂️ her voice first, then the copy', voice_first),
-    ('🌀 a storm never reaches her ears', storm_quiet),
+    ('🌀 her voice reads a storm', storm_read),
 ]
 
 knobs()
@@ -526,6 +557,7 @@ rhythm(False)
 standins.install_shelf(Path(STATE['app']))
 try:
     run(S, SCENARIOS, fresh_chat=False, storage={'theme': 'petal', 'petal-autoplay': 'off'})
+    run(S, FOLDED, fresh_chat=False, storage={'theme': 'petal', 'petal-autoplay': 'off', 'petal-runaway-fold': 'on'})
     run(S, VOICE, fresh_chat=False, storage={'theme': 'petal'})
 finally:
     knobs()

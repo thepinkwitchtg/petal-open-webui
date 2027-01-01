@@ -28,9 +28,9 @@ const worn = (rel: string): Record<string, number> => {
 
 const WORN: Record<string, Record<string, number>> = {
 	// 📔 the title · 🌿 moved paths · 🔥 her vow (its card, the two steps of the ritual, the button, both rows, its toast) · 🌸 petal
-	// may read (the toggle, a note's tag, its button) · 🦋 the button, a climax's row, the brake's words · 👽 on a trip's line · a
-	// trip's own emoji on its row and on the strains' chip
-	'src/lib/components/diary/PetalDiary.svelte': { diary: 2, paths: 1, vow: 7, petal: 3, climax: 3, monsters: 1, trip: 2, quality: 1 },
+	// may read (the toggle, a note's tag, its button) · 🦋 the button, a climax's row, the brake's words, a refused "climax now"'s
+	// quiet line (✧ A-FLUID) · 👽 on a trip's line · a trip's own emoji on its row and on the strains' chip
+	'src/lib/components/diary/PetalDiary.svelte': { diary: 2, paths: 1, vow: 7, petal: 3, climax: 4, monsters: 1, trip: 2, quality: 1 },
 	'src/lib/components/diary/PetalQuickNote.svelte': { diary: 3, petal: 1 },
 	// the ✧ menu: its head, its button, the vow's note and what it holds
 	'src/lib/components/chat/Messages/PetalOrbitMenu.svelte': { climax: 4, vow: 1, quality: 1 },
@@ -39,7 +39,8 @@ const WORN: Record<string, Record<string, number>> = {
 	'src/lib/components/chat/Messages/PetalEyes.svelte': { part: 1 },
 	// what her vow holds, on its chip and its card (its other marks: noemoji.test.ts, the chat bar as it was)
 	'src/lib/components/chat/MessageInput/PetalStatusChip.svelte': { climax: 2 },
-	'src/lib/utils/petal-markers.ts': { gathered: 3 }
+	// 🌷 gathered · 🦋 a refused climax's one quiet line (✧ A-FLUID: a climax amended, kept, turned from an orbit, unflagged)
+	'src/lib/utils/petal-markers.ts': { gathered: 3, climax: 4 }
 };
 
 describe('her marks', () => {

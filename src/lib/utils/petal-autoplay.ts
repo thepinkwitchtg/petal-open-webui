@@ -46,7 +46,7 @@ import {
 	voiceThread,
 	type FollowSegment
 } from '$lib/utils/petalStream';
-import { playReply, replyOf, setLivePlayer, stopAllVoice, voiceUI } from '$lib/utils/petal-voice';
+import { letAllVoiceGo, playReply, replyOf, setLivePlayer, stopAllVoice, voiceUI } from '$lib/utils/petal-voice';
 
 export type AutoMode = 'off' | 'finished' | 'writing';
 export type AudioRoute = 'earphones' | 'speaker' | 'unknown';
@@ -710,11 +710,13 @@ export function newSend(chatId?: string | null) {
 		return;
 	}
 	why('new send');
-	yieldTo = null;
 	reading = null;
 	lounged.length = 0;
 	if (writing) letGo(writing, true);
-	if (ui.state !== 'idle') stopAllVoice('a new send of hers (the voice for this chat stops)');
+	// 🌀 A-LOOP · she lets go at a word's edge (a loop her message ended, or any reply): the new reply's voice may take
+	// over before she's done (it never waits for her)
+	yieldTo = ui.state !== 'idle' ? ui.message_id : null;
+	if (ui.state !== 'idle') letAllVoiceGo('a new send of hers (the voice for this chat stops)');
 }
 
 /** 🔈 A40 · the play button on a reply still being written: her voice joins it from its first sentence and follows

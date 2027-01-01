@@ -35,7 +35,7 @@ LISTS = [W['RICH'], *W['PICK_RICH']]
 SAMPLE = r"""((LISTS) => {
   const t = window.petalVoice ? window.petalVoice.thread : null;
   const l = document.querySelector('.pv-lead'); const a = l && l.getAnimations ? l.getAnimations()[0] : null;
-  const host = l ? l.parentElement : null;
+  const host = l ? (l.closest('.pv-layer')?.parentElement ?? l.parentElement) : null; // 🐌 A-PERF · the marks' own layer lies over her words, at their size
   const out = { now: performance.now(), state: t ? t.state : null, part: t ? t.part : null, mid: t ? t.message_id : null,
     on: !!(l && l.classList.contains('pv-on')), at: a ? a.currentTime : null, ps: a ? a.playState : null,
     fading: host ? host.querySelectorAll('.fade-in-token').length : null };

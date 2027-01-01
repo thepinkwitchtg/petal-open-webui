@@ -13,7 +13,8 @@ each voice speaks at its own pace (letters a second) and is made at its own spee
 every ask) changes them live: {"pace": {"petal": 15}, "rtf": {"petal": 0.25}, "first_ms": 120, "chunk_ms": 40,
 "jitter": 0, "zero_rate_once": "<line start>", "nonce": …, "fail_once": "<line start>", "slow": {"<line start>": x}}
 (a line spoken x times too long, every take: what her welfare guard kills). every speech ask is logged
-as one JSON line (voice, letters, seconds, user agent, petal headers) for the suites to read.
+as one JSON line (voice, letters, seconds, user agent, petal headers) for the suites to read · 🌀 A-LOOP: and when it
+was asked (asked_at: the ask's arrival, beside `at`, its end), so a suite can tell how far behind her words it asked
 
 🎧 A62b · /health counts the readings in flight, by this voice's own clock: `reading: {now, since}`. a reading is one
 `X-Petal-Group`, in flight from its first take until the audio it gave has been heard end to end (its takes laid one
@@ -132,6 +133,7 @@ def _log(row: dict) -> None:
 
 async def speech(req: web.Request) -> web.StreamResponse:
     global _n
+    asked_at = time.time()  # 🌀 A-LOOP · the ask's arrival
     body = await req.json()
     text = str(body.get('input') or '')
     voice = str(body.get('voice') or 'petal')
@@ -154,7 +156,7 @@ async def speech(req: web.Request) -> web.StreamResponse:
         return web.json_response({'detail': 'a stand-in failure'}, status=500)
     group = req.headers.get('X-Petal-Group') or f'take-{_n}'
     _reading_opens(group)
-    gave = {'first': None, 'audio_s': 0.0}  # when its first audio left, and how much audio it gave (so far)
+    gave = {'first': None, 'audio_s': 0.0, 'asked_at': round(asked_at, 4)}  # when its first audio left, how much (so far)
     try:
         return await _speak(req, text, voice, asked, fmt, k, headers, gave)
     finally:
@@ -193,8 +195,8 @@ async def _speak(req: web.Request, text: str, voice: str, asked: str, fmt: str, 
                 ctype = 'audio/mpeg'
             except ImportError:
                 pass
-        _log({'at': time.time(), 'voice': voice, 'letters': len(text), 'audio_s': round(len(pcm) / RATE, 3),
-              'format': fmt, 'headers': headers})
+        _log({'at': time.time(), 'asked_at': gave['asked_at'], 'voice': voice, 'letters': len(text),
+              'audio_s': round(len(pcm) / RATE, 3), 'format': fmt, 'headers': headers})
         gave['first'], gave['audio_s'] = time.time(), len(pcm) / RATE
         return web.Response(body=data, headers={'Content-Type': ctype, **out_headers})
     rtf = float(k['rtf'].get(voice, k['rtf']['petal']))
@@ -216,8 +218,8 @@ async def _speak(req: web.Request, text: str, voice: str, asked: str, fmt: str, 
         gave['first'] = gave['first'] or time.time()
         sent += len(piece)
         gave['audio_s'] = sent / RATE
-    _log({'at': time.time(), 'voice': voice, 'letters': len(text), 'audio_s': round(sent / RATE, 3),
-          'wall_s': round(time.monotonic() - t0, 3), 'format': 'pcm', 'headers': headers})
+    _log({'at': time.time(), 'asked_at': gave['asked_at'], 'voice': voice, 'letters': len(text),
+          'audio_s': round(sent / RATE, 3), 'wall_s': round(time.monotonic() - t0, 3), 'format': 'pcm', 'headers': headers})
     await resp.write_eof()
     return resp
 

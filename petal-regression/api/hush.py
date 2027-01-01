@@ -92,7 +92,8 @@ S.eq('hush store · each line Petal wrote for her field, counted (eight above)',
 S.eq('hush store · …and the one she answered', [(r.get('ev'), r.get('origin'), r.get('device'), r.get('waited_s'), r.get('wrote_s'))
                                                for r in rows if r.get('ev') == 'answered'], [('answered', 'petal', 'phone', 4, 9)])
 files = sorted(HOME.glob('whispers-*.jsonl'))
-S.eq('hush store · 600 in a 700 folder', ([stat.S_IMODE(f.stat().st_mode) for f in files], stat.S_IMODE(HOME.stat().st_mode)), ([0o600], 0o700))
+# every month's file 600 (a run across a month's end holds two: A-LOOP's full run began dec 31 and ended jan 1)
+S.eq('hush store · 600 in a 700 folder', (bool(files), sorted({stat.S_IMODE(f.stat().st_mode) for f in files}), stat.S_IMODE(HOME.stat().st_mode)), (True, [0o600], 0o700))
 raw = ''.join(f.read_text() for f in files)
 S.true('hush store · names and numbers only: never a word of hers or Petal\'s, never a chat',
        'whisper' not in raw and 'glow' not in raw and 'line 1' not in raw and 'chat_id' not in raw, raw[:200])

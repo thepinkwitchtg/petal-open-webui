@@ -111,8 +111,23 @@
 			sees = false;
 		});
 
-	const orbitNow = () => act(() => castFreeOrbit());
-	const climaxNow = () => act(() => castFreeClimax()); // A11.1 · away from any chat, deliberate
+	// ✧ A-FLUID · her quick marks are drawn in the tap's own frame (today's stream opens with them), kept behind it, and
+	// the stream read again once the rig has them · a write that fails takes its row back, with one quiet line
+	const quick = (kind: 'orbit' | 'climax') => {
+		const at = Math.floor(Date.now() / 1000);
+		const base = { id: `pending-${kind}-${at}-${Math.random().toString(36).slice(2, 7)}`, at, amended: false, temp: false, chat_id: null, message_id: null };
+		const row = (kind === 'orbit' ? { ...base, type: 'orbit', outcome: null } : { ...base, type: 'climax', quality: null, after: null }) as unknown as DiaryItem;
+		items = [row, ...items];
+		(kind === 'orbit' ? castFreeOrbit() : castFreeClimax()).then(
+			() => load(),
+			(e) => {
+				items = items.filter((x) => x !== row);
+				toast.message(`${kind === 'orbit' ? '✧ orbit' : MARKS.climax + ' climax'} · not kept: ${String(e).slice(0, 120)}`);
+			}
+		);
+	};
+	const orbitNow = () => quick('orbit');
+	const climaxNow = () => quick('climax'); // A11.1 · away from any chat, deliberate
 
 	// ── 🔥 the vow (8b): sacred and deliberate ──
 	$: vow = $markersNow?.vow ?? null;
@@ -190,8 +205,15 @@
 		});
 	};
 
-	const pick = (it: DiaryItem & { type: 'orbit' }, o: 'held' | 'leaked') =>
-		act(() => setOutcome(it.id, it.outcome === o ? null : o));
+	// ✧ A-FLUID · drawn first, saved after (setOutcome says a failure in its own quiet line, and this row goes back)
+	const pick = (it: DiaryItem & { type: 'orbit' }, o: 'held' | 'leaked') => {
+		const was = it.outcome;
+		const outcome = was === o ? null : o;
+		items = items.map((x) => (x === it ? ({ ...x, outcome } as DiaryItem) : x));
+		setOutcome(it.id, outcome).catch(() => {
+			items = items.map((x) => (x.id === it.id && x.type === 'orbit' ? ({ ...x, outcome: was } as DiaryItem) : x));
+		});
+	};
 
 	// A61 · the chat opens on the path she chose: a reply on it is scrolled to, one on another branch is asked
 	// about first (Chat.svelte), and nothing is saved
